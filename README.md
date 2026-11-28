@@ -11,6 +11,13 @@ Panneau de contrôle de l'éclairage RGB du PC et de l'écran LCD de la carte gr
 2. Installe **OpenRGB** (version récente, pour la prise en charge de l'Aorus 5090).
 3. Double-clique sur `installer.bat`.
 
+## Écran LCD : nouveautés 1.2
+
+- **Placement libre** : choisis le cadrage « Libre », puis glisse l'image sur l'aperçu et utilise la molette pour la taille. « Recentrer » remet tout au centre.
+- **Texte** : écris un message (`|` pour aller à la ligne), choisis la police et le style, puis « Créer depuis le texte ».
+- **Optimiser automatiquement** : réduit images et couleurs jusqu'à passer sous 600 Ko.
+- **Animations Gigabyte** : Faith 1 à 3 et l'horloge Chibi, sans rien envoyer.
+
 ## Mises à jour
 
 1. Dans Luminescent, ouvre **Réglages** et indique ton dépôt GitHub, par exemple `ton-pseudo/luminescent` (le dépôt doit être **public**).

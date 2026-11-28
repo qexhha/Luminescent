@@ -24,7 +24,7 @@ from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPixmap, QRadialGradi
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
     QFileDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QInputDialog,
-    QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
+    QLabel, QLayout, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
     QProgressBar,
     QPushButton, QScrollArea, QSlider, QSpinBox, QStackedWidget, QVBoxLayout,
     QWidget,
@@ -283,55 +283,189 @@ def effect_frame(effect, colors, speed, bright, count, t, start=0, total=None):
 # Préparation des médias pour l'écran LCD
 # --------------------------------------------------------------------------
 
-def lcd_fit(frame, fit: str, vpos: int):
-    """Ramène une image à 320 × 170 : « fill » recadre, « fit » ajoute des bandes."""
+LCD_DEFAULT_OPTS = {"fit": "fill", "vpos": 50, "scale": 100, "ox": 0, "oy": 0,
+                    "bg": (0, 0, 0), "rotate": False, "max_frames": 40, "colors": 64,
+                    "speed": 100}
+LCD_SAFE_BYTES = 600_000   # cible de l'optimisation automatique
+
+
+def lcd_fit(frame, fit: str, vpos: int = 50, scale: int = 100, ox: int = 0, oy: int = 0,
+            bg=(0, 0, 0)):
+    """Ramène une image à 320 × 170.
+    « fill » recadre, « fit » ajoute des bandes, « place » laisse libre la taille
+    (100 % = image entière) et la position (décalage en pixels depuis le centre)."""
     w, h = frame.size
-    if fit == "fit":
-        s = min(LCD_W / w, LCD_H / h)
-        nw, nh = max(1, round(w * s)), max(1, round(h * s))
-        im = frame.resize((nw, nh), Image.LANCZOS)
-        canvas = Image.new("RGB", (LCD_W, LCD_H), (0, 0, 0))
-        canvas.paste(im, ((LCD_W - nw) // 2, (LCD_H - nh) // 2))
-        return canvas
-    s = max(LCD_W / w, LCD_H / h)
-    nw, nh = max(LCD_W, round(w * s)), max(LCD_H, round(h * s))
-    im = frame.resize((nw, nh), Image.LANCZOS)
-    left = (nw - LCD_W) // 2
-    top = round((nh - LCD_H) * vpos / 100)
-    return im.crop((left, top, left + LCD_W, top + LCD_H))
+    if fit == "fill":
+        s = max(LCD_W / w, LCD_H / h)
+        nw, nh = max(LCD_W, round(w * s)), max(LCD_H, round(h * s))
+        im = frame.convert("RGB").resize((nw, nh), Image.LANCZOS)
+        left = (nw - LCD_W) // 2
+        top = round((nh - LCD_H) * vpos / 100)
+        return im.crop((left, top, left + LCD_W, top + LCD_H))
+    s = min(LCD_W / w, LCD_H / h) * (scale / 100 if fit == "place" else 1)
+    nw, nh = max(1, round(w * s)), max(1, round(h * s))
+    im = frame.convert("RGBA").resize((nw, nh), Image.LANCZOS)
+    canvas = Image.new("RGB", (LCD_W, LCD_H), tuple(bg))
+    x = (LCD_W - nw) // 2 + (int(ox) if fit == "place" else 0)
+    y = (LCD_H - nh) // 2 + (int(oy) if fit == "place" else 0)
+    canvas.paste(im, (x, y), im)
+    return canvas
+
+
+def lcd_load(path):
+    """Décode une image ou un GIF une seule fois : (images RGBA, durées en ms)."""
+    src = Image.open(path)
+    frames, durations = [], []
+    for fr in ImageSequence.Iterator(src):
+        frames.append(fr.convert("RGBA"))
+        d = fr.info.get("duration", src.info.get("duration", 100)) or 100
+        durations.append(int(d))
+    return frames, durations
+
+
+def lcd_pick_indices(count: int, max_frames: int) -> list[int]:
+    if count <= max_frames:
+        return list(range(count))
+    step = count / max_frames
+    return [int(i * step) for i in range(max_frames)]
+
+
+def lcd_process(frames, durations, opts=None, indices=None):
+    """Applique cadrage, rotation, nombre d'images et palette aux images décodées."""
+    o = dict(LCD_DEFAULT_OPTS, **(opts or {}))
+    original = len(frames)
+    idx = lcd_pick_indices(original, o["max_frames"]) if indices is None else indices
+    merged = []
+    for k, i in enumerate(idx):
+        j = idx[k + 1] if k + 1 < len(idx) else original
+        merged.append(sum(durations[i:j]) if indices is None else durations[i])
+    merged = [max(20, int(d * 100 / max(o["speed"], 1))) for d in merged]
+    quant = getattr(getattr(Image, "Quantize", None), "MEDIANCUT", 0)
+    nodither = getattr(getattr(Image, "Dither", None), "NONE", 0)
+    out = []
+    for i in idx:
+        f = lcd_fit(frames[i], o["fit"], o["vpos"], o["scale"], o["ox"], o["oy"], o["bg"])
+        if o["rotate"]:
+            f = f.rotate(180)
+        if o["colors"] < 256:
+            f = f.quantize(colors=o["colors"], method=quant, dither=nodither).convert("RGB")
+        out.append(f)
+    return out, merged, original
 
 
 def lcd_prepare(path, fit="fill", vpos=50, rotate=False, max_frames=40,
                 colors=64, speed=100):
-    """Renvoie (images RGB 320×170, durées en ms, nombre d'images d'origine)."""
-    src = Image.open(path)
-    frames, durations = [], []
-    for fr in ImageSequence.Iterator(src):
-        frames.append(fr.convert("RGB"))
-        d = fr.info.get("duration", src.info.get("duration", 100)) or 100
-        durations.append(int(d))
+    """Compatibilité : charge puis prépare un fichier en une fois."""
+    frames, durations = lcd_load(path)
+    return lcd_process(frames, durations, {"fit": fit, "vpos": vpos, "rotate": rotate,
+                                           "max_frames": max_frames, "colors": colors,
+                                           "speed": speed})
+
+
+def lcd_payload_estimate(frames) -> int:
+    n = len(frames)
+    if n <= 1:
+        return LCD_W * LCD_H * 2 + 12
+    sample = frames[:: max(1, n // 8)][:8]
+    avg = sum(rle_estimate(f) for f in sample) / len(sample)
+    return int(2 + 10 * n + avg * n)
+
+
+def lcd_optimize(frames, durations, opts, target=LCD_SAFE_BYTES):
+    """Cherche le meilleur couple (images, couleurs) sous la taille cible, en ne
+    traitant qu'un échantillon d'images pour chaque essai. Renvoie (n, couleurs)
+    ou None si même le réglage le plus léger dépasse."""
     original = len(frames)
-    if original > max_frames:
-        step = original / max_frames
-        idx = [int(i * step) for i in range(max_frames)]
-        merged = []
-        for k, i in enumerate(idx):
-            j = idx[k + 1] if k + 1 < len(idx) else original
-            merged.append(sum(durations[i:j]))
-        frames = [frames[i] for i in idx]
-        durations = merged
-    durations = [max(20, int(d * 100 / max(speed, 1))) for d in durations]
-    quant = getattr(getattr(Image, "Quantize", None), "MEDIANCUT", 0)
-    nodither = getattr(getattr(Image, "Dither", None), "NONE", 0)
-    out = []
-    for f in frames:
-        f = lcd_fit(f, fit, vpos)
-        if rotate:
-            f = f.rotate(180)
-        if colors < 256:
-            f = f.quantize(colors=colors, method=quant, dither=nodither).convert("RGB")
-        out.append(f)
-    return out, durations, original
+    base_n = min(opts.get("max_frames", 40), original)
+    frame_steps = sorted({n for n in (base_n, 40, 32, 24, 20, 16, 12, 10, 8)
+                          if 2 <= n <= base_n}, reverse=True)
+    color_steps = [c for c in (256, 128, 64, 48, 32, 24, 16)
+                   if c <= opts.get("colors", 64)] or [16]
+    for n in frame_steps:
+        idx = lcd_pick_indices(original, n)
+        sample_idx = idx[:: max(1, len(idx) // 6)][:6]
+        for c in color_steps:
+            sample, _, _ = lcd_process(frames, durations, dict(opts, colors=c),
+                                       indices=sample_idx)
+            avg = sum(rle_estimate(f) for f in sample) / len(sample)
+            if 2 + 10 * n + avg * n <= target:
+                return n, c
+    return None
+
+
+TEXT_FONTS = {
+    "Bahnschrift": ["bahnschrift.ttf"],
+    "Segoe UI": ["segoeuib.ttf", "segoeui.ttf"],
+    "Terminal (Cascadia)": ["CascadiaMono.ttf", "CascadiaCode.ttf", "consola.ttf"],
+}
+
+
+def _font(name: str, size: int):
+    from PIL import ImageFont
+    folders = [Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts",
+               Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "Windows" / "Fonts"]
+    for fname in TEXT_FONTS.get(name, []):
+        for folder in folders:
+            f = folder / fname
+            if f.exists():
+                try:
+                    font = ImageFont.truetype(str(f), size)
+                    if fname == "bahnschrift.ttf":
+                        try:
+                            font.set_variation_by_name("Bold")
+                        except Exception:
+                            pass
+                    return font
+                except Exception:
+                    pass
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        return ImageFont.load_default()
+
+
+def lcd_text_frames(text, size=48, font="Bahnschrift", colors=((143, 227, 218),),
+                    animate=False, align="center", nframes=16, frame_ms=70):
+    """Texte sur fond transparent en 320 × 170. Une couleur = uni ; plusieurs =
+    dégradé, qui défile si `animate` (renvoie alors plusieurs images)."""
+    from PIL import ImageDraw
+    text = text.strip("\n") or " "
+    size = int(size)
+    while True:   # réduit la taille jusqu'à ce que le texte tienne
+        f = _font(font, size)
+        probe = ImageDraw.Draw(Image.new("L", (1, 1)))
+        box = probe.multiline_textbbox((0, 0), text, font=f, align=align, spacing=4)
+        tw, th = box[2] - box[0], box[3] - box[1]
+        if (tw <= LCD_W - 16 and th <= LCD_H - 12) or size <= 10:
+            break
+        size -= 2
+    mask = Image.new("L", (LCD_W, LCD_H), 0)
+    d = ImageDraw.Draw(mask)
+    x = {"left": 10, "right": LCD_W - 10 - tw}.get(align, (LCD_W - tw) // 2) - box[0]
+    y = (LCD_H - th) // 2 - box[1]
+    d.multiline_text((x, y), text, font=f, fill=255, align=align, spacing=4)
+    cols = list(colors) or [(255, 255, 255)]
+    count = nframes if (animate and len(cols) > 1) else 1
+    frames = []
+    for k in range(count):
+        if len(cols) == 1:
+            fill = Image.new("RGBA", (LCD_W, LCD_H), tuple(cols[0]) + (255,))
+        else:
+            loop = cols + [cols[0]]
+            grad = Image.new("RGBA", (LCD_W, 1))
+            shift = k / count
+            for px in range(LCD_W):
+                t = ((px / LCD_W) + shift) % 1.0 * (len(loop) - 1)
+                i = int(t)
+                u = t - i
+                a, b = loop[i], loop[min(i + 1, len(loop) - 1)]
+                grad.putpixel((px, 0), tuple(int(a[j] + (b[j] - a[j]) * u)
+                                             for j in range(3)) + (255,))
+            fill = grad.resize((LCD_W, LCD_H))
+        out = Image.new("RGBA", (LCD_W, LCD_H), (0, 0, 0, 0))
+        out.paste(fill, (0, 0), mask)
+        frames.append(out)
+    return frames, [frame_ms] * len(frames)
 
 
 def rle_estimate(frame) -> int:
@@ -878,6 +1012,36 @@ def pip_install_requirements() -> bool:
     return r.returncode == 0
 
 
+STARTUP_LINK = Path(os.environ.get("APPDATA", "")) / "Microsoft" / "Windows" / \
+    "Start Menu" / "Programs" / "Startup" / "Luminescent.lnk"
+
+
+def set_autostart(on: bool) -> bool:
+    """Raccourci dans le dossier Démarrage : lance l'appli réduite (--tray)."""
+    if sys.platform != "win32":
+        return False
+    try:
+        if not on:
+            if STARTUP_LINK.exists():
+                STARTUP_LINK.unlink()
+            return True
+        pyw = Path(sys.executable).with_name("pythonw.exe")
+        exe = str(pyw if pyw.exists() else sys.executable)
+        script = str(APP_DIR / "luminescent.py")
+        icon = str(ASSETS / "luminescent.ico")
+        ps = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk}');"
+              "$s.TargetPath='{exe}';$s.Arguments='\"{script}\" --tray';"
+              "$s.WorkingDirectory='{wd}';$s.IconLocation='{icon}';$s.Save()").format(
+            lnk=str(STARTUP_LINK).replace("'", "''"), exe=exe.replace("'", "''"),
+            script=script.replace("'", "''"), wd=str(APP_DIR).replace("'", "''"),
+            icon=icon.replace("'", "''"))
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", ps],
+                           capture_output=True, creationflags=NO_WINDOW)
+        return r.returncode == 0 and STARTUP_LINK.exists()
+    except Exception:
+        return False
+
+
 class UpdateCheck(QThread):
     result = Signal(str, str)   # version distante, erreur
 
@@ -896,13 +1060,254 @@ class UpdateCheck(QThread):
 # Petits composants
 # --------------------------------------------------------------------------
 
+SWATCHES = ["#8FE3DA", "#7F8BEA", "#C3A6F0", "#FFFFFF", "#FF3B5C", "#FF8A3D",
+            "#FFD84D", "#5CFF8A", "#3DE0FF", "#3D6BFF", "#B84DFF", "#FF5CC8"]
+RECENT_COLORS: list[str] = []
+
+
+class SVSquare(QWidget):
+    """Carré saturation (horizontal) / luminosité (vertical) pour une teinte donnée."""
+    changed = Signal(float, float)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.h, self.s, self.v = 0.0, 1.0, 1.0
+        self.setMinimumSize(220, 150)
+        self.setCursor(Qt.CrossCursor)
+
+    def set_hsv(self, h, s, v):
+        self.h, self.s, self.v = h, s, v
+        self.update()
+
+    def paintEvent(self, _):
+        from PySide6.QtGui import QLinearGradient
+        qp = QPainter(self)
+        qp.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        qp.setPen(Qt.NoPen)
+        base = QColor.fromHsvF(self.h, 1, 1)
+        g1 = QLinearGradient(r.topLeft(), r.topRight())
+        g1.setColorAt(0, QColor(255, 255, 255))
+        g1.setColorAt(1, base)
+        qp.setBrush(g1)
+        qp.drawRoundedRect(r, 10, 10)
+        g2 = QLinearGradient(r.topLeft(), r.bottomLeft())
+        g2.setColorAt(0, QColor(0, 0, 0, 0))
+        g2.setColorAt(1, QColor(0, 0, 0, 255))
+        qp.setBrush(g2)
+        qp.drawRoundedRect(r, 10, 10)
+        x = r.left() + self.s * r.width()
+        y = r.top() + (1 - self.v) * r.height()
+        qp.setBrush(Qt.NoBrush)
+        qp.setPen(QColor(255, 255, 255, 230))
+        qp.drawEllipse(QPointF(x, y), 7, 7)
+        qp.setPen(QColor(0, 0, 0, 120))
+        qp.drawEllipse(QPointF(x, y), 8.5, 8.5)
+        qp.end()
+
+    def _pick(self, pos):
+        s = min(1.0, max(0.0, pos.x() / max(1, self.width())))
+        v = 1 - min(1.0, max(0.0, pos.y() / max(1, self.height())))
+        self.s, self.v = s, v
+        self.update()
+        self.changed.emit(s, v)
+
+    def mousePressEvent(self, e):
+        self._pick(e.position())
+
+    def mouseMoveEvent(self, e):
+        if e.buttons() & Qt.LeftButton:
+            self._pick(e.position())
+
+
+class HueBar(QWidget):
+    changed = Signal(float)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.h = 0.0
+        self.setFixedHeight(16)
+        self.setCursor(Qt.PointingHandCursor)
+
+    def set_hue(self, h):
+        self.h = h
+        self.update()
+
+    def paintEvent(self, _):
+        from PySide6.QtGui import QLinearGradient
+        qp = QPainter(self)
+        qp.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 3, -1, -3)
+        g = QLinearGradient(r.topLeft(), r.topRight())
+        for i in range(7):
+            g.setColorAt(i / 6, QColor.fromHsvF((i / 6) % 1.0, 1, 1))
+        qp.setPen(Qt.NoPen)
+        qp.setBrush(g)
+        qp.drawRoundedRect(r, 5, 5)
+        x = r.left() + self.h * r.width()
+        qp.setBrush(QColor.fromHsvF(self.h, 1, 1))
+        qp.setPen(QColor(255, 255, 255, 235))
+        qp.drawEllipse(QPointF(x, self.height() / 2), 7, 7)
+        qp.end()
+
+    def _pick(self, pos):
+        self.h = min(0.999, max(0.0, pos.x() / max(1, self.width())))
+        self.update()
+        self.changed.emit(self.h)
+
+    def mousePressEvent(self, e):
+        self._pick(e.position())
+
+    def mouseMoveEvent(self, e):
+        if e.buttons() & Qt.LeftButton:
+            self._pick(e.position())
+
+
+class ColorPicker(QWidget):
+    """Sélecteur intégré : carré teinte/luminosité, barre de teinte, code HEX,
+    nuancier Luminescent et couleurs récentes. `colorChanged` suit le geste."""
+    colorChanged = Signal(QColor)
+
+    def __init__(self, color="#8FE3DA", parent=None):
+        super().__init__(parent)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(10)
+        self.square = SVSquare()
+        self.hue = HueBar()
+        lay.addWidget(self.square, 1)
+        lay.addWidget(self.hue)
+        row = QHBoxLayout()
+        self.chip = QLabel()
+        self.chip.setFixedSize(34, 26)
+        self.hex = QLineEdit()
+        self.hex.setObjectName("mono")
+        self.hex.setMaxLength(7)
+        self.hex.setFixedWidth(96)
+        self.rgb = QLabel()
+        self.rgb.setObjectName("monoHint")
+        row.addWidget(self.chip)
+        row.addWidget(self.hex)
+        row.addWidget(self.rgb, 1)
+        lay.addLayout(row)
+        self.swatch_row = QHBoxLayout()
+        self.swatch_row.setSpacing(6)
+        lay.addLayout(self.swatch_row)
+        self.recent_row = QHBoxLayout()
+        self.recent_row.setSpacing(6)
+        lay.addLayout(self.recent_row)
+        for c in SWATCHES:
+            self.swatch_row.addWidget(self._swatch(c))
+        self.swatch_row.addStretch(1)
+        self.square.changed.connect(self._sv)
+        self.hue.changed.connect(self._h)
+        self.hex.editingFinished.connect(self._hex)
+        self._color = QColor(color)
+        self.setColor(self._color, emit=False)
+        self._fill_recent()
+
+    def _swatch(self, c):
+        b = QPushButton()
+        b.setFixedSize(20, 20)
+        b.setObjectName("swatch")
+        b.setStyleSheet(f"QPushButton#swatch {{ background: {c}; border-radius: 10px;"
+                        " border: 1px solid rgba(255,255,255,0.25); padding: 0; }"
+                        " QPushButton#swatch:hover { border: 2px solid white; }")
+        b.setFocusPolicy(Qt.NoFocus)
+        b.setCursor(Qt.PointingHandCursor)
+        b.clicked.connect(lambda _=False, col=c: self.setColor(QColor(col)))
+        return b
+
+    def _fill_recent(self):
+        while self.recent_row.count():
+            it = self.recent_row.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+        if RECENT_COLORS:
+            lab = QLabel("récentes")
+            lab.setObjectName("monoHint")
+            self.recent_row.addWidget(lab)
+            for c in RECENT_COLORS[:8]:
+                self.recent_row.addWidget(self._swatch(c))
+        self.recent_row.addStretch(1)
+
+    def color(self) -> QColor:
+        return QColor(self._color)
+
+    def setColor(self, c: QColor, emit=True):
+        self._color = QColor(c)
+        h, sat, v, _ = self._color.getHsvF()
+        h = max(0.0, h) if h >= 0 else self.hue.h
+        self.square.set_hsv(h, sat, v)
+        self.hue.set_hue(h)
+        self._sync()
+        if emit:
+            self.colorChanged.emit(self.color())
+
+    def _sv(self, s_, v):
+        self._color = QColor.fromHsvF(self.hue.h, s_, v)
+        self._sync()
+        self.colorChanged.emit(self.color())
+
+    def _h(self, h):
+        self.square.set_hsv(h, self.square.s, self.square.v)
+        self._color = QColor.fromHsvF(h, self.square.s, self.square.v)
+        self._sync()
+        self.colorChanged.emit(self.color())
+
+    def _hex(self):
+        c = QColor(self.hex.text().strip())
+        if c.isValid():
+            self.setColor(c)
+        else:
+            self._sync()
+
+    def _sync(self):
+        c = self._color
+        self.hex.setText(c.name().upper())
+        self.rgb.setText(f"{c.red():>3} {c.green():>3} {c.blue():>3}")
+        self.chip.setStyleSheet(f"background: {c.name()}; border-radius: 8px;"
+                                " border: 1px solid rgba(255,255,255,0.25);")
+
+    def remember(self):
+        name = self._color.name().upper()
+        if name in RECENT_COLORS:
+            RECENT_COLORS.remove(name)
+        RECENT_COLORS.insert(0, name)
+        del RECENT_COLORS[12:]
+
+
+class ColorPopup(QFrame):
+    """Fenêtre flottante translucide qui contient un ColorPicker."""
+
+    def __init__(self, color, on_change, parent=None):
+        super().__init__(parent, Qt.Popup | Qt.FramelessWindowHint)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setObjectName("popup")
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        card = QFrame()
+        card.setObjectName("popupCard")
+        outer.addWidget(card)
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(14, 14, 14, 14)
+        self.picker = ColorPicker(color.name())
+        self.picker.colorChanged.connect(on_change)
+        lay.addWidget(self.picker)
+        self.setFixedSize(300, 330)
+
+    def hideEvent(self, e):
+        self.picker.remember()
+        super().hideEvent(e)
+
+
 class ColorButton(QPushButton):
     colorChanged = Signal(QColor)
 
     def __init__(self, color="#ffffff", parent=None):
         super().__init__(parent)
         self._color = QColor(color)
-        self.setFixedSize(44, 30)
+        self.setFixedSize(46, 30)
         self.setCursor(Qt.PointingHandCursor)
         self.setToolTip("Choisir une couleur")
         self.clicked.connect(self._pick)
@@ -916,15 +1321,22 @@ class ColorButton(QPushButton):
         self._refresh()
 
     def _refresh(self):
+        c = self._color.name()
         self.setStyleSheet(
-            f"QPushButton {{ background: {self._color.name()}; border: 1px solid {HAIRLINE};"
-            f" border-radius: 8px; padding: 0; }} QPushButton:focus {{ border: 2px solid {LAV}; }}")
+            f"QPushButton {{ background: {c}; border: 2px solid rgba(255,255,255,0.14);"
+            f" border-radius: 10px; padding: 0; }}"
+            f" QPushButton:hover {{ border: 2px solid rgba(255,255,255,0.55); }}"
+            f" QPushButton:focus {{ border: 2px solid {LAV}; }}"
+            f" QPushButton:disabled {{ background: rgba(255,255,255,0.05); }}")
 
     def _pick(self):
-        c = QColorDialog.getColor(self._color, self, "Choisir une couleur")
-        if c.isValid():
+        def live(c):
             self.setColor(c)
             self.colorChanged.emit(c)
+        pop = ColorPopup(self._color, live, self)
+        pos = self.mapToGlobal(self.rect().bottomLeft())
+        pop.move(pos.x(), pos.y() + 6)
+        pop.show()
 
 
 class PercentSlider(QWidget):
@@ -970,7 +1382,14 @@ class LedStrip(QWidget):
         self.t0 = time.monotonic()
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.update)
-        self.timer.start(33)
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.timer.start(40)          # 25 images/s, seulement quand on la voit
+
+    def hideEvent(self, e):
+        self.timer.stop()
+        super().hideEvent(e)
 
     def paintEvent(self, _):
         p = self.params_fn()
@@ -998,6 +1417,66 @@ class LedStrip(QWidget):
             qp.setBrush(QColor(max(cr, 28), max(cg, 30), max(cb, 34)))
             qp.drawEllipse(QPointF(cx, cy), rad, rad)
         qp.end()
+
+
+class FlowLayout(QLayout):
+    """Disposition en lignes qui passe à la ligne, pour les pastilles de mode."""
+
+    def __init__(self, parent=None, spacing=8):
+        super().__init__(parent)
+        self._items = []
+        self._sp = spacing
+        self.setContentsMargins(0, 0, 0, 0)
+
+    def addItem(self, item):
+        self._items.append(item)
+
+    def count(self):
+        return len(self._items)
+
+    def itemAt(self, i):
+        return self._items[i] if 0 <= i < len(self._items) else None
+
+    def takeAt(self, i):
+        return self._items.pop(i) if 0 <= i < len(self._items) else None
+
+    def expandingDirections(self):
+        return Qt.Orientation(0)
+
+    def hasHeightForWidth(self):
+        return True
+
+    def heightForWidth(self, w):
+        return self._layout(QRectF(0, 0, w, 0).toRect(), True)
+
+    def setGeometry(self, rect):
+        super().setGeometry(rect)
+        self._layout(rect, False)
+
+    def sizeHint(self):
+        return self.minimumSize()
+
+    def minimumSize(self):
+        from PySide6.QtCore import QSize
+        size = QSize()
+        for it in self._items:
+            size = size.expandedTo(it.minimumSize())
+        return size
+
+    def _layout(self, rect, test):
+        x, y, line = rect.x(), rect.y(), 0
+        for it in self._items:
+            hint = it.sizeHint()
+            nx = x + hint.width() + self._sp
+            if nx - self._sp > rect.right() and line > 0:
+                x, y = rect.x(), y + line + self._sp
+                nx = x + hint.width() + self._sp
+                line = 0
+            if not test:
+                from PySide6.QtCore import QRect
+                it.setGeometry(QRect(x, y, hint.width(), hint.height()))
+            x, line = nx, max(line, hint.height())
+        return y + line - rect.y()
 
 
 def section(title: str, hint: str | None = None):
@@ -1380,7 +1859,25 @@ class DevicePage(QWidget):
         if 0 <= active < len(dev.modes):
             self.mode_combo.setCurrentIndex(active)
         self.mode_combo.currentIndexChanged.connect(self._build_mode_controls)
+        self.mode_combo.hide()            # piloté par les pastilles ci-dessous
         ml.addWidget(self.mode_combo)
+        pills = QWidget()
+        self.pill_flow = FlowLayout(pills)
+        self.pills = []
+        from PySide6.QtWidgets import QButtonGroup
+        self.pill_group = QButtonGroup(self)
+        self.pill_group.setExclusive(True)
+        for i, m in enumerate(dev.modes):
+            b = QPushButton(m.name)
+            b.setObjectName("pill")
+            b.setCheckable(True)
+            b.setCursor(Qt.PointingHandCursor)
+            b.setChecked(i == self.mode_combo.currentIndex())
+            b.clicked.connect(lambda _=False, i=i: self.mode_combo.setCurrentIndex(i))
+            self.pill_group.addButton(b)
+            self.pill_flow.addWidget(b)
+            self.pills.append(b)
+        ml.addWidget(pills)
         self.mode_area = QVBoxLayout()
         ml.addLayout(self.mode_area)
         row = QHBoxLayout()
@@ -1398,6 +1895,34 @@ class DevicePage(QWidget):
         self.save_hint.setWordWrap(True)
         ml.addWidget(self.save_hint)
         lay.addWidget(mbox)
+
+        qbox, ql = section("Couleur rapide",
+                           "Une couleur unie sur tout l'appareil, appliquée en direct "
+                           "pendant que tu choisis. Pour la garder sans l'appli, choisis "
+                           "ensuite le mode Static et enregistre-le dans l'appareil.")
+        qrow = QHBoxLayout()
+        self.quick = ColorPicker("#8FE3DA")
+        self.quick.setMaximumWidth(380)
+        qrow.addWidget(self.quick)
+        qside = QVBoxLayout()
+        self.live = QCheckBox("Appliquer en direct")
+        self.live.setChecked(True)
+        qside.addWidget(self.live)
+        qapply = QPushButton("Appliquer cette couleur")
+        qapply.setObjectName("primary")
+        qapply.clicked.connect(lambda: self._push_quick(force=True))
+        qside.addWidget(qapply)
+        qside.addStretch(1)
+        qrow.addLayout(qside)
+        qrow.addStretch(1)
+        ql.addLayout(qrow)
+        lay.addWidget(qbox)
+        self._quick_pending = None
+        self._quick_timer = QTimer(self)
+        self._quick_timer.setSingleShot(True)
+        self._quick_timer.timeout.connect(self._push_quick)
+        self._direct_ready = False
+        self.quick.colorChanged.connect(self._quick_changed)
 
         zbox, self.zl = section("Zones et prises")
         self.zone_grid = QGridLayout()
@@ -1424,6 +1949,9 @@ class DevicePage(QWidget):
                 self._clear(item.layout())
 
     def _build_mode_controls(self, *_):
+        i = self.mode_combo.currentIndex()
+        for j, b in enumerate(getattr(self, "pills", [])):
+            b.setChecked(j == i)
         self._clear(self.mode_area)
         self.mode_colors = []
         self.speed = self.bright = self.direction = self.random_box = None
@@ -1523,6 +2051,7 @@ class DevicePage(QWidget):
         self.win.engine_release(self.dev)
         try:
             self.dev.set_mode(self._fill_mode(m))
+            self._direct_ready = False
             if mode_flags(m) & F_PER_LED:
                 for zi, b in self.zone_colors.items():
                     if len(self.dev.zones[zi].leds):
@@ -1549,6 +2078,24 @@ class DevicePage(QWidget):
                                 error=True)
         except Exception as exc:
             self.win.notify(f"Échec de l'enregistrement : {exc}", error=True)
+
+    # --- couleur rapide ---
+    def _quick_changed(self, c):
+        if self.live.isChecked() and not self._quick_timer.isActive():
+            self._quick_timer.start(70)   # au plus ~14 envois par seconde
+
+    def _push_quick(self, force=False):
+        if not (self.live.isChecked() or force) or not len(self.dev.leds):
+            return
+        try:
+            self.win.engine_release(self.dev)
+            if not self._direct_ready:
+                self.dev.set_custom_mode()
+                self._direct_ready = True
+            self.dev.set_color(qcolor_to_rgb(self.quick.color()), fast=True)
+        except Exception as exc:
+            self._direct_ready = False
+            self.win.notify(f"Couleur non appliquée : {exc}", error=True)
 
     # --- zones ---
     def _build_zones(self):
@@ -1623,6 +2170,46 @@ class DevicePage(QWidget):
 # Page « Écran LCD »
 # --------------------------------------------------------------------------
 
+class DragPreview(QLabel):
+    """Aperçu de l'écran : glisser pour déplacer, molette pour redimensionner."""
+    dragged = Signal(float, float)   # déplacement en pixels de l'écran LCD
+    zoomed = Signal(int)             # pas de molette (+1 / -1)
+    released = Signal()
+
+    def __init__(self, scale, parent=None):
+        super().__init__(parent)
+        self.scale = scale
+        self.movable = False
+        self._last = None
+
+    def mousePressEvent(self, e):
+        if self.movable and e.button() == Qt.LeftButton:
+            self._last = e.position()
+            self.setCursor(Qt.ClosedHandCursor)
+
+    def mouseMoveEvent(self, e):
+        if self.movable and self._last is not None:
+            d = e.position() - self._last
+            self._last = e.position()
+            self.dragged.emit(d.x() / self.scale, d.y() / self.scale)
+
+    def mouseReleaseEvent(self, e):
+        if self._last is not None:
+            self._last = None
+            self.setCursor(Qt.OpenHandCursor if self.movable else Qt.ArrowCursor)
+            self.released.emit()
+
+    def wheelEvent(self, e):
+        if self.movable:
+            self.zoomed.emit(1 if e.angleDelta().y() > 0 else -1)
+            e.accept()
+
+    def set_movable(self, on):
+        self.movable = on
+        self.setCursor(Qt.OpenHandCursor if on else Qt.ArrowCursor)
+        self.setToolTip("Glisse pour déplacer, molette pour redimensionner" if on else "")
+
+
 class LcdPage(QWidget):
     PREVIEW_SCALE = 1.5
 
@@ -1630,6 +2217,7 @@ class LcdPage(QWidget):
         super().__init__()
         self.win = win
         self.src_path = ""
+        self.src_frames, self.src_durations = [], []
         self.frames, self.durations, self.pixmaps = [], [], []
         self.frame_i = 0
         self.saved_path = ""
@@ -1663,7 +2251,11 @@ class LcdPage(QWidget):
         row.addWidget(pick)
         row.addWidget(self.file_label, 1)
         ml.addLayout(row)
-        self.preview = QLabel("L'aperçu apparaîtra ici, à l'échelle de l'écran.")
+        self.preview = DragPreview(self.PREVIEW_SCALE)
+        self.preview.setText("L'aperçu apparaîtra ici, à l'échelle de l'écran.")
+        self.preview.dragged.connect(self._drag)
+        self.preview.zoomed.connect(self._zoom)
+        self.preview.released.connect(lambda: self.debounce.start(150))
         self.preview.setAlignment(Qt.AlignCenter)
         self.preview.setFixedSize(int(LCD_W * self.PREVIEW_SCALE),
                                   int(LCD_H * self.PREVIEW_SCALE))
@@ -1671,10 +2263,51 @@ class LcdPage(QWidget):
                                    " border: 1px solid rgba(255,255,255,0.08);"
                                    " border-radius: 10px;")
         ml.addWidget(self.preview)
+        irow = QHBoxLayout()
         self.info = QLabel("")
         self.info.setWordWrap(True)
-        ml.addWidget(self.info)
+        self.info.setObjectName("mono")
+        irow.addWidget(self.info, 1)
+        self.opt_btn = QPushButton("Optimiser automatiquement")
+        self.opt_btn.setToolTip("Réduit images et couleurs jusqu'à une taille sûre "
+                                f"(moins de {LCD_SAFE_BYTES // 1000} Ko)")
+        self.opt_btn.clicked.connect(self.optimize)
+        self.opt_btn.setEnabled(False)
+        irow.addWidget(self.opt_btn, 0, Qt.AlignTop)
+        ml.addLayout(irow)
         lay.addWidget(mbox)
+
+        # --- texte ---
+        tbox, tl = section("Texte", "Écris un message : il remplace le média, et tu peux "
+                                    "le placer et l'envoyer comme une image.")
+        self.text_edit = QLineEdit()
+        self.text_edit.setPlaceholderText("Ton texte (| pour aller à la ligne)")
+        tl.addWidget(self.text_edit)
+        trow = QHBoxLayout()
+        self.text_font = QComboBox()
+        for name in TEXT_FONTS:
+            self.text_font.addItem(name)
+        self.text_size = QSpinBox()
+        self.text_size.setRange(10, 120)
+        self.text_size.setValue(52)
+        self.text_size.setSuffix(" px")
+        self.text_style = QComboBox()
+        self.text_style.addItem("Couleur unie", "solid")
+        self.text_style.addItem("Dégradé Luminescent", "grad")
+        self.text_style.addItem("Dégradé animé", "anim")
+        self.text_color = ColorButton(TEAL)
+        trow.addWidget(self.text_font)
+        trow.addWidget(self.text_size)
+        trow.addWidget(self.text_style)
+        trow.addWidget(self.text_color)
+        trow.addStretch(1)
+        tl.addLayout(trow)
+        tgo = QPushButton("Créer depuis le texte")
+        tgo.setObjectName("primary")
+        tgo.clicked.connect(self.make_text)
+        tgo.setEnabled(Image is not None)
+        tl.addWidget(tgo, 0, Qt.AlignLeft)
+        lay.addWidget(tbox)
 
         # --- réglages ---
         sbox, sl = section("Réglages du média")
@@ -1682,7 +2315,20 @@ class LcdPage(QWidget):
         self.fit = QComboBox()
         self.fit.addItem("Remplir l'écran (recadrer)", "fill")
         self.fit.addItem("Image entière (bandes noires)", "fit")
+        self.fit.addItem("Libre : déplacer et redimensionner", "place")
         self.vpos = PercentSlider("Haut", "Bas", 50)
+        self.scale_sl = PercentSlider("Petit", "Grand", 100)
+        self.scale_sl.slider.setRange(10, 300)
+        self.offset_x, self.offset_y = 0, 0
+        self.bg = ColorButton("#000000")
+        center = QPushButton("Recentrer")
+        center.clicked.connect(self._center)
+        place_row = QHBoxLayout()
+        place_row.addWidget(self.bg)
+        place_row.addWidget(QLabel("fond"))
+        place_row.addSpacing(12)
+        place_row.addWidget(center)
+        place_row.addStretch(1)
         self.rotate = QCheckBox("Retourner de 180° (carte montée à l'envers)")
         self.max_frames = QSpinBox()
         self.max_frames.setRange(2, 120)
@@ -1697,6 +2343,9 @@ class LcdPage(QWidget):
         self.speed.setValue(100)
         form.addRow("Cadrage", self.fit)
         form.addRow("Position verticale", self.vpos)
+        form.addRow("Taille", self.scale_sl)
+        form.addRow("", place_row)
+        self._place_rows = (self.scale_sl, center, self.bg)
         form.addRow("", self.rotate)
         form.addRow("Images maximum", self.max_frames)
         form.addRow("Palette", self.colors)
@@ -1714,8 +2363,11 @@ class LcdPage(QWidget):
         self.debounce.timeout.connect(self.reprocess)
         for sig in (self.fit.currentIndexChanged, self.vpos.valueChanged,
                     self.rotate.toggled, self.max_frames.valueChanged,
-                    self.colors.currentIndexChanged, self.speed.valueChanged):
+                    self.colors.currentIndexChanged, self.speed.valueChanged,
+                    self.scale_sl.valueChanged, self.bg.colorChanged):
             sig.connect(lambda *_: self.debounce.start(350))
+        self.fit.currentIndexChanged.connect(self._fit_mode)
+        self._fit_mode()
 
         # --- envoi natif ---
         ebox, el = section(
@@ -1775,6 +2427,31 @@ class LcdPage(QWidget):
         el.addWidget(diag, 0, Qt.AlignLeft)
         lay.addWidget(ebox)
 
+        abox, al = section("Animations Gigabyte",
+                           "Les animations intégrées à l'écran, sans rien envoyer.")
+        arow = QHBoxLayout()
+        self.anim_btns = []
+        for label, attr in (("Faith 1", "MODE_FAITH1"), ("Faith 2", "MODE_FAITH2"),
+                            ("Faith 3", "MODE_FAITH3"), ("Horloge Chibi", "MODE_CHIBI")):
+            b = QPushButton(label)
+            b.setObjectName("pill")
+            b.setEnabled(False)
+            b.clicked.connect(lambda _=False, a=attr, l=label:
+                              self.run_mode(getattr(LP, a), f"{l} affiché."))
+            arow.addWidget(b)
+            self.anim_btns.append(b)
+        arow.addStretch(1)
+        al.addLayout(arow)
+        lay.addWidget(abox)
+
+        stbox, stl = section(
+            "Statistiques du GPU",
+            "Température, TGP, fréquences et utilisation affichées par-dessus ton image, "
+            "comme dans GCC. Arrive dans la prochaine version : clique sur « Copier le "
+            "diagnostic » et envoie-le-moi, il contient ce qu'il me faut pour les brancher "
+            "sans rien deviner.")
+        lay.addWidget(stbox)
+
         hbox, _ = section(
             "Si l'écran se fige",
             "Clique sur « Animation d'origine ». Si l'écran ne répond plus du tout, "
@@ -1797,55 +2474,146 @@ class LcdPage(QWidget):
             "Images (*.gif *.png *.jpg *.jpeg *.webp *.bmp)")
         if not p:
             return
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            self.src_frames, self.src_durations = lcd_load(p)
+        except Exception as exc:
+            QApplication.restoreOverrideCursor()
+            self.info.setText(f"Impossible de lire ce fichier : {exc}")
+            self.info.setStyleSheet(f"color: {ERR};")
+            return
+        QApplication.restoreOverrideCursor()
         self.src_path = p
         self.file_label.setText(Path(p).name)
         self.reprocess()
 
+    def opts(self) -> dict:
+        c = self.bg.color()
+        return {"fit": self.fit.currentData(), "vpos": self.vpos.value(),
+                "scale": self.scale_sl.value(), "ox": self.offset_x, "oy": self.offset_y,
+                "bg": (c.red(), c.green(), c.blue()), "rotate": self.rotate.isChecked(),
+                "max_frames": self.max_frames.value(),
+                "colors": self.colors.currentData(), "speed": self.speed.value()}
+
+    def _fit_mode(self, *_):
+        place = self.fit.currentData() == "place"
+        for w in self._place_rows:
+            w.setEnabled(place)
+        self.vpos.setEnabled(self.fit.currentData() == "fill")
+        self.preview.set_movable(place)
+
+    def _center(self):
+        self.offset_x = self.offset_y = 0
+        self.scale_sl.setValue(100)
+        self.debounce.start(50)
+
+    def _quick_preview(self):
+        """Pendant le glisser : seule la première image, sans palette, pour la fluidité."""
+        if not self.src_frames:
+            return
+        o = self.opts()
+        f = lcd_fit(self.src_frames[0], o["fit"], o["vpos"], o["scale"], o["ox"], o["oy"],
+                    o["bg"])
+        if o["rotate"]:
+            f = f.rotate(180)
+        self.anim.stop()
+        self.preview.setPixmap(pil_to_pixmap(f).scaled(
+            self.preview.size(), Qt.KeepAspectRatio, Qt.FastTransformation))
+
+    def _drag(self, dx, dy):
+        self.offset_x = int(max(-LCD_W, min(LCD_W, self.offset_x + dx)))
+        self.offset_y = int(max(-LCD_H, min(LCD_H, self.offset_y + dy)))
+        self._quick_preview()
+
+    def _zoom(self, step):
+        self.scale_sl.setValue(max(10, min(300, self.scale_sl.value() + 5 * step)))
+        self._quick_preview()
+
+    def make_text(self):
+        text = self.text_edit.text().replace("|", "\n").strip()
+        if not text:
+            self.text_edit.setFocus()
+            return
+        style = self.text_style.currentData()
+        if style == "solid":
+            c = self.text_color.color()
+            colors = [(c.red(), c.green(), c.blue())]
+        else:
+            colors = [QColor(x).getRgb()[:3] for x in (TEAL, PERI, LAV)]
+        self.src_frames, self.src_durations = lcd_text_frames(
+            text, self.text_size.value(), self.text_font.currentText(), colors,
+            animate=(style == "anim"))
+        self.src_path = "texte"
+        self.file_label.setText(f"Texte : « {text.replace(chr(10), ' ')} »")
+        if self.fit.currentData() == "fill":
+            self.fit.setCurrentIndex(self.fit.findData("fit"))
+        self.reprocess()
+
     def reprocess(self):
-        if not self.src_path or Image is None:
+        if not self.src_frames or Image is None:
             return
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            self.frames, self.durations, original = lcd_prepare(
-                self.src_path, self.fit.currentData(), self.vpos.value(),
-                self.rotate.isChecked(), self.max_frames.value(),
-                self.colors.currentData(), self.speed.value())
+            self.frames, self.durations, original = lcd_process(
+                self.src_frames, self.src_durations, self.opts())
+            payload = lcd_payload_estimate(self.frames)
         except Exception as exc:
             QApplication.restoreOverrideCursor()
-            self.info.setText(f"Impossible de lire ce fichier : {exc}")
-            self.info.setStyleSheet("color: #F38BA0;")
+            self.info.setText(f"Préparation impossible : {exc}")
+            self.info.setStyleSheet(f"color: {ERR};")
             return
-        self.vpos.setEnabled(self.fit.currentData() == "fill")
         target = self.preview.size()
         self.pixmaps = [pil_to_pixmap(f).scaled(target, Qt.KeepAspectRatio,
                                                 Qt.SmoothTransformation)
                         for f in self.frames]
-        n = len(self.frames)
-        if n > 1:
-            sample = self.frames[:: max(1, n // 10)][:10]
-            avg = sum(rle_estimate(f) for f in sample) / len(sample)
-            payload = int(2 + 10 * n + avg * n)
-        else:
-            payload = LCD_W * LCD_H * 2 + 12  # image fixe envoyée non compressée
-        secs = upload_seconds(payload)
         QApplication.restoreOverrideCursor()
-
+        n = len(self.frames)
+        secs = upload_seconds(payload)
         dur = sum(self.durations) / 1000
-        kind = f"{n} images (sur {original}), boucle de {dur:.1f} s" if n > 1 \
-            else "Image fixe"
-        msg = f"{kind}. Données à envoyer : environ {payload / 1024:.0f} Ko. " \
-              f"Envoi estimé : {self._fmt(secs)}."
-        if secs > 90:
-            msg += " C'est long : réduis le nombre d'images ou la palette."
-            self.info.setStyleSheet("color: #F2C17E;")
+        kind = f"{n} images / {original}, boucle {dur:.1f} s" if n > 1 else "image fixe"
+        msg = f"{kind}  ·  ~{payload / 1024:.0f} Ko  ·  envoi ~{self._fmt(secs)}"
+        if n > 1 and payload > LCD_GIF_MAX_BYTES:
+            msg += "\ntrop lourd pour l'écran : clique sur « Optimiser automatiquement »"
+            self.info.setStyleSheet(f"color: {ERR};")
+        elif n > 1 and payload > LCD_SAFE_BYTES:
+            msg += "\nun peu lourd : l'optimisation automatique est conseillée"
+            self.info.setStyleSheet(f"color: {WARN};")
         else:
-            self.info.setStyleSheet(f"color: {GRAPHITE};")
+            self.info.setStyleSheet(f"color: {OK};")
         self.info.setText(msg)
+        self.opt_btn.setEnabled(n > 1)
         self.save_btn.setEnabled(True)
         self._busy(False)
         self.saved_path = ""
         self.frame_i = 0
         self._next_frame()
+
+    def optimize(self):
+        if len(self.src_frames) < 2:
+            return
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            best = lcd_optimize(self.src_frames, self.src_durations, self.opts())
+        finally:
+            QApplication.restoreOverrideCursor()
+        if best is None:
+            self.info.setText("Même au plus léger (8 images, 16 couleurs), ce média reste "
+                              "trop lourd : choisis un GIF avec plus d'aplats de couleur.")
+            self.info.setStyleSheet(f"color: {ERR};")
+            return
+        n, c = best
+        for w in (self.max_frames, self.colors):
+            w.blockSignals(True)
+        self.max_frames.setValue(n)
+        i = self.colors.findData(c)
+        if i < 0:
+            self.colors.addItem(f"{c} couleurs", c)
+            i = self.colors.count() - 1
+        self.colors.setCurrentIndex(i)
+        for w in (self.max_frames, self.colors):
+            w.blockSignals(False)
+        self.reprocess()
+        self.win.notify(f"Optimisé : {n} images, {c} couleurs.")
 
     @staticmethod
     def _fmt(secs: float) -> str:
@@ -1890,6 +2658,8 @@ class LcdPage(QWidget):
         self.show_btn.setEnabled(ready and self.probed)
         self.factory_btn.setEnabled(ready and self.probed)
         self.send_btn.setEnabled(ready and self.probed and bool(self.frames))
+        for b in getattr(self, "anim_btns", []):
+            b.setEnabled(ready and self.probed)
 
     def _start(self, job: LcdJob, on_ok=None):
         if self.job is not None and self.job.isRunning():
@@ -1978,6 +2748,24 @@ class LcdPage(QWidget):
         self._start(job)
         job.done.connect(lambda ok, _m: ok and self.set_bus_state(done_msg))
 
+    @staticmethod
+    def _sources() -> str:
+        """Code source des fonctions de statistiques, pour les brancher sans deviner."""
+        if LP is None:
+            return ""
+        import inspect
+        out = []
+        for name in ("set_display", "sensor_feed", "Sample", "set_template", "parse_display",
+                     "query", "set_loop", "WIDGETS", "TEMPLATE_GIF", "TEMPLATE_IMAGE"):
+            obj = getattr(LP, name, None)
+            if obj is None:
+                continue
+            try:
+                out.append(inspect.getsource(obj))
+            except Exception:
+                out.append(f"{name} = {obj!r}")
+        return "\n".join(out)
+
     def copy_diag(self):
         names = sorted(n for n in dir(LP) if not n.startswith("_")) if LP else []
         text = "\n".join([
@@ -1985,6 +2773,8 @@ class LcdPage(QWidget):
             f"Vérification : {self.probe_label.text()}",
             f"Dernier état : {self.bus_label.text()}",
             "Fonctions du protocole : " + ", ".join(names),
+            "",
+            self._sources(),
         ])
         QApplication.clipboard().setText(text)
         self.win.notify("Diagnostic copié dans le presse-papiers.")
@@ -2143,7 +2933,7 @@ class SettingsDialog(QDialog):
         self.win = win
         self.setWindowTitle("Réglages")
         self.setMinimumWidth(520)
-        self._initial_opacity = int(win.cfg.data.get("glass_opacity", 60))
+        self._initial_opacity = int(win.cfg.data.get("glass_opacity", 45))
         lay = QVBoxLayout(self)
         form = QFormLayout()
         prow = QHBoxLayout()
@@ -2168,10 +2958,20 @@ class SettingsDialog(QDialog):
         self.glass_box.setChecked(win.cfg.data.get("glass", True))
         form.addRow("", self.glass_box)
         self.opacity = PercentSlider("Transparent", "Opaque",
-                                     int(win.cfg.data.get("glass_opacity", 60)))
+                                     int(win.cfg.data.get("glass_opacity", 45)))
         self.opacity.slider.setRange(25, 100)
         self.opacity.valueChanged.connect(self._preview_opacity)
         form.addRow("Opacité du fond", self.opacity)
+        self.anim_box = QCheckBox("Fond animé (aurore et liseré lumineux)")
+        self.anim_box.setChecked(win.cfg.data.get("animations", True))
+        form.addRow("", self.anim_box)
+        self.tray_box = QCheckBox("Fermer dans la zone de notification au lieu de quitter")
+        self.tray_box.setChecked(win.cfg.data.get("tray", True))
+        form.addRow("", self.tray_box)
+        self.autostart_box = QCheckBox("Lancer avec Windows, réduit dans la zone de "
+                                       "notification")
+        self.autostart_box.setChecked(STARTUP_LINK.exists())
+        form.addRow("", self.autostart_box)
         self.check_start = QCheckBox("Chercher une mise à jour au lancement")
         self.check_start.setChecked(win.cfg["update_check"])
         form.addRow("", self.check_start)
@@ -2211,6 +3011,13 @@ class SettingsDialog(QDialog):
         self.win.apply_opacity()
         super().reject()
 
+    def accept(self):
+        if self.autostart_box.isChecked() != STARTUP_LINK.exists():
+            if not set_autostart(self.autostart_box.isChecked()):
+                QMessageBox.warning(self, "Démarrage automatique",
+                                    "Impossible de modifier le démarrage automatique.")
+        super().accept()
+
     def _browse_lcd(self):
         p, _ = QFileDialog.getOpenFileName(self, "Trouver AorusLcd", self.lcd_path.text(),
                                            "AorusLcd (AorusLcd.Gui.exe);;Programmes (*.exe)")
@@ -2227,6 +3034,8 @@ class SettingsDialog(QDialog):
             "update_check": self.check_start.isChecked(),
             "glass": self.glass_box.isChecked(),
             "glass_opacity": self.opacity.value(),
+            "animations": self.anim_box.isChecked(),
+            "tray": self.tray_box.isChecked(),
             "openrgb_path": self.path.text().strip(),
             "auto_launch": self.auto.isChecked(),
             "fps": self.fps.value(),
@@ -2272,31 +3081,65 @@ def enable_glass(hwnd: int) -> bool:
 
 
 class GlassRoot(QWidget):
-    """Fond de la fenêtre : verre sombre, reflet léger et liseré irisé."""
+    """Fond de la fenêtre : verre sombre, aurore lente et liseré irisé.
+    L'animation ne tourne que fenêtre visible et active (≈10 images/s)."""
+
+    BLOBS = ((143, 227, 218), (127, 139, 234), (195, 166, 240))
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.alpha = GLASS_ALPHA_SOLID
-        self.setAttribute(Qt.WA_StyledBackground, False)
+        self.animated = True
+        self.t0 = time.monotonic()
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.update)
+
+    def set_running(self, on: bool):
+        if on and self.animated:
+            if not self.timer.isActive():
+                self.timer.start(100)
+        else:
+            self.timer.stop()
 
     def paintEvent(self, _):
         from PySide6.QtGui import QLinearGradient, QPen
         qp = QPainter(self)
         qp.setRenderHint(QPainter.Antialiasing)
         r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-        radius = 0 if self.window().isMaximized() else 9
+        radius = 0 if self.window().isMaximized() else 10
         qp.setPen(Qt.NoPen)
-        qp.setBrush(QColor(16, 13, 27, self.alpha))
+        qp.setBrush(QColor(14, 11, 24, self.alpha))
         qp.drawRoundedRect(r, radius, radius)
-        sheen = QLinearGradient(0, 0, 0, 160)
-        sheen.setColorAt(0, QColor(143, 139, 234, 26))
-        sheen.setColorAt(1, QColor(143, 139, 234, 0))
-        qp.setBrush(sheen)
-        qp.drawRoundedRect(r, radius, radius)
-        edge = QLinearGradient(0, 0, r.width(), r.height())
-        edge.setColorAt(0, QColor(143, 227, 218, 70))
+        t = time.monotonic() - self.t0 if self.animated else 0.0
+        w, h = r.width(), r.height()
+        qp.save()
+        from PySide6.QtGui import QPainterPath
+        clip = QPainterPath()
+        clip.addRoundedRect(r, radius, radius)
+        qp.setClipPath(clip)
+        for i, (cr, cg, cb) in enumerate(self.BLOBS):
+            ph = t * (0.05 + 0.02 * i) + i * 2.1
+            cx = w * (0.25 + 0.5 * (0.5 + 0.5 * math.sin(ph)))
+            cy = h * (0.2 + 0.6 * (0.5 + 0.5 * math.cos(ph * 1.3)))
+            rad = max(w, h) * (0.45 + 0.08 * math.sin(ph * 0.7))
+            g = QRadialGradient(QPointF(cx, cy), rad)
+            g.setColorAt(0, QColor(cr, cg, cb, 34))
+            g.setColorAt(1, QColor(cr, cg, cb, 0))
+            qp.setBrush(g)
+            qp.drawEllipse(QPointF(cx, cy), rad, rad)
+        # liseré lumineux qui glisse sous la barre de titre
+        pos = (t * 0.08) % 1.4 - 0.2
+        line = QLinearGradient(0, 0, w, 0)
+        for stop, a in ((max(0.0, pos - 0.2), 0), (min(1.0, max(0.0, pos)), 140),
+                        (min(1.0, pos + 0.2), 0)):
+            line.setColorAt(stop, QColor(195, 166, 240, a))
+        qp.setBrush(line)
+        qp.drawRect(QRectF(0, 46, w, 1))
+        qp.restore()
+        edge = QLinearGradient(0, 0, w, h)
+        edge.setColorAt(0, QColor(143, 227, 218, 80))
         edge.setColorAt(0.5, QColor(127, 139, 234, 40))
-        edge.setColorAt(1, QColor(195, 166, 240, 60))
+        edge.setColorAt(1, QColor(195, 166, 240, 70))
         qp.setBrush(Qt.NoBrush)
         qp.setPen(QPen(edge, 1))
         qp.drawRoundedRect(r, radius, radius)
@@ -2436,6 +3279,7 @@ class MainWindow(QMainWindow):
         self.poll = QTimer(self)
         self.poll.timeout.connect(self._poll_hardware)
         QTimer.singleShot(150, self.start_connection)
+        self.setup_tray()
         self.update_job = None
         if self.cfg["update_repo"] and self.cfg["update_check"]:
             QTimer.singleShot(3000, lambda: self.check_update(silent=True))
@@ -2448,10 +3292,11 @@ class MainWindow(QMainWindow):
                                  and enable_glass(int(self.winId())))
             self.apply_opacity()
             self.glass.update()
+        self._update_activity()
 
     def apply_opacity(self):
         """Opacité du fond : réglable avec le flou, presque opaque sans."""
-        pct = int(self.cfg.data.get("glass_opacity", 60))
+        pct = int(self.cfg.data.get("glass_opacity", 45))
         alpha = int(255 * pct / 100)
         if not getattr(self, "glass_on", False):
             alpha = max(alpha, 215)   # sans flou, trop de transparence nuit à la lecture
@@ -2461,7 +3306,19 @@ class MainWindow(QMainWindow):
     def changeEvent(self, e):
         super().changeEvent(e)
         if hasattr(self, "glass"):
+            self._update_activity()
             self.glass.update()
+
+    def _update_activity(self):
+        """Animations seulement fenêtre visible, non réduite et active : en arrière-plan,
+        l'appli ne redessine plus rien."""
+        visible = self.isVisible() and not self.isMinimized()
+        self.glass.animated = bool(self.cfg.data.get("animations", True))
+        self.glass.set_running(visible and self.isActiveWindow())
+
+    def hideEvent(self, e):
+        self.glass.set_running(False)
+        super().hideEvent(e)
 
     # --- apparence ---
     def set_accent(self, color: QColor):
@@ -2534,7 +3391,7 @@ class MainWindow(QMainWindow):
         self.conn_label.setText("Connecté à OpenRGB")
         self.reapply_zone_sizes()
         self.reload_ui()
-        self.poll.start(5000)
+        self.poll.start(15000)
         name = self.cfg["startup_profile"]
         if name and name in self.cfg["profiles"]:
             apply_state(self, self.cfg["profiles"][name])
@@ -2563,7 +3420,7 @@ class MainWindow(QMainWindow):
                      for d in self.backend.devices)
 
     def _poll_hardware(self):
-        if self.engine.running or self.bus_free:
+        if self.engine.running or self.bus_free or not self.isVisible():
             return
         try:
             self.backend.update()
@@ -2681,7 +3538,7 @@ class MainWindow(QMainWindow):
             self.engine.stop()
             self.poll.stop()
         elif self.backend.client and not self.bus_free:
-            self.poll.start(5000)
+            self.poll.start(15000)
 
     def resume_lighting(self):
         if openrgb_services():
@@ -2766,6 +3623,7 @@ class MainWindow(QMainWindow):
     def open_settings(self):
         if SettingsDialog(self).exec():
             self.apply_opacity()
+            self._update_activity()
             self.global_page.rebuild_targets(self.backend.devices)
             self.notify("Réglages enregistrés. L'effet verre change au prochain lancement.")
 
@@ -2783,10 +3641,51 @@ class MainWindow(QMainWindow):
                 self.notify(f"{d.name} : {exc}", error=True)
         self.notify("Tout est éteint.")
 
+    def setup_tray(self):
+        from PySide6.QtWidgets import QMenu, QSystemTrayIcon
+        self.tray = None
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            return
+        icon = QIcon(str(ASSETS / "luminescent.ico")) if (ASSETS / "luminescent.ico").exists() \
+            else self.windowIcon()
+        self.tray = QSystemTrayIcon(icon, self)
+        self.tray.setToolTip(APP_NAME)
+        menu = QMenu()
+        menu.addAction("Ouvrir Luminescent", self.restore_from_tray)
+        menu.addAction("Tout éteindre", self.all_off)
+        menu.addSeparator()
+        menu.addAction("Quitter", self.quit_app)
+        self.tray.setContextMenu(menu)
+        self.tray.activated.connect(
+            lambda reason: reason == QSystemTrayIcon.Trigger and self.restore_from_tray())
+        self.tray.show()
+
+    def restore_from_tray(self):
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def quit_app(self):
+        self._quitting = True
+        self.close()
+
     def closeEvent(self, e):
+        if (self.cfg.data.get("tray", True) and getattr(self, "tray", None)
+                and not getattr(self, "_quitting", False)):
+            e.ignore()
+            self.hide()
+            if not self.cfg.data.get("tray_told", False):
+                self.tray.showMessage(APP_NAME, "Luminescent continue en arrière-plan "
+                                      "(animations et écran LCD). Clic droit sur l'icône "
+                                      "pour quitter.", self.tray.icon(), 4000)
+                self.cfg["tray_told"] = True
+            return
         self.engine.stop()
         self.backend.disconnect()
+        if getattr(self, "tray", None):
+            self.tray.hide()
         super().closeEvent(e)
+        QApplication.quit()
 
 
 # --------------------------------------------------------------------------
@@ -2795,73 +3694,99 @@ class MainWindow(QMainWindow):
 
 def build_qss(accent: str = PERI, accent_text: str = "#0F0C1A") -> str:
     grad = f"qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {TEAL}, stop:0.5 {PERI}, stop:1 {LAV})"
+    soft = ("qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 rgba(143,227,218,0.22), "
+            "stop:1 rgba(195,166,240,0.22))")
+    mono = '"Cascadia Mono", "Cascadia Code", "Consolas"'
     return f"""
     QWidget {{ font-family: "Segoe UI Variable Text", "Segoe UI"; font-size: 10pt;
                color: {TEXT}; }}
     QMainWindow, #root, QScrollArea, QScrollArea > QWidget > QWidget,
     QStackedWidget, QStatusBar {{ background: transparent; }}
-    QDialog, QMessageBox, QInputDialog, QColorDialog, QFileDialog {{ background: #17142A; }}
-    QToolTip {{ background: #1C1832; color: {TEXT}; border: 1px solid rgba(255,255,255,0.12);
-                padding: 5px 8px; border-radius: 6px; }}
+    QDialog, QMessageBox, QInputDialog, QFileDialog {{ background: #15122A; }}
+    QToolTip {{ background: #1C1832; color: {TEXT}; border: 1px solid rgba(195,166,240,0.35);
+                padding: 6px 9px; border-radius: 8px; }}
+    #mono, #toast {{ font-family: {mono}; font-size: 9pt; }}
+    #monoHint {{ font-family: {mono}; font-size: 8.5pt; color: {MUTED}; }}
     #titleName {{ font-family: "Bahnschrift"; font-size: 11pt; font-weight: 600;
-                  letter-spacing: 1px; }}
-    #titleVersion {{ color: {MUTED}; font-size: 9pt; }}
+                  letter-spacing: 1.5px; }}
+    #titleVersion {{ font-family: {mono}; color: {MUTED}; font-size: 8.5pt; }}
     QPushButton#winBtn, QPushButton#winClose {{ background: transparent; border: none;
-                  border-radius: 6px; padding: 0; color: {MUTED}; font-size: 11pt; }}
+                  border-radius: 8px; padding: 0; color: {MUTED}; font-size: 11pt; }}
     QPushButton#winBtn:hover {{ background: rgba(255,255,255,0.08); color: {TEXT}; }}
-    QPushButton#winClose:hover {{ background: #E0627E; color: white; }}
-    #side {{ background: rgba(255,255,255,0.025);
-             border-right: 1px solid rgba(255,255,255,0.07); }}
-    #pageTitle {{ font-family: "Bahnschrift"; font-size: 20pt; font-weight: 600; }}
+    QPushButton#winClose:hover {{ background: rgba(240,98,126,0.85); color: white; }}
+    #side {{ background: rgba(255,255,255,0.018);
+             border-right: 1px solid rgba(255,255,255,0.06); }}
+    #pageTitle {{ font-family: "Bahnschrift"; font-size: 21pt; font-weight: 600;
+                  letter-spacing: 0.5px; }}
     #sectionTitle {{ font-family: "Bahnschrift"; font-size: 12pt; font-weight: 600; }}
-    #colHead {{ color: {MUTED}; font-size: 9pt; }}
+    #colHead {{ font-family: {mono}; color: {MUTED}; font-size: 8.5pt; }}
     #hint {{ color: {MUTED}; }}
-    #section {{ background: rgba(255,255,255,0.045); border: 1px solid rgba(255,255,255,0.08);
-                border-radius: 12px; }}
+    #section {{ background: rgba(255,255,255,0.032); border: 1px solid rgba(255,255,255,0.075);
+                border-radius: 16px; }}
+    #popupCard {{ background: rgba(22,18,38,0.97); border: 1px solid rgba(195,166,240,0.32);
+                  border-radius: 16px; }}
     #nav {{ background: transparent; border: none; outline: none; }}
-    #nav::item {{ padding: 9px 8px; border-radius: 8px; margin: 1px 0; color: {TEXT}; }}
-    #nav::item:selected {{ background: rgba(127,139,234,0.18); color: {TEXT};
-                           border-left: 2px solid {LAV}; }}
-    #nav::item:hover:!selected {{ background: rgba(255,255,255,0.05); }}
-    QPushButton {{ background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.10);
-                   border-radius: 8px; padding: 7px 14px; }}
-    QPushButton:hover {{ background: rgba(255,255,255,0.10); }}
-    QPushButton:pressed {{ background: rgba(255,255,255,0.04); }}
-    QPushButton:focus {{ border: 1px solid {PERI}; }}
-    QPushButton:disabled {{ color: rgba(236,233,248,0.32); background: rgba(255,255,255,0.025);
+    #nav::item {{ padding: 10px 10px; border-radius: 10px; margin: 2px 0; color: {TEXT};
+                  border: 1px solid transparent; }}
+    #nav::item:selected {{ background: {soft}; color: {TEXT};
+                           border: 1px solid rgba(195,166,240,0.35); }}
+    #nav::item:hover:!selected {{ background: rgba(255,255,255,0.045); }}
+    QPushButton {{ background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.10);
+                   border-radius: 10px; padding: 8px 16px; }}
+    QPushButton:hover {{ background: rgba(143,139,234,0.16);
+                         border: 1px solid rgba(195,166,240,0.45); }}
+    QPushButton:pressed {{ background: rgba(127,139,234,0.10); }}
+    QPushButton:focus {{ border: 1px solid {LAV}; }}
+    QPushButton:disabled {{ color: rgba(236,233,248,0.30); background: rgba(255,255,255,0.02);
                             border-color: rgba(255,255,255,0.05); }}
-    QPushButton#primary {{ background: {grad}; color: {accent_text}; border: none;
-                           font-weight: 600; }}
-    QPushButton#primary:hover {{ border: 1px solid rgba(255,255,255,0.55); }}
-    QPushButton#primary:disabled {{ background: rgba(127,139,234,0.18);
-                                    color: rgba(236,233,248,0.4); }}
-    QComboBox, QSpinBox, QLineEdit {{ background: rgba(0,0,0,0.28);
-                   border: 1px solid rgba(255,255,255,0.10); border-radius: 7px;
-                   padding: 5px 8px; min-height: 22px; selection-background-color: {PERI}; }}
+    QPushButton#primary {{ background: {grad}; color: {accent_text}; font-weight: 600;
+                           border: 1px solid rgba(255,255,255,0.28); }}
+    QPushButton#primary:hover {{ border: 1px solid rgba(255,255,255,0.75); }}
+    QPushButton#primary:pressed {{ border: 1px solid rgba(255,255,255,0.35); }}
+    QPushButton#primary:disabled {{ background: rgba(127,139,234,0.14);
+                                    color: rgba(236,233,248,0.38);
+                                    border: 1px solid rgba(255,255,255,0.06); }}
+    QPushButton#pill {{ border-radius: 14px; padding: 6px 14px; font-size: 9.5pt; }}
+    QPushButton#pill:checked {{ background: {grad}; color: {accent_text}; font-weight: 600;
+                                border: 1px solid rgba(255,255,255,0.35); }}
+    QComboBox, QSpinBox, QLineEdit {{ background: rgba(8,6,16,0.38);
+                   border: 1px solid rgba(255,255,255,0.10); border-radius: 9px;
+                   padding: 6px 9px; min-height: 22px; selection-background-color: {PERI}; }}
+    QComboBox:hover, QSpinBox:hover, QLineEdit:hover {{ border: 1px solid rgba(195,166,240,0.35); }}
     QComboBox:focus, QSpinBox:focus, QLineEdit:focus {{ border: 1px solid {LAV}; }}
-    QComboBox::drop-down {{ border: none; width: 22px; }}
-    QComboBox QAbstractItemView {{ background: #1A1630; border: 1px solid rgba(255,255,255,0.12);
-                   selection-background-color: rgba(127,139,234,0.35); outline: none; }}
-    QSlider::groove:horizontal {{ height: 4px; background: rgba(255,255,255,0.10);
+    QComboBox::drop-down {{ border: none; width: 24px; }}
+    QComboBox QAbstractItemView {{ background: #1A1630; border: 1px solid rgba(195,166,240,0.30);
+                   border-radius: 8px; selection-background-color: rgba(127,139,234,0.35);
+                   outline: none; padding: 4px; }}
+    QSpinBox::up-button, QSpinBox::down-button {{ width: 18px; border: none;
+                   background: transparent; }}
+    QSlider::groove:horizontal {{ height: 4px; background: rgba(255,255,255,0.09);
                                   border-radius: 2px; }}
     QSlider::sub-page:horizontal {{ background: {grad}; border-radius: 2px; }}
-    QSlider::handle:horizontal {{ background: {TEXT}; border: 2px solid {PERI};
-                   width: 12px; height: 12px; margin: -6px 0; border-radius: 8px; }}
-    QCheckBox {{ spacing: 8px; padding: 2px 0; }}
-    QCheckBox::indicator {{ width: 16px; height: 16px; border-radius: 5px;
-                            border: 1px solid rgba(255,255,255,0.18); background: rgba(0,0,0,0.25); }}
-    QCheckBox::indicator:checked {{ background: {grad}; border: none; }}
-    QProgressBar {{ background: rgba(255,255,255,0.06); border: none; border-radius: 6px;
-                    min-height: 18px; text-align: center; color: {TEXT}; }}
-    QProgressBar::chunk {{ background: {grad}; border-radius: 6px; }}
-    QScrollBar:vertical {{ background: transparent; width: 8px; margin: 4px 2px; }}
-    QScrollBar::handle:vertical {{ background: rgba(255,255,255,0.14); border-radius: 3px;
+    QSlider::handle:horizontal {{ background: {TEXT}; border: 3px solid {PERI};
+                   width: 10px; height: 10px; margin: -6px 0; border-radius: 8px; }}
+    QSlider::handle:horizontal:hover {{ border: 3px solid {LAV}; }}
+    QCheckBox {{ spacing: 9px; padding: 2px 0; }}
+    QCheckBox::indicator {{ width: 17px; height: 17px; border-radius: 6px;
+                            border: 1px solid rgba(255,255,255,0.20); background: rgba(8,6,16,0.35); }}
+    QCheckBox::indicator:hover {{ border: 1px solid {LAV}; }}
+    QCheckBox::indicator:checked {{ background: {grad}; border: 1px solid rgba(255,255,255,0.35); }}
+    QProgressBar {{ background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08);
+                    border-radius: 9px; min-height: 18px; text-align: center; color: {TEXT};
+                    font-family: {mono}; font-size: 8.5pt; }}
+    QProgressBar::chunk {{ background: {grad}; border-radius: 8px; }}
+    QScrollBar:vertical {{ background: transparent; width: 8px; margin: 6px 2px; }}
+    QScrollBar::handle:vertical {{ background: rgba(195,166,240,0.22); border-radius: 3px;
                                    min-height: 30px; }}
+    QScrollBar::handle:vertical:hover {{ background: rgba(195,166,240,0.40); }}
     QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; width: 0; }}
     QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
-    QStatusBar {{ border-top: 1px solid rgba(255,255,255,0.07); color: {MUTED}; }}
+    QMenu {{ background: #1A1630; border: 1px solid rgba(195,166,240,0.30); border-radius: 10px;
+             padding: 5px; }}
+    QMenu::item {{ padding: 7px 18px; border-radius: 6px; }}
+    QMenu::item:selected {{ background: rgba(127,139,234,0.30); }}
     #toast {{ padding: 2px 0; color: {MUTED}; }}
-    #footer {{ background: transparent; border-top: 1px solid rgba(255,255,255,0.07); }}
+    #footer {{ background: transparent; border-top: 1px solid rgba(255,255,255,0.06); }}
     QSizeGrip {{ width: 14px; height: 14px; }}
     """
 
@@ -2878,8 +3803,12 @@ def main():
         except Exception:
             pass
     app.setStyleSheet(build_qss())
+    app.setQuitOnLastWindowClosed(False)
     win = MainWindow()
-    win.show()
+    if "--tray" in sys.argv and getattr(win, "tray", None):
+        pass                      # démarre caché, seulement l'icône
+    else:
+        win.show()
     sys.exit(app.exec())
 
 
