@@ -17,6 +17,7 @@ Panneau de contrôle de l'éclairage RGB du PC et de l'écran LCD de la carte gr
 - **Texte** : écris un message (`|` pour aller à la ligne), choisis la police et le style, puis « Créer depuis le texte ».
 - **Optimiser automatiquement** : réduit images et couleurs jusqu'à passer sous 600 Ko.
 - **Animations Gigabyte** : Faith 1 à 3 et l'horloge Chibi, sans rien envoyer.
+- **Statistiques du GPU** (1.3) : coche les valeurs, choisis l'intervalle de défilement, la couleur et la position, puis « Afficher les statistiques ». Luminescent doit rester ouvert ou réduit près de l'horloge pour que les valeurs bougent. Les FPS ne sont pas disponibles : le pilote NVIDIA ne les fournit pas.
 
 ## Mises à jour
 

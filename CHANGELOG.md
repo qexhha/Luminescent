@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 1.3.0
+- **Statistiques du GPU sur l'écran LCD** : température, fréquences, utilisation, ventilateurs, mémoire, TGP, en défilement, avec couleur et position réglables. Valeurs lues via NVML et envoyées une fois par seconde, en arrière-plan.
+- Les statistiques sont remises automatiquement après chaque envoi de média.
+- Au lancement, l'écran peut réafficher le dernier média et les statistiques (l'écran revient sinon à son animation d'origine après une coupure).
+- L'envoi d'un média et le flux de statistiques ne se croisent jamais sur le bus.
+
 ## 1.2.0
 - **Écran LCD** : placement libre du média (glisser sur l'aperçu, molette pour la taille, couleur de fond), texte (uni, dégradé ou dégradé animé), optimisation automatique sous une taille sûre, animations Gigabyte (Faith 1 à 3, horloge Chibi).
 - **Couleurs** : nouveau sélecteur intégré (teinte, luminosité, code HEX, nuancier, couleurs récentes) ; sur chaque appareil, pastilles de mode et « Couleur rapide » appliquée en direct.

@@ -759,6 +759,10 @@ def lcd_mode_steps(mode: int):
             ("Changement de mode", LP.set_mode(mode), 0)]
 
 
+import threading
+LCD_BUS_LOCK = threading.Lock()
+
+
 class LcdJob(QThread):
     """Exécute une séquence d'écritures, arrêt à la première erreur, sans réessai."""
     progress = Signal(int, int, str)
@@ -770,6 +774,10 @@ class LcdJob(QThread):
         self.probe_only = probe_only
 
     def run(self):
+        with LCD_BUS_LOCK:
+            self._run()
+
+    def _run(self):
         try:
             bus = NvI2C()
             reply = lcd_probe(bus)
@@ -790,6 +798,141 @@ class LcdJob(QThread):
             self.progress.emit(i, n, label)
             time.sleep(pause)
         self.done.emit(True, "Terminé.")
+
+
+# --------------------------------------------------------------------------
+# Statistiques du GPU sur l'écran : capteurs NVML + envoi E3 à 1 Hz
+# --------------------------------------------------------------------------
+
+STAT_LABELS = {"temp": "Température", "clock": "Fréquence GPU", "usage": "Utilisation",
+               "fan": "Ventilateurs", "vram_clock": "Fréquence mémoire",
+               "vram": "Mémoire utilisée", "fps": "FPS", "power": "TGP (puissance)"}
+STAT_UNITS = {"temp": "°C", "clock": "MHz", "usage": "%", "fan": "%", "vram_clock": "MHz",
+              "vram": "%", "fps": "fps", "power": "W"}
+STAT_DEFAULT_POS = (146, 64)   # position par défaut du bloc de valeurs (c-drew)
+
+
+class Nvml:
+    """Lecture des capteurs via nvml.dll (livrée avec le pilote NVIDIA)."""
+
+    def __init__(self):
+        import ctypes as C
+        self.C = C
+        lib = None
+        for path in ("nvml.dll",
+                     r"C:\Program Files\NVIDIA Corporation\NVSMI\nvml.dll"):
+            try:
+                lib = C.WinDLL(path)
+                break
+            except OSError:
+                continue
+        if lib is None:
+            raise RuntimeError("nvml.dll introuvable : le pilote NVIDIA est-il installé ?")
+        self.lib = lib
+        if lib.nvmlInit_v2() != 0:
+            raise RuntimeError("Initialisation de NVML impossible.")
+
+        class Pci(C.Structure):
+            _fields_ = [("busIdLegacy", C.c_char * 16), ("domain", C.c_uint),
+                        ("bus", C.c_uint), ("device", C.c_uint),
+                        ("pciDeviceId", C.c_uint), ("pciSubSystemId", C.c_uint),
+                        ("busId", C.c_char * 32)]
+
+        class Util(C.Structure):
+            _fields_ = [("gpu", C.c_uint), ("memory", C.c_uint)]
+
+        class Mem(C.Structure):
+            _fields_ = [("total", C.c_ulonglong), ("free", C.c_ulonglong),
+                        ("used", C.c_ulonglong)]
+        self.Util, self.Mem = Util, Mem
+        count = C.c_uint(0)
+        lib.nvmlDeviceGetCount_v2(C.byref(count))
+        self.h = None
+        for i in range(count.value):
+            h = C.c_void_p()
+            if lib.nvmlDeviceGetHandleByIndex_v2(i, C.byref(h)) != 0:
+                continue
+            pci = Pci()
+            lib.nvmlDeviceGetPciInfo_v3(h, C.byref(pci))
+            if self.h is None or pci.pciSubSystemId & 0xFFFF == GIGABYTE_VENDOR:
+                self.h = h
+        if self.h is None:
+            raise RuntimeError("Aucune carte NVIDIA trouvée par NVML.")
+
+    def _uint(self, fn, *args):
+        v = self.C.c_uint(0)
+        return v.value if getattr(self.lib, fn)(self.h, *args, self.C.byref(v)) == 0 else 0
+
+    def sample(self) -> dict:
+        C = self.C
+        util, mem = self.Util(), self.Mem()
+        usage = util.gpu if self.lib.nvmlDeviceGetUtilizationRates(self.h, C.byref(util)) == 0 \
+            else 0
+        vram = round(mem.used * 100 / mem.total) \
+            if self.lib.nvmlDeviceGetMemoryInfo(self.h, C.byref(mem)) == 0 and mem.total else 0
+        return {"temp": self._uint("nvmlDeviceGetTemperature", 0),
+                "clock": self._uint("nvmlDeviceGetClockInfo", 0),
+                "usage": usage,
+                "fan": self._uint("nvmlDeviceGetFanSpeed"),
+                "vram_clock": self._uint("nvmlDeviceGetClockInfo", 2),
+                "vram": vram,
+                "fps": 0,
+                "power": round(self._uint("nvmlDeviceGetPowerUsage") / 1000)}
+
+
+class StatsFeed(QThread):
+    """Envoie les valeurs à l'écran chaque seconde (sinon elles se figent).
+    Coût : une lecture NVML et une écriture I2C de 256 octets par seconde."""
+    values = Signal(dict)
+    failed = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._stop = threading.Event()
+
+    def stop(self):
+        self._stop.set()
+
+    def run(self):
+        try:
+            nvml = Nvml()
+            bus = NvI2C()
+        except Exception as exc:
+            self.failed.emit(str(exc))
+            return
+        errors = 0
+        while not self._stop.is_set():
+            t0 = time.monotonic()
+            try:
+                vals = nvml.sample()
+                frame = LP.sensor_feed(LP.Sample(**vals))
+                if LCD_BUS_LOCK.acquire(timeout=0.5):   # un envoi de média passe avant
+                    try:
+                        bus.write(LCD_ADDR, frame)
+                    finally:
+                        LCD_BUS_LOCK.release()
+                errors = 0
+                self.values.emit(vals)
+            except Exception as exc:
+                errors += 1
+                if errors >= 5:
+                    self.failed.emit(f"Statistiques arrêtées : {exc}")
+                    return
+            self._stop.wait(max(0.05, 1.0 - (time.monotonic() - t0)))
+
+
+def lcd_overlay_steps(widgets, interval, color, pos, save):
+    """Active (ou coupe, si `widgets` est vide) les statistiques, pour les modes
+    image et GIF, avec la couleur et la position choisies."""
+    steps = [("Allumage de l'écran", LP.open_lcd(True), 0.5)]
+    if widgets:
+        for kind, label in ((LP.TEMPLATE_IMAGE, "image"), (LP.TEMPLATE_GIF, "GIF")):
+            steps.append((f"Style des statistiques ({label})",
+                          LP.set_template(color, data_pos=pos, enabled=True, kind=kind), 0.2))
+    steps.append(("Choix des statistiques", LP.set_display(list(widgets), interval), 0.3))
+    if save:
+        steps.append(("Mémoriser", LP.save(), 0.3))
+    return steps
 
 
 class EffectEngine:
@@ -2219,6 +2362,7 @@ class LcdPage(QWidget):
         self.src_path = ""
         self.src_frames, self.src_durations = [], []
         self.frames, self.durations, self.pixmaps = [], [], []
+        self._show_mock = False
         self.frame_i = 0
         self.saved_path = ""
 
@@ -2444,13 +2588,87 @@ class LcdPage(QWidget):
         al.addLayout(arow)
         lay.addWidget(abox)
 
+        cfg = self.win.cfg.data
         stbox, stl = section(
             "Statistiques du GPU",
-            "Température, TGP, fréquences et utilisation affichées par-dessus ton image, "
-            "comme dans GCC. Arrive dans la prochaine version : clique sur « Copier le "
-            "diagnostic » et envoie-le-moi, il contient ce qu'il me faut pour les brancher "
-            "sans rien deviner.")
+            "Affichées par-dessus ton image ou ton GIF, en défilement, comme dans GCC. "
+            "Luminescent envoie les valeurs une fois par seconde : il doit rester ouvert "
+            "ou réduit près de l'horloge, sinon elles se figent.")
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(18)
+        self.stat_boxes = {}
+        chosen = set(cfg.get("overlay_widgets", ["temp", "power", "clock", "usage"]))
+        widgets = LP.WIDGETS if LP else tuple(STAT_LABELS)
+        for i, w in enumerate(widgets):
+            cb = QCheckBox(STAT_LABELS.get(w, w))
+            cb.setChecked(w in chosen and w != "fps")
+            if w == "fps":
+                cb.setEnabled(False)
+                cb.setToolTip("Le pilote NVIDIA ne fournit pas les FPS : la valeur resterait à 0.")
+            self.stat_boxes[w] = cb
+            grid.addWidget(cb, i // 2, i % 2)
+        stl.addLayout(grid)
+        srow = QHBoxLayout()
+        self.stat_interval = QSpinBox()
+        self.stat_interval.setRange(1, 60)
+        self.stat_interval.setValue(int(cfg.get("overlay_interval", 3)))
+        self.stat_interval.setSuffix(" s")
+        self.stat_color = ColorButton(cfg.get("overlay_color", "#ECE9F8"))
+        self.stat_x = QSpinBox()
+        self.stat_x.setRange(0, LCD_W - 1)
+        self.stat_y = QSpinBox()
+        self.stat_y.setRange(0, LCD_H - 1)
+        px, py = cfg.get("overlay_pos", list(STAT_DEFAULT_POS))
+        self.stat_x.setValue(int(px))
+        self.stat_y.setValue(int(py))
+        self.stat_x.setPrefix("x ")
+        self.stat_y.setPrefix("y ")
+        reset = QPushButton("Position par défaut")
+        reset.clicked.connect(lambda: (self.stat_x.setValue(STAT_DEFAULT_POS[0]),
+                                       self.stat_y.setValue(STAT_DEFAULT_POS[1])))
+        for w_, lab in ((self.stat_interval, "défilement"), (self.stat_color, "couleur"),
+                        (self.stat_x, ""), (self.stat_y, "")):
+            if lab:
+                srow.addWidget(QLabel(lab))
+            srow.addWidget(w_)
+        srow.addWidget(reset)
+        srow.addStretch(1)
+        stl.addLayout(srow)
+        tipp = QLabel("Le bloc de valeurs part de la position choisie vers la droite. "
+                      "Au-delà de y = 64, il dépasse en bas de l'écran.")
+        tipp.setObjectName("hint")
+        tipp.setWordWrap(True)
+        stl.addWidget(tipp)
+        self.stat_live = QLabel("Valeurs en direct : en attente.")
+        self.stat_live.setObjectName("mono")
+        self.stat_live.setWordWrap(True)
+        stl.addWidget(self.stat_live)
+        orow = QHBoxLayout()
+        self.stat_on = QPushButton("Afficher les statistiques")
+        self.stat_on.setObjectName("primary")
+        self.stat_on.clicked.connect(lambda: self.apply_overlay(True))
+        self.stat_off = QPushButton("Masquer")
+        self.stat_off.clicked.connect(lambda: self.apply_overlay(False))
+        self.reshow = QCheckBox("Au lancement, réafficher mon média et les statistiques")
+        self.reshow.setChecked(bool(cfg.get("lcd_reshow", True)))
+        self.reshow.toggled.connect(lambda on: self.win.cfg.__setitem__("lcd_reshow", on))
+        for b in (self.stat_on, self.stat_off):
+            b.setEnabled(False)
+            orow.addWidget(b)
+        orow.addStretch(1)
+        stl.addLayout(orow)
+        stl.addWidget(self.reshow)
         lay.addWidget(stbox)
+        self._show_mock = False
+
+        def touched(*_):
+            self._show_mock = True
+            self._next_frame(redraw=True)
+        for w_ in (self.stat_x, self.stat_y):
+            w_.valueChanged.connect(touched)
+        for cb in self.stat_boxes.values():
+            cb.toggled.connect(touched)
+        self.stat_color.colorChanged.connect(touched)
 
         hbox, _ = section(
             "Si l'écran se fige",
@@ -2621,10 +2839,41 @@ class LcdPage(QWidget):
             return f"{secs:.0f} s"
         return f"{int(secs // 60)} min {int(secs % 60):02d} s"
 
-    def _next_frame(self):
+    def _overlay_mock(self, pm: QPixmap) -> QPixmap:
+        """Maquette indicative de la position des statistiques sur l'aperçu."""
+        widgets = [w for w, cb in getattr(self, "stat_boxes", {}).items() if cb.isChecked()]
+        if not widgets or not (self._show_mock or self.win.cfg.data.get("overlay_enabled")):
+            return pm
+        out = QPixmap(pm)
+        qp = QPainter(out)
+        qp.setRenderHint(QPainter.Antialiasing)
+        k = out.width() / LCD_W
+        x, y = self.stat_x.value() * k, self.stat_y.value() * k
+        c = self.stat_color.color()
+        f = qp.font()
+        f.setPointSizeF(7 * k)
+        qp.setFont(f)
+        qp.setPen(c)
+        qp.drawText(QPointF(x, y + 10 * k), STAT_LABELS.get(widgets[0], widgets[0]))
+        f.setPointSizeF(20 * k)
+        f.setBold(True)
+        qp.setFont(f)
+        qp.drawText(QPointF(x, y + 40 * k), f"54 {STAT_UNITS.get(widgets[0], '')}")
+        qp.setPen(QColor(255, 255, 255, 90))
+        qp.setBrush(Qt.NoBrush)
+        qp.drawRect(QRectF(x - 2, y, out.width() - x - 4, 46 * k))
+        qp.end()
+        return out
+
+    def _next_frame(self, redraw=False):
         if not self.pixmaps:
             return
-        self.preview.setPixmap(self.pixmaps[self.frame_i])
+        if redraw:
+            self.frame_i = (self.frame_i - 1) % len(self.pixmaps)
+        self.preview.setPixmap(self._overlay_mock(self.pixmaps[self.frame_i]))
+        if redraw and len(self.pixmaps) > 1:
+            self.frame_i = (self.frame_i + 1) % len(self.pixmaps)
+            return
         if len(self.pixmaps) > 1:
             self.anim.start(self.durations[self.frame_i])
             self.frame_i = (self.frame_i + 1) % len(self.pixmaps)
@@ -2658,8 +2907,10 @@ class LcdPage(QWidget):
         self.show_btn.setEnabled(ready and self.probed)
         self.factory_btn.setEnabled(ready and self.probed)
         self.send_btn.setEnabled(ready and self.probed and bool(self.frames))
-        for b in getattr(self, "anim_btns", []):
-            b.setEnabled(ready and self.probed)
+        for b in getattr(self, "anim_btns", []) + [getattr(self, "stat_on", None),
+                                                    getattr(self, "stat_off", None)]:
+            if b is not None:
+                b.setEnabled(ready and self.probed)
 
     def _start(self, job: LcdJob, on_ok=None):
         if self.job is not None and self.job.isRunning():
@@ -2736,10 +2987,70 @@ class LcdPage(QWidget):
         except Exception as exc:
             self.set_bus_state(f"Préparation impossible : {exc}", error=True)
             return
+        last_mode = LP.MODE_GIF if len(self.frames) > 1 else LP.MODE_IMAGE
+        if self.win.cfg.data.get("overlay_enabled"):
+            widgets, interval, color, pos = self.overlay_settings()
+            if widgets:
+                steps += lcd_overlay_steps(widgets, interval, color, pos, save)[1:]
         total = sum(p for _, _, p in steps)
         self.set_bus_state(f"Envoi en cours, environ {total:.0f} s. Ne ferme pas "
                            "l'appli et n'éteins pas le PC.")
-        self._start(LcdJob(steps, parent=self))
+        job = LcdJob(steps, parent=self)
+        job.done.connect(lambda ok, _m: ok and self.win.cfg.__setitem__("lcd_last_mode",
+                                                                         last_mode))
+        self._start(job)
+
+    def overlay_settings(self):
+        widgets = [w for w, cb in self.stat_boxes.items() if cb.isChecked()]
+        c = self.stat_color.color()
+        return (widgets, self.stat_interval.value(), (c.red(), c.green(), c.blue()),
+                (self.stat_x.value(), self.stat_y.value()))
+
+    def _store_overlay(self, enabled):
+        widgets, interval, color, pos = self.overlay_settings()
+        self.win.cfg.data.update({"overlay_enabled": enabled, "overlay_widgets": widgets,
+                                  "overlay_interval": interval,
+                                  "overlay_color": "#%02X%02X%02X" % color,
+                                  "overlay_pos": list(pos)})
+        self.win.cfg.save()
+
+    def apply_overlay(self, on: bool):
+        if LP is None:
+            return
+        widgets, interval, color, pos = self.overlay_settings()
+        if on and not widgets:
+            self.set_bus_state("Coche au moins une statistique.", error=True)
+            return
+        self._store_overlay(on)
+        steps = lcd_overlay_steps(widgets if on else [], interval, color, pos,
+                                  self.remember.isChecked())
+        job = LcdJob(steps, parent=self)
+        self._start(job)
+        if on:
+            job.done.connect(lambda ok, _m: ok and (self.win.start_stats(),
+                                                   self.set_bus_state("Statistiques affichées.")))
+        else:
+            self.win.stop_stats()
+            job.done.connect(lambda ok, _m: ok and self.set_bus_state("Statistiques masquées."))
+
+    def show_values(self, vals: dict):
+        if not self.isVisible():
+            return
+        parts = [f"{k:<10} {vals.get(k, 0):>5} {STAT_UNITS[k]}" for k in STAT_LABELS
+                 if k != "fps"]
+        self.stat_live.setText("   ".join(parts[:4]) + "\n" + "   ".join(parts[4:]))
+
+    def startup_steps(self):
+        """Au lancement : réaffiche le dernier média et remet les statistiques."""
+        cfg = self.win.cfg.data
+        steps = []
+        last = cfg.get("lcd_last_mode")
+        if last is not None:
+            steps += lcd_mode_steps(int(last))
+        if cfg.get("overlay_enabled"):
+            widgets, interval, color, pos = self.overlay_settings()
+            steps += lcd_overlay_steps(widgets, interval, color, pos, False)[1:]
+        return steps
 
     def run_mode(self, mode, done_msg):
         if LP is None:
@@ -3280,6 +3591,7 @@ class MainWindow(QMainWindow):
         self.poll.timeout.connect(self._poll_hardware)
         QTimer.singleShot(150, self.start_connection)
         self.setup_tray()
+        QTimer.singleShot(4000, self.lcd_startup)
         self.update_job = None
         if self.cfg["update_repo"] and self.cfg["update_check"]:
             QTimer.singleShot(3000, lambda: self.check_update(silent=True))
@@ -3556,6 +3868,45 @@ class MainWindow(QMainWindow):
         if self.engine.running and any(d.name == dev.name for d in self.engine.targets):
             self.engine.stop()
 
+    # --- statistiques du GPU sur l'écran ---
+    def start_stats(self):
+        if LP is None or getattr(self, "stats_feed", None) is not None:
+            return
+        self.stats_feed = StatsFeed(self)
+        self.stats_feed.values.connect(self.lcd_page.show_values)
+        self.stats_feed.failed.connect(self._stats_failed)
+        self.stats_feed.finished.connect(self._stats_finished)
+        self.stats_feed.start()
+
+    def stop_stats(self):
+        feed = getattr(self, "stats_feed", None)
+        if feed is not None:
+            feed.stop()
+            feed.wait(2000)
+            self.stats_feed = None
+
+    def _stats_failed(self, msg):
+        self.notify(msg, error=True)
+        self.lcd_page.stat_live.setText(msg)
+
+    def _stats_finished(self):
+        self.stats_feed = None
+
+    def lcd_startup(self):
+        """Au lancement : réaffiche le média, remet les statistiques et relance le flux."""
+        if LP is None or not self.cfg.data.get("lcd_reshow", True):
+            if self.cfg.data.get("overlay_enabled"):
+                self.start_stats()
+            return
+        steps = self.lcd_page.startup_steps()
+        if not steps:
+            return
+        job = LcdJob(steps, parent=self)
+        job.done.connect(lambda ok, _m: (self.cfg.data.get("overlay_enabled") and
+                                         self.start_stats()))
+        self.lcd_page.job = job
+        job.start()
+
     # --- mises à jour ---
     def check_update(self, silent=False):
         repo = self.cfg["update_repo"]
@@ -3608,6 +3959,7 @@ class MainWindow(QMainWindow):
                                 f"Version {new_ver} installée.{extra}\n\n"
                                 "Redémarrer Luminescent maintenant ?") == QMessageBox.Yes:
             self.engine.stop()
+            self.stop_stats()
             self.backend.disconnect()
             subprocess.Popen([sys.executable, str(APP_DIR / "luminescent.py")],
                              cwd=str(APP_DIR))
@@ -3681,6 +4033,7 @@ class MainWindow(QMainWindow):
                 self.cfg["tray_told"] = True
             return
         self.engine.stop()
+        self.stop_stats()
         self.backend.disconnect()
         if getattr(self, "tray", None):
             self.tray.hide()
