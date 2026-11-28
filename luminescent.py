@@ -1,0 +1,2839 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Luminescent — panneau de contrôle de l'éclairage RGB du PC.
+
+Parle au matériel à travers le serveur SDK d'OpenRGB (127.0.0.1:6742) :
+GPU Aorus, prises ARGB de la carte mère, et tout ce qu'OpenRGB détecte.
+"""
+from __future__ import annotations
+
+import colorsys
+import json
+import math
+import os
+import socket
+import subprocess
+import sys
+import time
+from dataclasses import replace as dc_replace
+from pathlib import Path
+
+from PySide6.QtCore import QPointF, QRectF, Qt, QThread, QTimer, Signal
+from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPixmap, QRadialGradient
+from PySide6.QtWidgets import (
+    QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
+    QFileDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QInputDialog,
+    QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
+    QProgressBar,
+    QPushButton, QScrollArea, QSlider, QSpinBox, QStackedWidget, QVBoxLayout,
+    QWidget,
+)
+
+try:
+    from openrgb import OpenRGBClient
+    from openrgb.utils import RGBColor
+except ImportError:  # message clair au lieu d'un plantage
+    OpenRGBClient = None
+    RGBColor = None
+
+try:  # énumérations attendues par certaines versions de openrgb-python
+    from openrgb.utils import ModeColors, ModeDirections
+except Exception:  # pragma: no cover
+    ModeColors = None
+    ModeDirections = None
+
+try:
+    from PIL import Image, ImageSequence
+except ImportError:
+    Image = None
+    ImageSequence = None
+
+# Protocole de l'écran LCD : module « aorus_lcd » de c-drew (MIT), épinglé sur
+# la version testée par d'autres projets (commit 3aa594f). Luminescent n'invente
+# aucun octet envoyé à l'écran : trames, en-têtes et pacing viennent de là.
+try:
+    from aorus_lcd import protocol as LP
+    from aorus_lcd import render as LR
+    LCD_PROTO_ERROR = ""
+except Exception as _exc:  # module absent ou incompatible
+    LP = LR = None
+    LCD_PROTO_ERROR = str(_exc)
+
+# Écran LCD Edge View de l'Aorus RTX 5090 : 320 × 170 pixels
+LCD_W, LCD_H = 320, 170
+# Rythme imposé par le firmware de l'écran (doc AorusLcd) :
+# 0,5 s après BEGIN, 1,0 s après l'en-tête, ~10 ms par bloc de 256 octets.
+LCD_FIXED_S, LCD_CHUNK_S, LCD_CHUNK = 1.5, 0.010, 256
+AORUSLCD_CANDIDATES = [
+    r"C:\Program Files\AorusLcd\AorusLcd.Gui.exe",
+    r"C:\Program Files (x86)\AorusLcd\AorusLcd.Gui.exe",
+    str(Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "AorusLcd" / "AorusLcd.Gui.exe"),
+]
+
+
+APP_NAME = "Luminescent"
+APP_DIR = Path(__file__).resolve().parent
+try:
+    APP_VERSION = (APP_DIR / "VERSION").read_text("utf-8").strip() or "0.0.0"
+except OSError:
+    APP_VERSION = "0.0.0"
+_APPDATA = Path(os.environ.get("APPDATA", str(Path.home())))
+CONFIG_DIR = _APPDATA / "Luminescent"
+CONFIG_FILE = CONFIG_DIR / "config.json"
+_OLD_CONFIG = _APPDATA / "LumiereRGB" / "config.json"   # ancienne appli « Luminescent »
+DEFAULT_OPENRGB = r"C:\Program Files\OpenRGB\OpenRGB.exe"
+SDK_HOST, SDK_PORT = "127.0.0.1", 6742
+
+# Drapeaux de mode du protocole OpenRGB
+F_SPEED = 1 << 0
+F_DIR_LR = 1 << 1
+F_DIR_UD = 1 << 2
+F_DIR_HV = 1 << 3
+F_BRIGHT = 1 << 4
+F_PER_LED = 1 << 5
+F_MODE_COLOR = 1 << 6
+F_RANDOM = 1 << 7
+F_MANUAL_SAVE = 1 << 8
+F_AUTO_SAVE = 1 << 9
+
+COLOR_PER_LED, COLOR_MODE_SPECIFIC, COLOR_RANDOM = 1, 2, 3
+
+DIRECTIONS = {
+    F_DIR_LR: [(0, "Vers la gauche"), (1, "Vers la droite")],
+    F_DIR_UD: [(2, "Vers le haut"), (3, "Vers le bas")],
+    F_DIR_HV: [(4, "Horizontal"), (5, "Vertical")],
+}
+
+TYPE_LABELS = {
+    "MOTHERBOARD": "Carte mère", "DRAM": "Mémoire", "GPU": "Carte graphique",
+    "COOLER": "Refroidissement", "LEDSTRIP": "Bande LED", "KEYBOARD": "Clavier",
+    "MOUSE": "Souris", "MOUSEMAT": "Tapis", "HEADSET": "Casque",
+    "HEADSET_STAND": "Support casque", "GAMEPAD": "Manette", "LIGHT": "Luminescent",
+    "SPEAKER": "Enceinte", "VIRTUAL": "Virtuel", "STORAGE": "Stockage",
+    "CASE": "Boîtier", "UNKNOWN": "Autre",
+}
+
+# (identifiant, libellé, nombre de couleurs réglables)
+EFFECTS = [
+    ("static", "Couleur fixe", 1),
+    ("breathe", "Respiration", 1),
+    ("rainbow", "Arc-en-ciel", 0),
+    ("wave", "Vague arc-en-ciel", 0),
+    ("fade", "Fondu entre couleurs", 4),
+    ("comet", "Comète", 1),
+    ("off", "Éteint", 0),
+]
+
+# Palette « Luminescent » : verre sombre et liserés irisés (turquoise, pervenche, lavande)
+TEXT = "#ECE9F8"
+MUTED = "#9A95B8"
+TEAL = "#8FE3DA"
+PERI = "#7F8BEA"
+LAV = "#C3A6F0"
+OK = "#7FE3B8"
+ERR = "#F38BA0"
+WARN = "#F2C17E"
+DEEP = QColor(8, 6, 14, 190)          # fond des aperçus (bande LED, écran LCD)
+GLASS_ALPHA_BLUR = 150                # opacité du fond quand le flou Windows est actif
+GLASS_ALPHA_SOLID = 238               # sans flou (autre système, option désactivée)
+# Anciens noms conservés pour le reste du code
+GRAPHITE = TEXT
+STEEL = MUTED
+HAIRLINE = "#3A3550"
+DEFAULT_ACCENT = PERI
+
+
+# --------------------------------------------------------------------------
+# Utilitaires
+# --------------------------------------------------------------------------
+
+def enum_or_int(enum_cls, value):
+    if enum_cls is None:
+        return value
+    try:
+        return enum_cls(value)
+    except Exception:
+        return value
+
+
+def qcolor_to_rgb(c: QColor):
+    return RGBColor(c.red(), c.green(), c.blue())
+
+
+def rgb_to_qcolor(c) -> QColor:
+    try:
+        return QColor(c.red, c.green, c.blue)
+    except Exception:
+        return QColor("#ffffff")
+
+
+def dot_icon(color: str, size: int = 12) -> QIcon:
+    pm = QPixmap(size, size)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(color))
+    p.drawEllipse(1, 1, size - 2, size - 2)
+    p.end()
+    return QIcon(pm)
+
+
+def type_name(dev) -> str:
+    t = getattr(dev, "type", None)
+    key = getattr(t, "name", str(t)).upper()
+    return key
+
+
+def is_gpu(dev) -> bool:
+    return type_name(dev) == "GPU"
+
+
+def mode_flags(mode) -> int:
+    try:
+        return int(getattr(mode, "flags", 0))
+    except Exception:
+        return 0
+
+
+def pct_from_value(v, vmin, vmax) -> int:
+    if vmax == vmin:
+        return 100
+    return int(round((v - vmin) * 100 / (vmax - vmin)))
+
+
+def value_from_pct(p, vmin, vmax) -> int:
+    # OpenRGB : *_min = le plus lent/sombre, *_max = le plus rapide/lumineux,
+    # même quand les nombres sont inversés. Le pourcentage gère les deux cas.
+    return int(round(vmin + (vmax - vmin) * p / 100))
+
+
+def zone_key(dev, zone) -> str:
+    return f"{dev.name}::{zone.name}"
+
+
+def zone_is_resizable(dev, zone) -> bool:
+    lo = getattr(zone, "leds_min", None)
+    hi = getattr(zone, "leds_max", None)
+    if lo is not None and hi is not None:
+        return lo != hi
+    name = zone.name.upper()
+    return type_name(dev) == "MOTHERBOARD" and ("ARGB" in name or "D_LED" in name)
+
+
+def zone_max(zone) -> int:
+    hi = getattr(zone, "leds_max", None)
+    return int(hi) if hi else 120
+
+
+# --------------------------------------------------------------------------
+# Effets animés (calculés par l'appli, envoyés en mode Direct)
+# --------------------------------------------------------------------------
+
+def effect_frame(effect, colors, speed, bright, count, t, start=0, total=None):
+    """Couleurs (r, g, b) de `count` LEDs à l'instant t."""
+    total = total or count or 1
+    f = 0.03 + (speed / 100.0) * 0.6  # cycles par seconde
+    k = max(0.0, min(1.0, bright / 100.0))
+    base = colors[0] if colors else (255, 255, 255)
+    out = []
+    for i in range(count):
+        g = start + i
+        if effect == "static":
+            r, gr, b = base
+        elif effect == "breathe":
+            v = (1 - math.cos(2 * math.pi * f * t)) / 2
+            v = 0.06 + 0.94 * v
+            r, gr, b = (c * v for c in base)
+        elif effect == "rainbow":
+            r, gr, b = (c * 255 for c in colorsys.hsv_to_rgb((f * t) % 1.0, 1, 1))
+        elif effect == "wave":
+            h = (f * t + g / total) % 1.0
+            r, gr, b = (c * 255 for c in colorsys.hsv_to_rgb(h, 1, 1))
+        elif effect == "fade":
+            pal = colors or [base]
+            pos = (f * t) % len(pal)
+            idx = int(pos)
+            x = pos - idx
+            x = x * x * (3 - 2 * x)
+            c1, c2 = pal[idx], pal[(idx + 1) % len(pal)]
+            r, gr, b = (c1[j] + (c2[j] - c1[j]) * x for j in range(3))
+        elif effect == "comet":
+            head = (f * t * total) % total
+            d = (head - g) % total
+            tail = max(total * 0.3, 1)
+            v = max(0.0, 1 - d / tail) ** 2
+            r, gr, b = (c * v for c in base)
+        else:
+            r = gr = b = 0
+        out.append((int(r * k), int(gr * k), int(b * k)))
+    return out
+
+
+# --------------------------------------------------------------------------
+# Préparation des médias pour l'écran LCD
+# --------------------------------------------------------------------------
+
+def lcd_fit(frame, fit: str, vpos: int):
+    """Ramène une image à 320 × 170 : « fill » recadre, « fit » ajoute des bandes."""
+    w, h = frame.size
+    if fit == "fit":
+        s = min(LCD_W / w, LCD_H / h)
+        nw, nh = max(1, round(w * s)), max(1, round(h * s))
+        im = frame.resize((nw, nh), Image.LANCZOS)
+        canvas = Image.new("RGB", (LCD_W, LCD_H), (0, 0, 0))
+        canvas.paste(im, ((LCD_W - nw) // 2, (LCD_H - nh) // 2))
+        return canvas
+    s = max(LCD_W / w, LCD_H / h)
+    nw, nh = max(LCD_W, round(w * s)), max(LCD_H, round(h * s))
+    im = frame.resize((nw, nh), Image.LANCZOS)
+    left = (nw - LCD_W) // 2
+    top = round((nh - LCD_H) * vpos / 100)
+    return im.crop((left, top, left + LCD_W, top + LCD_H))
+
+
+def lcd_prepare(path, fit="fill", vpos=50, rotate=False, max_frames=40,
+                colors=64, speed=100):
+    """Renvoie (images RGB 320×170, durées en ms, nombre d'images d'origine)."""
+    src = Image.open(path)
+    frames, durations = [], []
+    for fr in ImageSequence.Iterator(src):
+        frames.append(fr.convert("RGB"))
+        d = fr.info.get("duration", src.info.get("duration", 100)) or 100
+        durations.append(int(d))
+    original = len(frames)
+    if original > max_frames:
+        step = original / max_frames
+        idx = [int(i * step) for i in range(max_frames)]
+        merged = []
+        for k, i in enumerate(idx):
+            j = idx[k + 1] if k + 1 < len(idx) else original
+            merged.append(sum(durations[i:j]))
+        frames = [frames[i] for i in idx]
+        durations = merged
+    durations = [max(20, int(d * 100 / max(speed, 1))) for d in durations]
+    quant = getattr(getattr(Image, "Quantize", None), "MEDIANCUT", 0)
+    nodither = getattr(getattr(Image, "Dither", None), "NONE", 0)
+    out = []
+    for f in frames:
+        f = lcd_fit(f, fit, vpos)
+        if rotate:
+            f = f.rotate(180)
+        if colors < 256:
+            f = f.quantize(colors=colors, method=quant, dither=nodither).convert("RGB")
+        out.append(f)
+    return out, durations, original
+
+
+def rle_estimate(frame) -> int:
+    """Taille approximative d'une image compressée (RLE 16 bits de l'écran)."""
+    data = frame.tobytes()
+    px = [((data[i] >> 3) << 11) | ((data[i + 1] >> 2) << 5) | (data[i + 2] >> 3)
+          for i in range(0, len(data), 3)]
+    total, lit, i, n = 0, 0, 0, len(px)
+    while i < n:
+        j = i
+        while j + 1 < n and px[j + 1] == px[i] and j - i < 0x7FFE:
+            j += 1
+        run = j - i + 1
+        if run >= 3:
+            if lit:
+                total += 2 + 2 * lit
+                lit = 0
+            total += 4
+        else:
+            lit += run
+            if lit >= 0x7FFF:
+                total += 2 + 2 * lit
+                lit = 0
+        i = j + 1
+    if lit:
+        total += 2 + 2 * lit
+    return total
+
+
+def upload_seconds(payload_bytes: int) -> float:
+    return LCD_FIXED_S + math.ceil(payload_bytes / LCD_CHUNK) * LCD_CHUNK_S
+
+
+def pil_to_pixmap(im) -> QPixmap:
+    rgba = im.convert("RGBA")
+    qi = QImage(rgba.tobytes("raw", "RGBA"), rgba.width, rgba.height,
+                QImage.Format_RGBA8888)
+    return QPixmap.fromImage(qi.copy())
+
+
+def find_aoruslcd(configured: str) -> str:
+    for p in [configured] + AORUSLCD_CANDIDATES:
+        if p and Path(p).exists():
+            return p
+    return ""
+
+
+# --------------------------------------------------------------------------
+# Outils système Windows (service OpenRGB, lancement en administrateur)
+# --------------------------------------------------------------------------
+
+NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
+
+
+def _run(cmd) -> str:
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True,
+                              creationflags=NO_WINDOW, timeout=10).stdout or ""
+    except Exception:
+        return ""
+
+
+def openrgb_services() -> list[str]:
+    out = _run(["sc", "query", "type=", "service", "state=", "all"])
+    names = []
+    for line in out.splitlines():
+        s = line.strip()
+        if s.upper().startswith("SERVICE_NAME") and "OPENRGB" in s.upper():
+            names.append(s.split(":", 1)[1].strip())
+    return names
+
+
+def openrgb_process_running() -> bool:
+    out = _run(["tasklist", "/FI", "IMAGENAME eq OpenRGB.exe", "/NH"])
+    return "openrgb.exe" in out.lower()
+
+
+def shell_runas(program: str, params: str | None = None, show: int = 1) -> bool:
+    """Lance un programme en administrateur (une invite UAC)."""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    r = ctypes.windll.shell32.ShellExecuteW(None, "runas", program, params, None, show)
+    return int(r) > 32
+
+
+def elevated_powershell(script: str) -> bool:
+    return shell_runas("powershell.exe",
+                       f'-NoProfile -WindowStyle Hidden -Command "{script}"', 0)
+
+
+PS_STOP_OPENRGB = ("Get-Service -Name '*OpenRGB*' -ErrorAction SilentlyContinue | "
+                   "Stop-Service -Force; Get-Process -Name 'OpenRGB' "
+                   "-ErrorAction SilentlyContinue | Stop-Process -Force")
+PS_START_OPENRGB = ("Get-Service -Name '*OpenRGB*' -ErrorAction SilentlyContinue | "
+                    "Start-Service")
+
+
+# --------------------------------------------------------------------------
+# Écran LCD : accès natif via le bus I2C interne de la carte (NVAPI, Windows)
+# --------------------------------------------------------------------------
+
+LCD_ADDR = 0x61          # contrôleur de l'écran : la SEULE adresse autorisée
+LCD_PORT = 1             # port I2C interne de la carte
+GIGABYTE_VENDOR = 0x1458
+NVAPI_IDS = {
+    "initialize": 0x0150E828,
+    "enum_gpus": 0xE5AC921F,
+    "pci_ids": 0x2DDFB66E,
+    "i2c_write_ex": 0x283AC65A,
+    "i2c_read_ex": 0x4D7B0709,
+}
+NV_I2C_SPEED_400KHZ = 6
+
+
+class NvI2C:
+    """Écritures et lectures I2C brutes vers l'écran, via nvapi64.dll.
+
+    Garde-fous : seule l'adresse 0x61 est accessible (jamais le contrôleur
+    RGB en 0x75, qu'une lecture peut bloquer), port 1, 400 kHz."""
+
+    def __init__(self):
+        import ctypes as C
+        self.C = C
+        if sys.platform != "win32":
+            raise RuntimeError("L'accès à l'écran ne fonctionne que sous Windows.")
+        try:
+            dll = C.WinDLL("nvapi64.dll")
+        except OSError:
+            raise RuntimeError("nvapi64.dll introuvable : le pilote NVIDIA est-il installé ?")
+        qi = dll.nvapi_QueryInterface
+        qi.restype = C.c_void_p
+        qi.argtypes = [C.c_uint32]
+
+        def fn(key, *argtypes):
+            addr = qi(NVAPI_IDS[key])
+            if not addr:
+                raise RuntimeError(f"Fonction NVAPI « {key} » indisponible.")
+            return C.CFUNCTYPE(C.c_int, *argtypes)(addr)
+
+        class Info(C.Structure):
+            _fields_ = [("version", C.c_uint32), ("displayMask", C.c_uint32),
+                        ("bIsDDCPort", C.c_uint8), ("i2cDevAddress", C.c_uint8),
+                        ("pbI2cRegAddress", C.POINTER(C.c_uint8)),
+                        ("regAddrSize", C.c_uint32), ("pbData", C.POINTER(C.c_uint8)),
+                        ("cbSize", C.c_uint32), ("i2cSpeed", C.c_uint32),
+                        ("i2cSpeedKhz", C.c_uint32), ("portId", C.c_uint8),
+                        ("bIsPortIdSet", C.c_uint32)]
+        self.Info = Info
+
+        if fn("initialize")() != 0:
+            raise RuntimeError("Initialisation de NVAPI impossible.")
+        handles = (C.c_void_p * 64)()
+        count = C.c_uint32(0)
+        fn("enum_gpus", C.c_void_p, C.POINTER(C.c_uint32))(handles, C.byref(count))
+        pci = fn("pci_ids", C.c_void_p, *[C.POINTER(C.c_uint32)] * 4)
+        self.handle, self.subsystem = None, 0
+        for i in range(count.value):
+            dev, sub, rev, ext = (C.c_uint32() for _ in range(4))
+            if pci(handles[i], C.byref(dev), C.byref(sub), C.byref(rev), C.byref(ext)) != 0:
+                continue
+            if sub.value & 0xFFFF == GIGABYTE_VENDOR:
+                self.handle, self.subsystem = handles[i], sub.value
+                break
+        if self.handle is None:
+            raise RuntimeError("Aucune carte graphique Gigabyte trouvée.")
+        self._write = fn("i2c_write_ex", C.c_void_p, C.POINTER(Info), C.POINTER(C.c_uint32))
+        self._read = fn("i2c_read_ex", C.c_void_p, C.POINTER(Info), C.POINTER(C.c_uint32))
+
+    def _info(self, buf, size):
+        C = self.C
+        info = self.Info()
+        info.version = C.sizeof(self.Info) | (3 << 16)
+        info.displayMask = 0
+        info.bIsDDCPort = 0
+        info.i2cDevAddress = LCD_ADDR << 1
+        info.pbI2cRegAddress = None
+        info.regAddrSize = 0
+        info.pbData = C.cast(buf, C.POINTER(C.c_uint8))
+        info.cbSize = size
+        info.i2cSpeed = 0xFFFF
+        info.i2cSpeedKhz = NV_I2C_SPEED_400KHZ
+        info.portId = LCD_PORT
+        info.bIsPortIdSet = 1
+        return info
+
+    def write(self, addr: int, data: bytes):
+        if addr != LCD_ADDR:
+            raise PermissionError("Adresse I2C refusée : seul l'écran (0x61) est autorisé.")
+        C = self.C
+        buf = (C.c_uint8 * len(data)).from_buffer_copy(bytes(data))
+        info = self._info(buf, len(data))
+        unknown = C.c_uint32(0)
+        st = self._write(self.handle, C.byref(info), C.byref(unknown))
+        if st != 0:
+            raise IOError(f"écriture I2C refusée (code NVAPI {st})")
+
+    def read(self, addr: int, size: int) -> bytes:
+        if addr != LCD_ADDR:
+            raise PermissionError("Adresse I2C refusée : seul l'écran (0x61) est autorisé.")
+        C = self.C
+        buf = (C.c_uint8 * size)()
+        info = self._info(buf, size)
+        unknown = C.c_uint32(0)
+        st = self._read(self.handle, C.byref(info), C.byref(unknown))
+        if st != 0:
+            raise IOError(f"lecture I2C refusée (code NVAPI {st})")
+        return bytes(buf)
+
+
+def lcd_probe(bus: NvI2C) -> bytes:
+    """Requête d'état EB 03 puis lecture de 4 octets. Aucune écriture de contenu."""
+    bus.write(LCD_ADDR, LP.cmd_frame(0xEB, bytes([3])))
+    time.sleep(0.05)
+    reply = bus.read(LCD_ADDR, 4)
+    if reply in (b"\x00" * 4, b"\xff" * 4):
+        raise IOError(f"réponse vide de l'écran ({reply.hex(' ')})")
+    return reply
+
+
+def lcd_static_steps(frame_img, save: bool):
+    """Séquence d'envoi d'une image fixe, reprise du script testé sur une
+    RTX 5080 Master ICE (tc820806/gigabyte-rtx5080-lcd) : emplacement image
+    0x01300000, effacements de 4 Ko (correctif du blocage « Loading »)."""
+    upload = LP.still_upload(LR.to_rgb565(frame_img), "image")
+    upload = dc_replace(upload, erase_mode=LP.ERASE_SECTOR)
+    fr = upload.frames
+    chunks = fr[2:-1]
+    steps = [("Allumage de l'écran", LP.open_lcd(True), 2.0),
+             ("Début de l'envoi", fr[0], 0.5),
+             ("En-tête et effacement", fr[1], upload.header_pause)]
+    for i, c in enumerate(chunks):
+        steps.append((f"Données {i + 1}/{len(chunks)}", c, LP.PACE_CHUNK))
+    steps.append(("Fin de l'envoi, stabilisation", fr[-1], 20))
+    overlay_off = LP.cmd_frame(LP.OP_SET_DISPLAY, bytes(8) + bytes([1]))
+    if save:
+        steps += [("Masquer les statistiques", overlay_off, 0),
+                  ("Boucle sur l'image", LP.set_loop([LP.MODE_IMAGE], 1), 0),
+                  ("Afficher l'image", LP.set_mode(LP.MODE_IMAGE), 0),
+                  ("Mémoriser", LP.save(), 0.3),
+                  ("Afficher l'image", LP.set_mode(LP.MODE_IMAGE), 0),
+                  ("Mémoriser", LP.save(), 0)]
+    else:
+        steps += [("Masquer les statistiques", overlay_off, 0),
+                  ("Boucle sur l'image", LP.set_loop([LP.MODE_IMAGE], 1), 0),
+                  ("Afficher l'image", LP.set_mode(LP.MODE_IMAGE), 0.3),
+                  ("Afficher l'image", LP.set_mode(LP.MODE_IMAGE), 0)]
+    return steps
+
+
+LCD_GIF_MAX_BYTES = 2_000_000   # un GIF de 2,7 Mo a déjà figé un écran (5080 ICE)
+LCD_GIF_WARN_BYTES = 600_000
+
+
+def lcd_gif_upload(frames_img, durations):
+    """Construit l'envoi GIF avec gif_upload de c-drew : images en RGB565
+    little-endian, délai unique en ms (le module le borne à 1..255)."""
+    blobs = [LR.to_rgb565(f) for f in frames_img]
+    delay = sum(durations) / max(len(durations), 1)
+    return LP.gif_upload(blobs, delay)
+
+
+def lcd_gif_steps(upload, save: bool):
+    """Le GIF s'écrit dans un tampon vivant : le mode GIF est choisi AVANT
+    l'envoi (Upload.mode_first). Effacements de 4 Ko par défaut dans Upload."""
+    fr = upload.frames
+    chunks = fr[2:-1]
+    steps = [("Allumage de l'écran", LP.open_lcd(True), 2.0),
+             ("Passage en mode GIF", LP.set_mode(LP.MODE_GIF), 0.5),
+             ("Début de l'envoi", fr[0], LP.PACE_BEGIN),
+             ("En-tête et effacement", fr[1], upload.header_pause)]
+    for i, c in enumerate(chunks):
+        steps.append((f"Données {i + 1}/{len(chunks)}", c, LP.PACE_CHUNK))
+    steps.append(("Fin de l'envoi", fr[-1], 3.0))
+    overlay_off = LP.cmd_frame(LP.OP_SET_DISPLAY, bytes(8) + bytes([1]))
+    steps += [("Masquer les statistiques", overlay_off, 0),
+              ("Boucle sur le GIF", LP.set_loop([LP.MODE_GIF], 1), 0),
+              ("Afficher le GIF", LP.set_mode(LP.MODE_GIF), 0.3)]
+    if save:
+        steps += [("Mémoriser", LP.save(), 0.3),
+                  ("Afficher le GIF", LP.set_mode(LP.MODE_GIF), 0),
+                  ("Mémoriser", LP.save(), 0)]
+    else:
+        steps += [("Afficher le GIF", LP.set_mode(LP.MODE_GIF), 0)]
+    return steps
+
+
+def lcd_mode_steps(mode: int):
+    return [("Allumage de l'écran", LP.open_lcd(True), 1.0),
+            ("Changement de mode", LP.set_mode(mode), 0.3),
+            ("Changement de mode", LP.set_mode(mode), 0)]
+
+
+class LcdJob(QThread):
+    """Exécute une séquence d'écritures, arrêt à la première erreur, sans réessai."""
+    progress = Signal(int, int, str)
+    done = Signal(bool, str)
+
+    def __init__(self, steps=None, probe_only=False, parent=None):
+        super().__init__(parent)
+        self.steps = steps or []
+        self.probe_only = probe_only
+
+    def run(self):
+        try:
+            bus = NvI2C()
+            reply = lcd_probe(bus)
+        except Exception as exc:
+            self.done.emit(False, f"Écran non détecté : {exc}")
+            return
+        info = f"réponse {reply.hex(' ')}, carte {bus.subsystem >> 16:04x}"
+        if self.probe_only:
+            self.done.emit(True, f"Écran détecté ({info}).")
+            return
+        n = len(self.steps)
+        for i, (label, frame, pause) in enumerate(self.steps, 1):
+            try:
+                bus.write(LCD_ADDR, frame)
+            except Exception as exc:
+                self.done.emit(False, f"Arrêt à l'étape {i}/{n} ({label}) : {exc}")
+                return
+            self.progress.emit(i, n, label)
+            time.sleep(pause)
+        self.done.emit(True, "Terminé.")
+
+
+class EffectEngine:
+    def __init__(self, on_error):
+        self.on_error = on_error
+        self.timer = QTimer()
+        self.timer.timeout.connect(self._tick)
+        self.targets = []
+        self.params = {}
+        self.t0 = 0.0
+
+    @property
+    def running(self) -> bool:
+        return self.timer.isActive()
+
+    def start(self, targets, params, fps):
+        self.stop()
+        self.targets = [d for d in targets if len(d.leds) > 0]
+        self.params = dict(params)
+        self.t0 = time.monotonic()
+        for d in self.targets:
+            try:
+                d.set_custom_mode()
+            except Exception:
+                pass
+        self._tick()
+        if self.params["effect"] not in ("static", "off"):
+            self.timer.start(max(15, int(1000 / fps)))
+
+    def stop(self):
+        self.timer.stop()
+
+    def _tick(self):
+        p = self.params
+        t = time.monotonic() - self.t0
+        total = sum(len(d.leds) for d in self.targets) or 1
+        start = 0
+        try:
+            for d in self.targets:
+                n = len(d.leds)
+                frame = effect_frame(p["effect"], p["colors"], p["speed"],
+                                     p["brightness"], n, t, start, total)
+                d.set_colors([RGBColor(*c) for c in frame], fast=True)
+                start += n
+        except Exception as exc:
+            self.stop()
+            self.on_error(f"Effet arrêté : {exc}")
+
+
+# --------------------------------------------------------------------------
+# Configuration et connexion
+# --------------------------------------------------------------------------
+
+class Config:
+    def __init__(self):
+        self.data = {
+            "openrgb_path": DEFAULT_OPENRGB,
+            "aoruslcd_path": "",
+            "lcd_export_dir": str(Path.home() / "Pictures" / "Luminescent LCD"),
+            "auto_launch": True,
+            "fps": 20,
+            "gpu_in_effects": False,
+            "zone_sizes": {},
+            "profiles": {},
+            "startup_profile": "",
+            "update_repo": "",
+            "update_branch": "main",
+            "update_check": True,
+        }
+        try:
+            src = CONFIG_FILE if CONFIG_FILE.exists() else _OLD_CONFIG
+            if src.exists():
+                self.data.update(json.loads(src.read_text("utf-8")))
+                if src is _OLD_CONFIG:
+                    self.data["lcd_export_dir"] = str(Path.home() / "Pictures" /
+                                                      "Luminescent LCD")
+                    self.data["update_repo"] = ""
+        except Exception:
+            pass
+
+    def __getitem__(self, k):
+        return self.data[k]
+
+    def __setitem__(self, k, v):
+        self.data[k] = v
+        self.save()
+
+    def save(self):
+        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        CONFIG_FILE.write_text(json.dumps(self.data, indent=2, ensure_ascii=False), "utf-8")
+
+
+class Backend:
+    def __init__(self, cfg: Config):
+        self.cfg = cfg
+        self.client = None
+
+    @staticmethod
+    def server_up() -> bool:
+        try:
+            with socket.create_connection((SDK_HOST, SDK_PORT), timeout=0.5):
+                return True
+        except OSError:
+            return False
+
+    def launch_openrgb(self) -> bool:
+        path = self.cfg["openrgb_path"]
+        if not path or not Path(path).exists():
+            return False
+        flags = 0
+        if sys.platform == "win32":
+            flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+        subprocess.Popen([path, "--server", "--startminimized"], creationflags=flags,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return True
+
+    def connect(self):
+        self.disconnect()
+        self.client = OpenRGBClient(SDK_HOST, SDK_PORT, name=APP_NAME)
+
+    def disconnect(self):
+        if self.client is not None:
+            try:
+                self.client.disconnect()
+            except Exception:
+                pass
+        self.client = None
+
+    @property
+    def devices(self):
+        return list(self.client.devices) if self.client else []
+
+    def update(self):
+        self.client.update()
+
+    def rescan(self):
+        fn = getattr(self.client, "rescan", None)
+        if callable(fn):
+            fn()
+            time.sleep(1.5)
+        self.client.update()
+
+    def refresh_device(self, dev):
+        fn = getattr(dev, "update", None)
+        if callable(fn):
+            fn()
+        else:
+            self.client.update()
+
+
+# --------------------------------------------------------------------------
+# Mises à jour depuis GitHub (dépôt public, sans Git installé)
+# --------------------------------------------------------------------------
+
+def version_tuple(v: str):
+    parts = []
+    for p in v.strip().lstrip("vV").split("."):
+        digits = "".join(ch for ch in p if ch.isdigit())
+        parts.append(int(digits) if digits else 0)
+    return tuple(parts + [0] * (3 - len(parts)))
+
+
+def http_get(url: str, timeout: float = 15) -> bytes:
+    import urllib.request
+    req = urllib.request.Request(url, headers={"User-Agent": "Luminescent-updater",
+                                               "Cache-Control": "no-cache"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read()
+
+
+def remote_version(repo: str, branch: str) -> str:
+    url = f"https://raw.githubusercontent.com/{repo}/{branch}/VERSION?t={int(time.time())}"
+    return http_get(url, timeout=8).decode("utf-8").strip()
+
+
+def install_update(repo: str, branch: str) -> tuple[str, bool]:
+    """Télécharge la branche, sauvegarde la version actuelle, remplace les
+    fichiers. Renvoie (nouvelle version, dépendances modifiées ?)."""
+    import io
+    import shutil
+    import zipfile
+    data = http_get(f"https://codeload.github.com/{repo}/zip/refs/heads/{branch}", 60)
+    zf = zipfile.ZipFile(io.BytesIO(data))
+    names = [n for n in zf.namelist() if not n.endswith("/")]
+    if not names:
+        raise RuntimeError("archive vide")
+    root = names[0].split("/", 1)[0] + "/"
+    files = {n[len(root):]: n for n in names if n.startswith(root) and n[len(root):]}
+    if "luminescent.py" not in files:
+        raise RuntimeError("luminescent.py absent du dépôt : vérifie le nom du dépôt.")
+    old_req = (APP_DIR / "requirements.txt").read_bytes() \
+        if (APP_DIR / "requirements.txt").exists() else b""
+    backup = APP_DIR / ".backup" / APP_VERSION
+    backup.mkdir(parents=True, exist_ok=True)
+    for rel in files:
+        cur = APP_DIR / rel
+        if cur.is_file():
+            (backup / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(cur, backup / rel)
+    for rel, src in files.items():
+        if rel.startswith((".git/", ".backup/")):
+            continue
+        dest = APP_DIR / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(zf.read(src))
+    new_ver = (APP_DIR / "VERSION").read_text("utf-8").strip() \
+        if (APP_DIR / "VERSION").exists() else "?"
+    new_req = (APP_DIR / "requirements.txt").read_bytes() \
+        if (APP_DIR / "requirements.txt").exists() else b""
+    return new_ver, new_req != old_req
+
+
+def pip_install_requirements() -> bool:
+    exe = Path(sys.executable)
+    if exe.name.lower() == "pythonw.exe":   # pip a besoin de python.exe
+        exe = exe.with_name("python.exe")
+    r = subprocess.run([str(exe), "-m", "pip", "install", "-r",
+                        str(APP_DIR / "requirements.txt")],
+                       capture_output=True, text=True, creationflags=NO_WINDOW)
+    return r.returncode == 0
+
+
+class UpdateCheck(QThread):
+    result = Signal(str, str)   # version distante, erreur
+
+    def __init__(self, repo, branch, parent=None):
+        super().__init__(parent)
+        self.repo, self.branch = repo, branch
+
+    def run(self):
+        try:
+            self.result.emit(remote_version(self.repo, self.branch), "")
+        except Exception as exc:
+            self.result.emit("", str(exc))
+
+
+# --------------------------------------------------------------------------
+# Petits composants
+# --------------------------------------------------------------------------
+
+class ColorButton(QPushButton):
+    colorChanged = Signal(QColor)
+
+    def __init__(self, color="#ffffff", parent=None):
+        super().__init__(parent)
+        self._color = QColor(color)
+        self.setFixedSize(44, 30)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setToolTip("Choisir une couleur")
+        self.clicked.connect(self._pick)
+        self._refresh()
+
+    def color(self) -> QColor:
+        return QColor(self._color)
+
+    def setColor(self, c: QColor):
+        self._color = QColor(c)
+        self._refresh()
+
+    def _refresh(self):
+        self.setStyleSheet(
+            f"QPushButton {{ background: {self._color.name()}; border: 1px solid {HAIRLINE};"
+            f" border-radius: 8px; padding: 0; }} QPushButton:focus {{ border: 2px solid {LAV}; }}")
+
+    def _pick(self):
+        c = QColorDialog.getColor(self._color, self, "Choisir une couleur")
+        if c.isValid():
+            self.setColor(c)
+            self.colorChanged.emit(c)
+
+
+class PercentSlider(QWidget):
+    valueChanged = Signal(int)
+
+    def __init__(self, left: str, right: str, value=50, parent=None):
+        super().__init__(parent)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        self.slider = QSlider(Qt.Horizontal)
+        self.slider.setRange(0, 100)
+        self.slider.setValue(value)
+        lo, hi = QLabel(left), QLabel(right)
+        for lab in (lo, hi):
+            lab.setObjectName("hint")
+        self.val = QLabel(f"{value} %")
+        self.val.setMinimumWidth(42)
+        self.slider.valueChanged.connect(self._changed)
+        lay.addWidget(lo)
+        lay.addWidget(self.slider, 1)
+        lay.addWidget(hi)
+        lay.addWidget(self.val)
+
+    def _changed(self, v):
+        self.val.setText(f"{v} %")
+        self.valueChanged.emit(v)
+
+    def value(self) -> int:
+        return self.slider.value()
+
+    def setValue(self, v: int):
+        self.slider.setValue(int(v))
+
+
+class LedStrip(QWidget):
+    """Aperçu animé de l'effet global : une rangée de LEDs."""
+
+    def __init__(self, params_fn, parent=None):
+        super().__init__(parent)
+        self.params_fn = params_fn
+        self.count = 28
+        self.setMinimumHeight(86)
+        self.t0 = time.monotonic()
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.update)
+        self.timer.start(33)
+
+    def paintEvent(self, _):
+        p = self.params_fn()
+        t = time.monotonic() - self.t0
+        frame = effect_frame(p["effect"], p["colors"], p["speed"], p["brightness"],
+                             self.count, t)
+        qp = QPainter(self)
+        qp.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        qp.setPen(Qt.NoPen)
+        qp.setBrush(DEEP)
+        qp.setPen(QColor(255, 255, 255, 22))
+        qp.drawRoundedRect(r, 14, 14)
+        qp.setPen(Qt.NoPen)
+        step = r.width() / self.count
+        cy = r.center().y()
+        rad = min(step * 0.28, 9)
+        for i, (cr, cg, cb) in enumerate(frame):
+            cx = r.left() + step * (i + 0.5)
+            glow = QRadialGradient(QPointF(cx, cy), rad * 3.2)
+            glow.setColorAt(0, QColor(cr, cg, cb, 150))
+            glow.setColorAt(1, QColor(cr, cg, cb, 0))
+            qp.setBrush(glow)
+            qp.drawEllipse(QPointF(cx, cy), rad * 3.2, rad * 3.2)
+            qp.setBrush(QColor(max(cr, 28), max(cg, 30), max(cb, 34)))
+            qp.drawEllipse(QPointF(cx, cy), rad, rad)
+        qp.end()
+
+
+def section(title: str, hint: str | None = None):
+    box = QFrame()
+    box.setObjectName("section")
+    lay = QVBoxLayout(box)
+    lay.setContentsMargins(18, 14, 18, 16)
+    lay.setSpacing(10)
+    t = QLabel(title)
+    t.setObjectName("sectionTitle")
+    lay.addWidget(t)
+    if hint:
+        h = QLabel(hint)
+        h.setObjectName("hint")
+        h.setWordWrap(True)
+        lay.addWidget(h)
+    return box, lay
+
+
+def scroll_page(inner: QWidget) -> QScrollArea:
+    sa = QScrollArea()
+    sa.setWidgetResizable(True)
+    sa.setFrameShape(QFrame.NoFrame)
+    sa.setWidget(inner)
+    return sa
+
+
+# --------------------------------------------------------------------------
+# Assistant de détection d'une prise ARGB
+# --------------------------------------------------------------------------
+
+class ZoneDetectDialog(QDialog):
+    def __init__(self, win, dev, zone_index, parent=None):
+        super().__init__(parent)
+        self.win, self.dev, self.zi = win, dev, zone_index
+        self.zone = dev.zones[zone_index]
+        self.setWindowTitle(f"Détecter : {self.zone.name}")
+        self.setMinimumWidth(460)
+        self.test_size = min(60, zone_max(self.zone))
+
+        lay = QVBoxLayout(self)
+        intro = QLabel(
+            "Une prise ARGB ne signale pas ce qui y est branché. L'assistant allume "
+            f"jusqu'à {self.test_size} LEDs sur « {self.zone.name} » : regarde ton PC.")
+        intro.setWordWrap(True)
+        lay.addWidget(intro)
+
+        self.blink_btn = QPushButton("Faire clignoter la prise")
+        self.blink_btn.clicked.connect(self.blink)
+        lay.addWidget(self.blink_btn)
+
+        q = QLabel("Quelque chose s'est allumé ?")
+        q.setObjectName("sectionTitle")
+        lay.addWidget(q)
+        row = QHBoxLayout()
+        self.none_btn = QPushButton("Non, rien n'est branché")
+        self.none_btn.clicked.connect(self.nothing)
+        self.yes_btn = QPushButton("Oui, compter les LEDs")
+        self.yes_btn.setObjectName("primary")
+        self.yes_btn.clicked.connect(self.show_count)
+        row.addWidget(self.none_btn)
+        row.addWidget(self.yes_btn)
+        lay.addLayout(row)
+
+        self.count_box = QFrame()
+        cl = QVBoxLayout(self.count_box)
+        cl.setContentsMargins(0, 8, 0, 0)
+        expl = QLabel(
+            "Les LEDs comptées s'allument en bleu, la dernière en blanc. Augmente le "
+            "nombre jusqu'à ce que la dernière LED physique soit blanche, puis valide.")
+        expl.setWordWrap(True)
+        expl.setObjectName("hint")
+        cl.addWidget(expl)
+        sr = QHBoxLayout()
+        self.spin = QSpinBox()
+        self.spin.setRange(1, self.test_size)
+        self.spin.setValue(min(8, self.test_size))
+        self.spin.valueChanged.connect(self.paint_count)
+        sr.addWidget(QLabel("Nombre de LEDs"))
+        sr.addWidget(self.spin)
+        sr.addStretch(1)
+        cl.addLayout(sr)
+        self.ok_btn = QPushButton("Valider ce nombre")
+        self.ok_btn.setObjectName("primary")
+        self.ok_btn.clicked.connect(self.validate)
+        cl.addWidget(self.ok_btn)
+        self.count_box.hide()
+        lay.addWidget(self.count_box)
+
+        self.status = QLabel("")
+        self.status.setObjectName("hint")
+        self.status.setWordWrap(True)
+        lay.addWidget(self.status)
+
+        self._prepare()
+
+    def _zone(self):
+        return self.dev.zones[self.zi]
+
+    def _prepare(self):
+        try:
+            self.win.engine.stop()
+            self.dev.set_custom_mode()
+            self._zone().resize(self.test_size)
+            self.win.backend.refresh_device(self.dev)
+        except Exception as exc:
+            self.status.setText(f"Impossible de préparer la prise : {exc}")
+
+    def _fill(self, colors):
+        z = self._zone()
+        n = len(z.leds)
+        colors = (colors + [RGBColor(0, 0, 0)] * n)[:n]
+        z.set_colors(colors)
+
+    def blink(self):
+        try:
+            for _ in range(3):
+                self._fill([RGBColor(255, 255, 255)] * self.test_size)
+                QApplication.processEvents()
+                time.sleep(0.35)
+                self._fill([])
+                QApplication.processEvents()
+                time.sleep(0.25)
+            self._fill([RGBColor(255, 255, 255)] * self.test_size)
+            self.status.setText("La prise est allumée en blanc.")
+        except Exception as exc:
+            self.status.setText(f"Erreur : {exc}")
+
+    def show_count(self):
+        self.count_box.show()
+        self.paint_count(self.spin.value())
+
+    def paint_count(self, n):
+        cols = [RGBColor(40, 120, 255)] * (n - 1) + [RGBColor(255, 255, 255)]
+        try:
+            self._fill(cols)
+        except Exception as exc:
+            self.status.setText(f"Erreur : {exc}")
+
+    def _set_size(self, n):
+        self._zone().resize(n)
+        self.win.backend.refresh_device(self.dev)
+        sizes = dict(self.win.cfg["zone_sizes"])
+        sizes[zone_key(self.dev, self._zone())] = n
+        self.win.cfg["zone_sizes"] = sizes
+
+    def nothing(self):
+        try:
+            self._fill([])
+            self._set_size(0)
+            self.accept()
+        except Exception as exc:
+            self.status.setText(f"Erreur : {exc}")
+
+    def validate(self):
+        try:
+            self._set_size(self.spin.value())
+            self.accept()
+        except Exception as exc:
+            self.status.setText(f"Erreur : {exc}")
+
+
+# --------------------------------------------------------------------------
+# Page « Tout l'éclairage »
+# --------------------------------------------------------------------------
+
+class GlobalPage(QWidget):
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        self.color_buttons = []
+        self.target_boxes = {}
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(24, 20, 24, 24)
+        lay.setSpacing(14)
+
+        title = QLabel("Tout l'éclairage")
+        title.setObjectName("pageTitle")
+        lay.addWidget(title)
+        sub = QLabel("Un seul effet, synchronisé sur les appareils choisis.")
+        sub.setObjectName("hint")
+        lay.addWidget(sub)
+
+        self.strip = LedStrip(self.params)
+        lay.addWidget(self.strip)
+
+        box, bl = section("Effet")
+        self.effect = QComboBox()
+        for key, label, _ in EFFECTS:
+            self.effect.addItem(label, key)
+        self.effect.currentIndexChanged.connect(self._effect_changed)
+        bl.addWidget(self.effect)
+
+        self.colors_row = QHBoxLayout()
+        self.colors_row.setSpacing(8)
+        defaults = ["#3E8FCB", "#E0457B", "#F2B134", "#43C59E"]
+        for c in defaults:
+            b = ColorButton(c)
+            b.colorChanged.connect(self._color_changed)
+            self.color_buttons.append(b)
+            self.colors_row.addWidget(b)
+        self.ncolors = QSpinBox()
+        self.ncolors.setRange(2, 4)
+        self.ncolors.setValue(3)
+        self.ncolors.setPrefix("Couleurs : ")
+        self.ncolors.valueChanged.connect(self._effect_changed)
+        self.colors_row.addWidget(self.ncolors)
+        self.colors_row.addStretch(1)
+        copy_btn = QPushButton("Copier le code couleur")
+        copy_btn.setToolTip("Pour reporter la même couleur dans le Web Driver du clavier")
+        copy_btn.clicked.connect(self.copy_color)
+        self.colors_row.addWidget(copy_btn)
+        bl.addLayout(self.colors_row)
+
+        form = QFormLayout()
+        self.speed = PercentSlider("Lent", "Rapide", 35)
+        self.bright = PercentSlider("Sombre", "Vif", 100)
+        form.addRow("Vitesse", self.speed)
+        form.addRow("Luminosité", self.bright)
+        bl.addLayout(form)
+        lay.addWidget(box)
+
+        tbox, self.tl = section(
+            "Appareils concernés",
+            "Les effets animés tournent tant que l'appli est ouverte. Pour un éclairage "
+            "qui reste sans l'appli, utilise les modes matériels de chaque appareil.")
+        self.targets_holder = QVBoxLayout()
+        self.tl.addLayout(self.targets_holder)
+        lay.addWidget(tbox)
+
+        row = QHBoxLayout()
+        self.run_btn = QPushButton("Appliquer l'effet")
+        self.run_btn.setObjectName("primary")
+        self.run_btn.clicked.connect(self.run)
+        self.stop_btn = QPushButton("Arrêter l'animation")
+        self.stop_btn.clicked.connect(self.stop)
+        row.addWidget(self.run_btn)
+        row.addWidget(self.stop_btn)
+        row.addStretch(1)
+        lay.addLayout(row)
+        lay.addStretch(1)
+        self._effect_changed()
+
+    # --- état ---
+    def effect_key(self):
+        return self.effect.currentData()
+
+    def params(self):
+        key = self.effect_key()
+        n = dict((k, n) for k, _, n in EFFECTS)[key]
+        if key == "fade":
+            n = self.ncolors.value()
+        cols = [b.color() for b in self.color_buttons[:max(n, 1)]]
+        return {
+            "effect": key,
+            "colors": [(c.red(), c.green(), c.blue()) for c in cols],
+            "speed": self.speed.value(),
+            "brightness": self.bright.value(),
+        }
+
+    def set_params(self, p):
+        i = self.effect.findData(p.get("effect", "static"))
+        if i >= 0:
+            self.effect.setCurrentIndex(i)
+        for b, c in zip(self.color_buttons, p.get("colors", [])):
+            b.setColor(QColor(*c))
+        if p.get("effect") == "fade":
+            self.ncolors.setValue(max(2, len(p.get("colors", [])) or 2))
+        self.speed.setValue(p.get("speed", 35))
+        self.bright.setValue(p.get("brightness", 100))
+        self._effect_changed()
+
+    def _effect_changed(self, *_):
+        key = self.effect_key()
+        n = dict((k, n) for k, _, n in EFFECTS)[key]
+        if key == "fade":
+            n = self.ncolors.value()
+        for i, b in enumerate(self.color_buttons):
+            b.setVisible(i < n)
+        self.ncolors.setVisible(key == "fade")
+        static = key in ("static", "off")
+        self.speed.setEnabled(not static)
+        self._color_changed()
+
+    def _color_changed(self, *_):
+        self.win.set_accent(self.color_buttons[0].color())
+
+    def copy_color(self):
+        c = self.color_buttons[0].color()
+        text = f"{c.name().upper()}  (R {c.red()}, V {c.green()}, B {c.blue()})"
+        QApplication.clipboard().setText(c.name().upper())
+        self.win.notify(f"Copié : {text}")
+
+    def rebuild_targets(self, devices):
+        while self.targets_holder.count():
+            item = self.targets_holder.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+        self.target_boxes = {}
+        if not devices:
+            lab = QLabel("Aucun appareil détecté pour l'instant.")
+            lab.setObjectName("hint")
+            self.targets_holder.addWidget(lab)
+            return
+        for dev in devices:
+            n = len(dev.leds)
+            text = f"{dev.name}  ({n} LED{'s' if n > 1 else ''})"
+            cb = QCheckBox(text)
+            if n == 0:
+                cb.setEnabled(False)
+                cb.setText(f"{dev.name}  (aucune LED configurée)")
+            elif is_gpu(dev):
+                cb.setChecked(bool(self.win.cfg["gpu_in_effects"]))
+                cb.setToolTip("Désactivé par défaut : écrire en continu sur le GPU peut "
+                              "gêner l'écran LCD. Modifiable dans Réglages.")
+            else:
+                cb.setChecked(True)
+            self.target_boxes[dev.name] = cb
+            self.targets_holder.addWidget(cb)
+
+    def selected_devices(self):
+        return [d for d in self.win.backend.devices
+                if self.target_boxes.get(d.name) and self.target_boxes[d.name].isChecked()]
+
+    def run(self):
+        devs = self.selected_devices()
+        if not devs:
+            self.win.notify("Coche au moins un appareil.")
+            return
+        self.win.engine.start(devs, self.params(), self.win.cfg["fps"])
+        key = self.effect_key()
+        if key in ("static", "off"):
+            self.win.notify("Effet appliqué.")
+        else:
+            self.win.notify("Animation en cours. Elle s'arrête si tu fermes l'appli.")
+
+    def stop(self):
+        self.win.engine.stop()
+        self.win.notify("Animation arrêtée.")
+
+
+# --------------------------------------------------------------------------
+# Page d'un appareil (modes matériels + zones)
+# --------------------------------------------------------------------------
+
+class DevicePage(QWidget):
+    def __init__(self, win, dev):
+        super().__init__()
+        self.win, self.dev = win, dev
+        self.mode_colors = []
+        self.zone_colors = {}
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(24, 20, 24, 24)
+        lay.setSpacing(14)
+
+        title = QLabel(dev.name)
+        title.setObjectName("pageTitle")
+        title.setWordWrap(True)
+        lay.addWidget(title)
+        meta = getattr(dev, "metadata", None)
+        bits = [TYPE_LABELS.get(type_name(dev), "Appareil")]
+        for attr in ("vendor", "location", "version"):
+            v = getattr(meta, attr, "") if meta else ""
+            if v:
+                bits.append(str(v))
+        info = QLabel("  ·  ".join(bits))
+        info.setObjectName("hint")
+        info.setWordWrap(True)
+        lay.addWidget(info)
+
+        mbox, ml = section("Mode matériel",
+                           "Géré par l'appareil lui-même. Une fois enregistré, il reste "
+                           "actif sans l'appli.")
+        self.mode_combo = QComboBox()
+        for m in dev.modes:
+            self.mode_combo.addItem(m.name)
+        active = getattr(dev, "active_mode", 0) or 0
+        if 0 <= active < len(dev.modes):
+            self.mode_combo.setCurrentIndex(active)
+        self.mode_combo.currentIndexChanged.connect(self._build_mode_controls)
+        ml.addWidget(self.mode_combo)
+        self.mode_area = QVBoxLayout()
+        ml.addLayout(self.mode_area)
+        row = QHBoxLayout()
+        self.apply_btn = QPushButton("Appliquer le mode")
+        self.apply_btn.setObjectName("primary")
+        self.apply_btn.clicked.connect(self.apply_mode)
+        self.save_btn = QPushButton("Enregistrer dans l'appareil")
+        self.save_btn.clicked.connect(self.save_mode)
+        row.addWidget(self.apply_btn)
+        row.addWidget(self.save_btn)
+        row.addStretch(1)
+        ml.addLayout(row)
+        self.save_hint = QLabel("")
+        self.save_hint.setObjectName("hint")
+        self.save_hint.setWordWrap(True)
+        ml.addWidget(self.save_hint)
+        lay.addWidget(mbox)
+
+        zbox, self.zl = section("Zones et prises")
+        self.zone_grid = QGridLayout()
+        self.zone_grid.setHorizontalSpacing(12)
+        self.zone_grid.setVerticalSpacing(8)
+        self.zl.addLayout(self.zone_grid)
+        lay.addWidget(zbox)
+        lay.addStretch(1)
+
+        self._build_mode_controls()
+        self._build_zones()
+
+    # --- modes ---
+    def current_mode(self):
+        i = self.mode_combo.currentIndex()
+        return self.dev.modes[i] if 0 <= i < len(self.dev.modes) else None
+
+    def _clear(self, layout):
+        while layout.count():
+            item = layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+            elif item.layout():
+                self._clear(item.layout())
+
+    def _build_mode_controls(self, *_):
+        self._clear(self.mode_area)
+        self.mode_colors = []
+        self.speed = self.bright = self.direction = self.random_box = None
+        m = self.current_mode()
+        if m is None:
+            return
+        fl = mode_flags(m)
+        form = QFormLayout()
+
+        if fl & F_SPEED:
+            smin, smax = m.speed_min, m.speed_max
+            self.speed = PercentSlider("Lent", "Rapide",
+                                       pct_from_value(m.speed, smin, smax))
+            form.addRow("Vitesse", self.speed)
+        if fl & F_BRIGHT:
+            bmin = getattr(m, "brightness_min", 0)
+            bmax = getattr(m, "brightness_max", 100)
+            bcur = getattr(m, "brightness", bmax)
+            self.bright = PercentSlider("Sombre", "Vif", pct_from_value(bcur, bmin, bmax))
+            form.addRow("Luminosité", self.bright)
+        dirs = []
+        for flag, opts in DIRECTIONS.items():
+            if fl & flag:
+                dirs += opts
+        if dirs:
+            self.direction = QComboBox()
+            for v, label in dirs:
+                self.direction.addItem(label, v)
+            i = self.direction.findData(int(getattr(m, "direction", 0) or 0))
+            if i >= 0:
+                self.direction.setCurrentIndex(i)
+            form.addRow("Sens", self.direction)
+        self.mode_area.addLayout(form)
+
+        if fl & F_MODE_COLOR:
+            cmin = max(1, int(getattr(m, "colors_min", 1) or 1))
+            cmax = max(cmin, int(getattr(m, "colors_max", 1) or 1))
+            existing = list(getattr(m, "colors", []) or [])
+            n = max(cmin, min(len(existing) or cmin, cmax, 8))
+            row = QHBoxLayout()
+            row.addWidget(QLabel("Couleurs"))
+            for i in range(n):
+                c = rgb_to_qcolor(existing[i]) if i < len(existing) else QColor("#ffffff")
+                b = ColorButton(c.name())
+                self.mode_colors.append(b)
+                row.addWidget(b)
+            row.addStretch(1)
+            self.mode_area.addLayout(row)
+        if fl & F_RANDOM:
+            self.random_box = QCheckBox("Couleurs aléatoires")
+            self.random_box.setChecked(int(getattr(m, "color_mode", 0) or 0) == COLOR_RANDOM)
+            self.mode_area.addWidget(self.random_box)
+        if fl & F_PER_LED:
+            lab = QLabel("Ce mode se règle zone par zone, juste en dessous.")
+            lab.setObjectName("hint")
+            self.mode_area.addWidget(lab)
+        if not fl & (F_SPEED | F_BRIGHT | F_MODE_COLOR | F_RANDOM | F_PER_LED) and not dirs:
+            lab = QLabel("Ce mode n'a pas de réglage.")
+            lab.setObjectName("hint")
+            self.mode_area.addWidget(lab)
+
+        self.save_btn.setEnabled(bool(fl & F_MANUAL_SAVE))
+        if fl & F_AUTO_SAVE:
+            self.save_hint.setText("L'appareil enregistre ce mode tout seul.")
+        elif fl & F_MANUAL_SAVE:
+            self.save_hint.setText("Clique sur « Enregistrer dans l'appareil » pour le "
+                                   "garder après un redémarrage.")
+        else:
+            self.save_hint.setText("Cet appareil ne peut pas mémoriser ce mode : "
+                                   "il revient à son effet d'usine sans logiciel.")
+        for b in self.zone_colors.values():
+            b.setEnabled(bool(fl & F_PER_LED))
+
+    def _fill_mode(self, m):
+        fl = mode_flags(m)
+        if self.speed is not None:
+            m.speed = value_from_pct(self.speed.value(), m.speed_min, m.speed_max)
+        if self.bright is not None:
+            m.brightness = value_from_pct(self.bright.value(),
+                                          getattr(m, "brightness_min", 0),
+                                          getattr(m, "brightness_max", 100))
+        if self.direction is not None:
+            m.direction = enum_or_int(ModeDirections, self.direction.currentData())
+        if self.random_box is not None and self.random_box.isChecked():
+            m.color_mode = enum_or_int(ModeColors, COLOR_RANDOM)
+        elif self.mode_colors:
+            m.color_mode = enum_or_int(ModeColors, COLOR_MODE_SPECIFIC)
+            m.colors = [qcolor_to_rgb(b.color()) for b in self.mode_colors]
+        elif fl & F_PER_LED:
+            m.color_mode = enum_or_int(ModeColors, COLOR_PER_LED)
+        return m
+
+    def apply_mode(self):
+        m = self.current_mode()
+        if m is None:
+            return
+        self.win.engine_release(self.dev)
+        try:
+            self.dev.set_mode(self._fill_mode(m))
+            if mode_flags(m) & F_PER_LED:
+                for zi, b in self.zone_colors.items():
+                    if len(self.dev.zones[zi].leds):
+                        self.dev.zones[zi].set_color(qcolor_to_rgb(b.color()))
+            self.win.notify(f"Mode « {m.name} » appliqué sur {self.dev.name}.")
+        except Exception as exc:
+            self.win.notify(f"Échec : {exc}", error=True)
+
+    def save_mode(self):
+        m = self.current_mode()
+        if m is None:
+            return
+        try:
+            self.apply_mode()
+            fn = getattr(self.dev, "save_mode", None)
+            if callable(fn):
+                try:
+                    fn(m)
+                except TypeError:
+                    fn()
+                self.win.notify(f"Mode « {m.name} » enregistré dans {self.dev.name}.")
+            else:
+                self.win.notify("Ta version d'openrgb-python ne sait pas enregistrer.",
+                                error=True)
+        except Exception as exc:
+            self.win.notify(f"Échec de l'enregistrement : {exc}", error=True)
+
+    # --- zones ---
+    def _build_zones(self):
+        self._clear(self.zone_grid)
+        self.zone_colors = {}
+        heads = ["Zone", "État", "Couleur", "LEDs"]
+        for col, h in enumerate(heads):
+            lab = QLabel(h)
+            lab.setObjectName("colHead")
+            self.zone_grid.addWidget(lab, 0, col)
+        per_led = bool(mode_flags(self.current_mode()) & F_PER_LED) \
+            if self.current_mode() else False
+        for zi, z in enumerate(self.dev.zones):
+            r = zi + 1
+            n = len(z.leds)
+            name = QLabel(z.name)
+            self.zone_grid.addWidget(name, r, 0)
+            state = QLabel()
+            if n:
+                state.setText(f"● {n} LED{'s' if n > 1 else ''}")
+                state.setStyleSheet("color: #7FE3B8;")
+            else:
+                state.setText("○ rien de configuré")
+                state.setStyleSheet(f"color: {STEEL};")
+            self.zone_grid.addWidget(state, r, 1)
+            cur = rgb_to_qcolor(z.colors[0]) if getattr(z, "colors", None) else QColor("#ffffff")
+            cb = ColorButton(cur.name())
+            cb.setEnabled(per_led and n > 0)
+            self.zone_colors[zi] = cb
+            self.zone_grid.addWidget(cb, r, 2)
+            if zone_is_resizable(self.dev, z):
+                w = QWidget()
+                hl = QHBoxLayout(w)
+                hl.setContentsMargins(0, 0, 0, 0)
+                spin = QSpinBox()
+                spin.setRange(0, zone_max(z))
+                spin.setValue(n)
+                set_btn = QPushButton("Appliquer")
+                set_btn.clicked.connect(lambda _=False, i=zi, s=spin: self.resize_zone(i, s.value()))
+                det_btn = QPushButton("Détecter…")
+                det_btn.clicked.connect(lambda _=False, i=zi: self.detect_zone(i))
+                hl.addWidget(spin)
+                hl.addWidget(set_btn)
+                hl.addWidget(det_btn)
+                self.zone_grid.addWidget(w, r, 3)
+            else:
+                fixed = QLabel("fixe")
+                fixed.setObjectName("hint")
+                self.zone_grid.addWidget(fixed, r, 3)
+
+    def resize_zone(self, zi, n):
+        try:
+            self.win.engine_release(self.dev)
+            z = self.dev.zones[zi]
+            z.resize(n)
+            self.win.backend.refresh_device(self.dev)
+            sizes = dict(self.win.cfg["zone_sizes"])
+            sizes[zone_key(self.dev, self.dev.zones[zi])] = n
+            self.win.cfg["zone_sizes"] = sizes
+            self.win.notify(f"{z.name} : {n} LEDs.")
+            self.win.reload_ui(keep=self.dev.name)
+        except Exception as exc:
+            self.win.notify(f"Échec du redimensionnement : {exc}", error=True)
+
+    def detect_zone(self, zi):
+        dlg = ZoneDetectDialog(self.win, self.dev, zi, self)
+        dlg.exec()
+        self.win.reload_ui(keep=self.dev.name)
+
+
+# --------------------------------------------------------------------------
+# Page « Écran LCD »
+# --------------------------------------------------------------------------
+
+class LcdPage(QWidget):
+    PREVIEW_SCALE = 1.5
+
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        self.src_path = ""
+        self.frames, self.durations, self.pixmaps = [], [], []
+        self.frame_i = 0
+        self.saved_path = ""
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(24, 20, 24, 24)
+        lay.setSpacing(14)
+        title = QLabel("Écran LCD")
+        title.setObjectName("pageTitle")
+        lay.addWidget(title)
+        sub = QLabel("Prépare une image ou un GIF au format exact de l'écran de la carte "
+                     "graphique, puis envoie-le sans conflit avec l'éclairage.")
+        sub.setObjectName("hint")
+        sub.setWordWrap(True)
+        lay.addWidget(sub)
+
+        if Image is None:
+            warn = QLabel("Le module Pillow manque. Relance installer.bat pour l'ajouter.")
+            warn.setStyleSheet("color: #F38BA0;")
+            lay.addWidget(warn)
+
+        # --- média et aperçu ---
+        mbox, ml = section("Média")
+        row = QHBoxLayout()
+        pick = QPushButton("Choisir une image ou un GIF…")
+        pick.setObjectName("primary")
+        pick.clicked.connect(self.pick_file)
+        pick.setEnabled(Image is not None)
+        self.file_label = QLabel("Aucun fichier choisi.")
+        self.file_label.setObjectName("hint")
+        row.addWidget(pick)
+        row.addWidget(self.file_label, 1)
+        ml.addLayout(row)
+        self.preview = QLabel("L'aperçu apparaîtra ici, à l'échelle de l'écran.")
+        self.preview.setAlignment(Qt.AlignCenter)
+        self.preview.setFixedSize(int(LCD_W * self.PREVIEW_SCALE),
+                                  int(LCD_H * self.PREVIEW_SCALE))
+        self.preview.setStyleSheet(f"background: rgba(8, 6, 14, 0.75); color: {STEEL};"
+                                   " border: 1px solid rgba(255,255,255,0.08);"
+                                   " border-radius: 10px;")
+        ml.addWidget(self.preview)
+        self.info = QLabel("")
+        self.info.setWordWrap(True)
+        ml.addWidget(self.info)
+        lay.addWidget(mbox)
+
+        # --- réglages ---
+        sbox, sl = section("Réglages du média")
+        form = QFormLayout()
+        self.fit = QComboBox()
+        self.fit.addItem("Remplir l'écran (recadrer)", "fill")
+        self.fit.addItem("Image entière (bandes noires)", "fit")
+        self.vpos = PercentSlider("Haut", "Bas", 50)
+        self.rotate = QCheckBox("Retourner de 180° (carte montée à l'envers)")
+        self.max_frames = QSpinBox()
+        self.max_frames.setRange(2, 120)
+        self.max_frames.setValue(40)
+        self.colors = QComboBox()
+        for n in (32, 64, 128, 256):
+            self.colors.addItem(f"{n} couleurs", n)
+        self.colors.setCurrentIndex(1)
+        self.speed = QSpinBox()
+        self.speed.setRange(25, 400)
+        self.speed.setSuffix(" %")
+        self.speed.setValue(100)
+        form.addRow("Cadrage", self.fit)
+        form.addRow("Position verticale", self.vpos)
+        form.addRow("", self.rotate)
+        form.addRow("Images maximum", self.max_frames)
+        form.addRow("Palette", self.colors)
+        form.addRow("Vitesse de lecture", self.speed)
+        sl.addLayout(form)
+        tip = QLabel("Moins d'images et moins de couleurs, c'est un envoi plus court. "
+                     "Le tramage est toujours désactivé : il empêche la compression.")
+        tip.setObjectName("hint")
+        tip.setWordWrap(True)
+        sl.addWidget(tip)
+        lay.addWidget(sbox)
+
+        self.debounce = QTimer(self)
+        self.debounce.setSingleShot(True)
+        self.debounce.timeout.connect(self.reprocess)
+        for sig in (self.fit.currentIndexChanged, self.vpos.valueChanged,
+                    self.rotate.toggled, self.max_frames.valueChanged,
+                    self.colors.currentIndexChanged, self.speed.valueChanged):
+            sig.connect(lambda *_: self.debounce.start(350))
+
+        # --- envoi natif ---
+        ebox, el = section(
+            "Envoi vers l'écran",
+            "Luminescent parle directement à l'écran de la carte graphique. Pendant l'envoi, "
+            "les effets animés sont mis en pause : ne lance aucun autre logiciel RGB.")
+        if LP is None:
+            miss = QLabel("Le module de protocole de l'écran manque. Relance installer.bat. "
+                          f"Détail : {LCD_PROTO_ERROR}")
+            miss.setStyleSheet("color: #F38BA0;")
+            miss.setWordWrap(True)
+            el.addWidget(miss)
+        prow = QHBoxLayout()
+        self.probe_btn = QPushButton("Vérifier l'écran")
+        self.probe_btn.clicked.connect(self.probe)
+        self.probe_label = QLabel("Écran pas encore vérifié.")
+        self.probe_label.setObjectName("hint")
+        self.probe_label.setWordWrap(True)
+        prow.addWidget(self.probe_btn)
+        prow.addWidget(self.probe_label, 1)
+        el.addLayout(prow)
+        self.remember = QCheckBox("Mémoriser dans l'écran (garde l'image après un "
+                                  "redémarrage)")
+        self.remember.setChecked(True)
+        el.addWidget(self.remember)
+        brow = QHBoxLayout()
+        self.send_btn = QPushButton("Envoyer sur l'écran")
+        self.send_btn.setObjectName("primary")
+        self.send_btn.clicked.connect(self.send)
+        self.show_btn = QPushButton("Réafficher mon image")
+        self.show_btn.setToolTip("Au démarrage, l'écran peut alterner image et horloge : "
+                                 "ceci repasse sur l'image seule, sans la renvoyer.")
+        self.show_btn.clicked.connect(lambda: self.run_mode(LP.MODE_IMAGE if LP else 3,
+                                                            "Image affichée."))
+        self.factory_btn = QPushButton("Animation d'origine")
+        self.factory_btn.clicked.connect(lambda: self.run_mode(0, "Animation d'origine "
+                                                               "rétablie."))
+        self.save_btn = QPushButton("Enregistrer le fichier")
+        self.save_btn.clicked.connect(self.save_file)
+        for b in (self.send_btn, self.show_btn, self.factory_btn):
+            b.setEnabled(False)
+        self.save_btn.setEnabled(False)
+        for b in (self.send_btn, self.show_btn, self.factory_btn, self.save_btn):
+            brow.addWidget(b)
+        brow.addStretch(1)
+        el.addLayout(brow)
+        self.bar = QProgressBar()
+        self.bar.setTextVisible(True)
+        self.bar.hide()
+        el.addWidget(self.bar)
+        self.bus_label = QLabel("")
+        self.bus_label.setWordWrap(True)
+        el.addWidget(self.bus_label)
+        diag = QPushButton("Copier le diagnostic")
+        diag.setToolTip("À m'envoyer si quelque chose ne marche pas")
+        diag.clicked.connect(self.copy_diag)
+        el.addWidget(diag, 0, Qt.AlignLeft)
+        lay.addWidget(ebox)
+
+        hbox, _ = section(
+            "Si l'écran se fige",
+            "Clique sur « Animation d'origine ». Si l'écran ne répond plus du tout, "
+            "éteins le PC et coupe l'interrupteur de l'alimentation 30 secondes : un "
+            "simple redémarrage ne suffit pas, l'écran reste alimenté en veille.")
+        lay.addWidget(hbox)
+        lay.addStretch(1)
+
+        self.job = None
+        self.probed = False
+
+        self.anim = QTimer(self)
+        self.anim.setSingleShot(True)
+        self.anim.timeout.connect(self._next_frame)
+
+    # --- média ---
+    def pick_file(self):
+        p, _ = QFileDialog.getOpenFileName(
+            self, "Choisir une image ou un GIF", str(Path.home() / "Pictures"),
+            "Images (*.gif *.png *.jpg *.jpeg *.webp *.bmp)")
+        if not p:
+            return
+        self.src_path = p
+        self.file_label.setText(Path(p).name)
+        self.reprocess()
+
+    def reprocess(self):
+        if not self.src_path or Image is None:
+            return
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            self.frames, self.durations, original = lcd_prepare(
+                self.src_path, self.fit.currentData(), self.vpos.value(),
+                self.rotate.isChecked(), self.max_frames.value(),
+                self.colors.currentData(), self.speed.value())
+        except Exception as exc:
+            QApplication.restoreOverrideCursor()
+            self.info.setText(f"Impossible de lire ce fichier : {exc}")
+            self.info.setStyleSheet("color: #F38BA0;")
+            return
+        self.vpos.setEnabled(self.fit.currentData() == "fill")
+        target = self.preview.size()
+        self.pixmaps = [pil_to_pixmap(f).scaled(target, Qt.KeepAspectRatio,
+                                                Qt.SmoothTransformation)
+                        for f in self.frames]
+        n = len(self.frames)
+        if n > 1:
+            sample = self.frames[:: max(1, n // 10)][:10]
+            avg = sum(rle_estimate(f) for f in sample) / len(sample)
+            payload = int(2 + 10 * n + avg * n)
+        else:
+            payload = LCD_W * LCD_H * 2 + 12  # image fixe envoyée non compressée
+        secs = upload_seconds(payload)
+        QApplication.restoreOverrideCursor()
+
+        dur = sum(self.durations) / 1000
+        kind = f"{n} images (sur {original}), boucle de {dur:.1f} s" if n > 1 \
+            else "Image fixe"
+        msg = f"{kind}. Données à envoyer : environ {payload / 1024:.0f} Ko. " \
+              f"Envoi estimé : {self._fmt(secs)}."
+        if secs > 90:
+            msg += " C'est long : réduis le nombre d'images ou la palette."
+            self.info.setStyleSheet("color: #F2C17E;")
+        else:
+            self.info.setStyleSheet(f"color: {GRAPHITE};")
+        self.info.setText(msg)
+        self.save_btn.setEnabled(True)
+        self._busy(False)
+        self.saved_path = ""
+        self.frame_i = 0
+        self._next_frame()
+
+    @staticmethod
+    def _fmt(secs: float) -> str:
+        if secs < 60:
+            return f"{secs:.0f} s"
+        return f"{int(secs // 60)} min {int(secs % 60):02d} s"
+
+    def _next_frame(self):
+        if not self.pixmaps:
+            return
+        self.preview.setPixmap(self.pixmaps[self.frame_i])
+        if len(self.pixmaps) > 1:
+            self.anim.start(self.durations[self.frame_i])
+            self.frame_i = (self.frame_i + 1) % len(self.pixmaps)
+
+    def save_file(self) -> str:
+        if not self.frames:
+            return ""
+        folder = Path(self.win.cfg["lcd_export_dir"])
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            stem = Path(self.src_path).stem + "_lcd"
+            if len(self.frames) > 1:
+                out = folder / f"{stem}.gif"
+                self.frames[0].save(out, save_all=True, append_images=self.frames[1:],
+                                    duration=self.durations, loop=0, disposal=2)
+            else:
+                out = folder / f"{stem}.png"
+                self.frames[0].save(out)
+        except Exception as exc:
+            self.win.notify(f"Enregistrement impossible : {exc}", error=True)
+            return ""
+        self.saved_path = str(out)
+        QApplication.clipboard().setText(self.saved_path)
+        self.win.notify(f"Fichier enregistré et chemin copié : {self.saved_path}")
+        return self.saved_path
+
+    # --- envoi natif ---
+    def _busy(self, on: bool):
+        ready = not on and LP is not None
+        self.probe_btn.setEnabled(ready)
+        self.show_btn.setEnabled(ready and self.probed)
+        self.factory_btn.setEnabled(ready and self.probed)
+        self.send_btn.setEnabled(ready and self.probed and bool(self.frames))
+
+    def _start(self, job: LcdJob, on_ok=None):
+        if self.job is not None and self.job.isRunning():
+            return
+        self.win.pause_for_lcd(True)
+        self.job = job
+        self._busy(True)
+        self.bar.setValue(0)
+        self.bar.setVisible(bool(job.steps))
+        job.progress.connect(self._on_progress)
+        job.done.connect(lambda ok, msg: self._on_done(ok, msg, on_ok))
+        job.start()
+
+    def _on_progress(self, i, n, label):
+        self.bar.setMaximum(n)
+        self.bar.setValue(i)
+        self.bar.setFormat(f"{label}  ({int(i * 100 / n)} %)")
+
+    def _on_done(self, ok, msg, on_ok):
+        self.win.pause_for_lcd(False)
+        if ok and on_ok:
+            on_ok()
+        if self.job is not None and self.job.probe_only:
+            self.probe_label.setText(msg)
+            self.probe_label.setStyleSheet(f"color: {OK if ok else ERR};")
+        else:
+            self.set_bus_state(msg, error=not ok)
+        self.bar.hide()
+        self._busy(False)
+
+    def probe(self):
+        if LP is None:
+            return
+
+        def ok():
+            self.probed = True
+        self.probe_label.setText("Vérification…")
+        self._start(LcdJob(probe_only=True, parent=self), on_ok=ok)
+
+    def send(self):
+        if not self.frames or LP is None:
+            return
+        save = self.remember.isChecked()
+        try:
+            if len(self.frames) > 1:
+                QApplication.setOverrideCursor(Qt.WaitCursor)
+                try:
+                    upload = lcd_gif_upload(self.frames, self.durations)
+                finally:
+                    QApplication.restoreOverrideCursor()
+                size = len(upload.payload)
+                if size > LCD_GIF_MAX_BYTES:
+                    self.set_bus_state(
+                        f"GIF trop lourd ({size / 1024:.0f} Ko compressé) : un GIF de "
+                        "cette taille peut figer l'écran. Réduis le nombre d'images "
+                        "ou la palette.", error=True)
+                    return
+                mean = sum(self.durations) / len(self.durations)
+                msg = (f"Envoyer ce GIF de {len(self.frames)} images "
+                       f"({size / 1024:.0f} Ko, environ "
+                       f"{upload.estimate_seconds():.0f} s) ?")
+                if mean > 255:
+                    msg += ("\n\nL'écran limite le délai entre images à 255 ms : "
+                            "l'animation sera plus rapide que l'original. Augmente le "
+                            "nombre d'images pour garder la vitesse.")
+                if size > LCD_GIF_WARN_BYTES:
+                    msg += "\n\nC'est un gros GIF : pour un premier essai, préfère "\
+                           "un GIF plus léger."
+                if QMessageBox.question(self, "Envoi du GIF", msg) != QMessageBox.Yes:
+                    return
+                steps = lcd_gif_steps(upload, save)
+            else:
+                steps = lcd_static_steps(self.frames[0], save)
+        except Exception as exc:
+            self.set_bus_state(f"Préparation impossible : {exc}", error=True)
+            return
+        total = sum(p for _, _, p in steps)
+        self.set_bus_state(f"Envoi en cours, environ {total:.0f} s. Ne ferme pas "
+                           "l'appli et n'éteins pas le PC.")
+        self._start(LcdJob(steps, parent=self))
+
+    def run_mode(self, mode, done_msg):
+        if LP is None:
+            return
+        job = LcdJob(lcd_mode_steps(mode), parent=self)
+        self._start(job)
+        job.done.connect(lambda ok, _m: ok and self.set_bus_state(done_msg))
+
+    def copy_diag(self):
+        names = sorted(n for n in dir(LP) if not n.startswith("_")) if LP else []
+        text = "\n".join([
+            f"Luminescent, protocole chargé : {LP is not None} {LCD_PROTO_ERROR}",
+            f"Vérification : {self.probe_label.text()}",
+            f"Dernier état : {self.bus_label.text()}",
+            "Fonctions du protocole : " + ", ".join(names),
+        ])
+        QApplication.clipboard().setText(text)
+        self.win.notify("Diagnostic copié dans le presse-papiers.")
+
+    def set_bus_state(self, text, error=False):
+        self.bus_label.setStyleSheet(f"color: {ERR if error else OK};")
+        self.bus_label.setText(text)
+
+
+# --------------------------------------------------------------------------
+# Profils et réglages
+# --------------------------------------------------------------------------
+
+def capture_state(win):
+    devices = {}
+    for d in win.backend.devices:
+        idx = getattr(d, "active_mode", 0) or 0
+        if not (0 <= idx < len(d.modes)):
+            continue
+        m = d.modes[idx]
+        devices[d.name] = {
+            "mode": m.name,
+            "speed": getattr(m, "speed", None),
+            "brightness": getattr(m, "brightness", None),
+            "direction": int(getattr(m, "direction", 0) or 0),
+            "color_mode": int(getattr(m, "color_mode", 0) or 0),
+            "colors": [rgb_to_qcolor(c).name() for c in (getattr(m, "colors", []) or [])],
+            "leds": [rgb_to_qcolor(c).name() for c in (getattr(d, "colors", []) or [])],
+        }
+    return {
+        "devices": devices,
+        "global": win.global_page.params(),
+        "global_running": win.engine.running,
+        "global_targets": [d.name for d in win.global_page.selected_devices()],
+    }
+
+
+def apply_state(win, state):
+    win.engine.stop()
+    for d in win.backend.devices:
+        s = state.get("devices", {}).get(d.name)
+        if not s:
+            continue
+        m = next((x for x in d.modes if x.name == s["mode"]), None)
+        if m is None:
+            continue
+        try:
+            if s.get("speed") is not None and hasattr(m, "speed"):
+                m.speed = s["speed"]
+            if s.get("brightness") is not None and hasattr(m, "brightness"):
+                m.brightness = s["brightness"]
+            m.direction = enum_or_int(ModeDirections, s.get("direction", 0))
+            m.color_mode = enum_or_int(ModeColors, s.get("color_mode", 0))
+            if s.get("colors"):
+                m.colors = [qcolor_to_rgb(QColor(h)) for h in s["colors"]]
+            d.set_mode(m)
+            leds = s.get("leds") or []
+            if mode_flags(m) & F_PER_LED and len(leds) == len(d.leds) and leds:
+                d.set_colors([qcolor_to_rgb(QColor(h)) for h in leds])
+        except Exception as exc:
+            win.notify(f"{d.name} : {exc}", error=True)
+    win.global_page.set_params(state.get("global", {}))
+    targets = set(state.get("global_targets", []))
+    for name, cb in win.global_page.target_boxes.items():
+        if cb.isEnabled():
+            cb.setChecked(name in targets)
+    if state.get("global_running"):
+        win.global_page.run()
+
+
+class ProfilesDialog(QDialog):
+    def __init__(self, win):
+        super().__init__(win)
+        self.win = win
+        self.setWindowTitle("Profils")
+        self.setMinimumWidth(420)
+        lay = QVBoxLayout(self)
+        hint = QLabel("Un profil mémorise le mode de chaque appareil et l'effet global.")
+        hint.setObjectName("hint")
+        hint.setWordWrap(True)
+        lay.addWidget(hint)
+        self.list = QListWidget()
+        lay.addWidget(self.list)
+        self.startup = QCheckBox("Appliquer ce profil au lancement de l'appli")
+        self.startup.toggled.connect(self._startup_toggled)
+        lay.addWidget(self.startup)
+        row = QHBoxLayout()
+        b_save = QPushButton("Enregistrer l'état actuel…")
+        b_save.setObjectName("primary")
+        b_save.clicked.connect(self.save_current)
+        b_apply = QPushButton("Appliquer")
+        b_apply.clicked.connect(self.apply_selected)
+        b_del = QPushButton("Supprimer")
+        b_del.clicked.connect(self.delete_selected)
+        for b in (b_save, b_apply, b_del):
+            row.addWidget(b)
+        lay.addLayout(row)
+        self.list.currentTextChanged.connect(self._sync_startup)
+        self._fill()
+
+    def _fill(self):
+        self.list.clear()
+        for name in sorted(self.win.cfg["profiles"]):
+            self.list.addItem(name)
+        if self.list.count():
+            self.list.setCurrentRow(0)
+        self._sync_startup(self.list.currentItem().text() if self.list.currentItem() else "")
+
+    def _sync_startup(self, name):
+        self.startup.blockSignals(True)
+        self.startup.setChecked(bool(name) and self.win.cfg["startup_profile"] == name)
+        self.startup.setEnabled(bool(name))
+        self.startup.blockSignals(False)
+
+    def _startup_toggled(self, on):
+        item = self.list.currentItem()
+        if not item:
+            return
+        self.win.cfg["startup_profile"] = item.text() if on else ""
+
+    def save_current(self):
+        name, ok = QInputDialog.getText(self, "Enregistrer le profil", "Nom du profil :")
+        if not ok or not name.strip():
+            return
+        try:
+            self.win.backend.update()
+        except Exception:
+            pass
+        profiles = dict(self.win.cfg["profiles"])
+        profiles[name.strip()] = capture_state(self.win)
+        self.win.cfg["profiles"] = profiles
+        self._fill()
+        self.win.notify(f"Profil « {name.strip()} » enregistré.")
+
+    def apply_selected(self):
+        item = self.list.currentItem()
+        if item:
+            apply_state(self.win, self.win.cfg["profiles"][item.text()])
+            self.win.notify(f"Profil « {item.text()} » appliqué.")
+
+    def delete_selected(self):
+        item = self.list.currentItem()
+        if not item:
+            return
+        profiles = dict(self.win.cfg["profiles"])
+        profiles.pop(item.text(), None)
+        self.win.cfg["profiles"] = profiles
+        if self.win.cfg["startup_profile"] == item.text():
+            self.win.cfg["startup_profile"] = ""
+        self._fill()
+
+
+class SettingsDialog(QDialog):
+    def __init__(self, win):
+        super().__init__(win)
+        self.win = win
+        self.setWindowTitle("Réglages")
+        self.setMinimumWidth(520)
+        lay = QVBoxLayout(self)
+        form = QFormLayout()
+        prow = QHBoxLayout()
+        self.path = QLineEdit(win.cfg["openrgb_path"])
+        browse = QPushButton("Parcourir…")
+        browse.clicked.connect(self._browse)
+        prow.addWidget(self.path, 1)
+        prow.addWidget(browse)
+        form.addRow("OpenRGB.exe", prow)
+        self.auto = QCheckBox("Lancer OpenRGB en arrière-plan s'il n'est pas déjà ouvert")
+        self.auto.setChecked(win.cfg["auto_launch"])
+        form.addRow("", self.auto)
+        self.export_dir = QLineEdit(win.cfg["lcd_export_dir"])
+        form.addRow("Dossier des médias LCD", self.export_dir)
+        self.repo = QLineEdit(win.cfg["update_repo"])
+        self.repo.setPlaceholderText("ton-pseudo/luminescent")
+        form.addRow("Dépôt GitHub", self.repo)
+        self.branch = QLineEdit(win.cfg["update_branch"])
+        form.addRow("Branche", self.branch)
+        self.glass_box = QCheckBox("Effet verre flouté (désactive-le si la fenêtre "
+                                   "rame quand tu la déplaces)")
+        self.glass_box.setChecked(win.cfg.data.get("glass", True))
+        form.addRow("", self.glass_box)
+        self.check_start = QCheckBox("Chercher une mise à jour au lancement")
+        self.check_start.setChecked(win.cfg["update_check"])
+        form.addRow("", self.check_start)
+        self.fps = QSpinBox()
+        self.fps.setRange(5, 40)
+        self.fps.setSuffix(" images/s")
+        self.fps.setValue(win.cfg["fps"])
+        form.addRow("Fluidité des effets", self.fps)
+        self.gpu = QCheckBox("Inclure le GPU dans les effets animés")
+        self.gpu.setChecked(win.cfg["gpu_in_effects"])
+        form.addRow("", self.gpu)
+        lay.addLayout(form)
+        warn = QLabel("Le GPU partage son bus interne avec l'écran LCD : Luminescent met les "
+                      "effets en pause pendant chaque envoi vers l'écran.")
+        warn.setObjectName("hint")
+        warn.setWordWrap(True)
+        lay.addWidget(warn)
+        bb = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        bb.button(QDialogButtonBox.Save).setText("Enregistrer")
+        bb.button(QDialogButtonBox.Cancel).setText("Annuler")
+        bb.accepted.connect(self._save)
+        bb.rejected.connect(self.reject)
+        lay.addWidget(bb)
+
+    def _browse(self):
+        p, _ = QFileDialog.getOpenFileName(self, "Trouver OpenRGB.exe", self.path.text(),
+                                           "OpenRGB (OpenRGB.exe);;Programmes (*.exe)")
+        if p:
+            self.path.setText(p)
+
+    def _browse_lcd(self):
+        p, _ = QFileDialog.getOpenFileName(self, "Trouver AorusLcd", self.lcd_path.text(),
+                                           "AorusLcd (AorusLcd.Gui.exe);;Programmes (*.exe)")
+        if p:
+            self.lcd_path.setText(p)
+
+    def _save(self):
+        cfg = self.win.cfg
+        cfg.data.update({
+            "lcd_export_dir": self.export_dir.text().strip() or cfg["lcd_export_dir"],
+            "update_repo": self.repo.text().strip().strip("/")
+                           .replace("https://github.com/", ""),
+            "update_branch": self.branch.text().strip() or "main",
+            "update_check": self.check_start.isChecked(),
+            "glass": self.glass_box.isChecked(),
+            "openrgb_path": self.path.text().strip(),
+            "auto_launch": self.auto.isChecked(),
+            "fps": self.fps.value(),
+            "gpu_in_effects": self.gpu.isChecked(),
+        })
+        cfg.save()
+        self.accept()
+
+
+# --------------------------------------------------------------------------
+# Fenêtre « verre » : fond translucide, flou Windows, barre de titre maison
+# --------------------------------------------------------------------------
+
+ASSETS = APP_DIR / "assets"
+
+
+def enable_glass(hwnd: int) -> bool:
+    """Flou acrylique derrière la fenêtre (Windows 10/11) et coins arrondis (Windows 11)."""
+    if sys.platform != "win32":
+        return False
+    import ctypes as C
+    try:
+        pref = C.c_int(2)  # DWMWCP_ROUND
+        C.windll.dwmapi.DwmSetWindowAttribute(C.c_void_p(hwnd), 33, C.byref(pref),
+                                              C.sizeof(pref))
+    except Exception:
+        pass
+    try:
+        class Accent(C.Structure):
+            _fields_ = [("AccentState", C.c_int), ("AccentFlags", C.c_int),
+                        ("GradientColor", C.c_uint), ("AnimationId", C.c_int)]
+
+        class Data(C.Structure):
+            _fields_ = [("Attribute", C.c_int), ("Data", C.c_void_p),
+                        ("SizeOfData", C.c_size_t)]
+        # ACCENT_ENABLE_ACRYLICBLURBEHIND, teinte AABBGGRR très légère (violet nuit)
+        accent = Accent(4, 2, 0x221B0E12, 0)
+        data = Data(19, C.cast(C.pointer(accent), C.c_void_p), C.sizeof(accent))
+        return bool(C.windll.user32.SetWindowCompositionAttribute(C.c_void_p(hwnd),
+                                                                  C.byref(data)))
+    except Exception:
+        return False
+
+
+class GlassRoot(QWidget):
+    """Fond de la fenêtre : verre sombre, reflet léger et liseré irisé."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.alpha = GLASS_ALPHA_SOLID
+        self.setAttribute(Qt.WA_StyledBackground, False)
+
+    def paintEvent(self, _):
+        from PySide6.QtGui import QLinearGradient, QPen
+        qp = QPainter(self)
+        qp.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        radius = 0 if self.window().isMaximized() else 9
+        qp.setPen(Qt.NoPen)
+        qp.setBrush(QColor(16, 13, 27, self.alpha))
+        qp.drawRoundedRect(r, radius, radius)
+        sheen = QLinearGradient(0, 0, 0, 160)
+        sheen.setColorAt(0, QColor(143, 139, 234, 26))
+        sheen.setColorAt(1, QColor(143, 139, 234, 0))
+        qp.setBrush(sheen)
+        qp.drawRoundedRect(r, radius, radius)
+        edge = QLinearGradient(0, 0, r.width(), r.height())
+        edge.setColorAt(0, QColor(143, 227, 218, 70))
+        edge.setColorAt(0.5, QColor(127, 139, 234, 40))
+        edge.setColorAt(1, QColor(195, 166, 240, 60))
+        qp.setBrush(Qt.NoBrush)
+        qp.setPen(QPen(edge, 1))
+        qp.drawRoundedRect(r, radius, radius)
+        qp.end()
+
+
+class TitleBar(QWidget):
+    def __init__(self, win):
+        super().__init__(win)
+        self.win = win
+        self.setFixedHeight(46)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(16, 0, 8, 0)
+        lay.setSpacing(10)
+        logo = QLabel()
+        mark = ASSETS / "luminescent-mark.svg"
+        if mark.exists():
+            logo.setPixmap(QIcon(str(mark)).pixmap(18, 23))
+        lay.addWidget(logo)
+        name = QLabel(APP_NAME)
+        name.setObjectName("titleName")
+        ver = QLabel(APP_VERSION)
+        ver.setObjectName("titleVersion")
+        lay.addWidget(name)
+        lay.addWidget(ver)
+        lay.addStretch(1)
+        for text, tip, obj, slot in (("–", "Réduire", "winBtn", win.showMinimized),
+                                     ("▢", "Agrandir", "winBtn", self.toggle_max),
+                                     ("✕", "Fermer", "winClose", win.close)):
+            b = QPushButton(text)
+            b.setObjectName(obj)
+            b.setToolTip(tip)
+            b.setFixedSize(40, 30)
+            b.setFocusPolicy(Qt.NoFocus)
+            b.clicked.connect(slot)
+            lay.addWidget(b)
+
+    def toggle_max(self):
+        self.win.showNormal() if self.win.isMaximized() else self.win.showMaximized()
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.LeftButton and self.win.windowHandle():
+            self.win.windowHandle().startSystemMove()
+
+    def mouseDoubleClickEvent(self, e):
+        if e.button() == Qt.LeftButton:
+            self.toggle_max()
+
+
+# --------------------------------------------------------------------------
+# Fenêtre principale
+# --------------------------------------------------------------------------
+
+class MainWindow(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.cfg = Config()
+        self.backend = Backend(self.cfg)
+        self.engine = EffectEngine(lambda msg: self.notify(msg, error=True))
+        self.device_signature = None
+        self.pages = {}
+        self._connect_tries = 0
+        self.bus_free = False
+
+        self.setWindowTitle(f"{APP_NAME} {APP_VERSION}")
+        self.resize(1120, 740)
+        self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        if (ASSETS / "luminescent.ico").exists():
+            self.setWindowIcon(QIcon(str(ASSETS / "luminescent.ico")))
+
+        self.glass = GlassRoot()
+        self.glass.setObjectName("root")
+        self.setCentralWidget(self.glass)
+        shell = QVBoxLayout(self.glass)
+        shell.setContentsMargins(1, 1, 1, 1)
+        shell.setSpacing(0)
+        shell.addWidget(TitleBar(self))
+        body = QWidget()
+        shell.addWidget(body, 1)
+        outer = QHBoxLayout(body)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        side = QFrame()
+        side.setObjectName("side")
+        side.setFixedWidth(280)
+        sl = QVBoxLayout(side)
+        sl.setContentsMargins(16, 18, 16, 16)
+        sl.setSpacing(10)
+        self.conn_label = QLabel("Connexion…")
+        self.conn_label.setObjectName("hint")
+        self.conn_label.setWordWrap(True)
+        sl.addWidget(self.conn_label)
+        self.nav = QListWidget()
+        self.nav.setObjectName("nav")
+        self.nav.currentRowChanged.connect(self._nav_changed)
+        sl.addWidget(self.nav, 1)
+        for text, slot, primary in (
+            ("Redétecter le matériel", self.rescan, False),
+            ("Profils", self.open_profiles, False),
+            ("Réglages", self.open_settings, False),
+            ("Mettre à jour", self.check_update, False),
+            ("Tout éteindre", self.all_off, False),
+        ):
+            b = QPushButton(text)
+            b.clicked.connect(slot)
+            sl.addWidget(b)
+        outer.addWidget(side)
+
+        self.stack = QStackedWidget()
+        outer.addWidget(self.stack, 1)
+
+        self.global_page = GlobalPage(self)
+        self.global_scroll = scroll_page(self.global_page)
+        self.lcd_page = LcdPage(self)
+        self.lcd_scroll = scroll_page(self.lcd_page)
+
+        self.message = QLabel("")
+        self.message.setObjectName("toast")
+        self.statusBar().addWidget(self.message, 1)
+
+        self.empty_page = self._make_empty_page()
+        self.reload_ui()
+
+        self.poll = QTimer(self)
+        self.poll.timeout.connect(self._poll_hardware)
+        QTimer.singleShot(150, self.start_connection)
+        self.update_job = None
+        if self.cfg["update_repo"] and self.cfg["update_check"]:
+            QTimer.singleShot(3000, lambda: self.check_update(silent=True))
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        if not getattr(self, "_glass_done", False):
+            self._glass_done = True
+            on = self.cfg.data.get("glass", True) and enable_glass(int(self.winId()))
+            self.glass.alpha = GLASS_ALPHA_BLUR if on else GLASS_ALPHA_SOLID
+            self.glass.update()
+
+    def changeEvent(self, e):
+        super().changeEvent(e)
+        if hasattr(self, "glass"):
+            self.glass.update()
+
+    # --- apparence ---
+    def set_accent(self, color: QColor):
+        """La palette reste fixe ; seule la pastille de la navigation suit la couleur."""
+        item = self.nav.item(0) if hasattr(self, "nav") else None
+        if item is not None and item.data(Qt.UserRole) == "__global__":
+            item.setIcon(dot_icon(color.name()))
+
+    def notify(self, msg, error=False):
+        self.message.setStyleSheet(f"color: {ERR if error else GRAPHITE};")
+        self.message.setText(msg)
+
+    # --- connexion ---
+    def _make_empty_page(self):
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        lay.setContentsMargins(40, 40, 40, 40)
+        t = QLabel("En attente d'OpenRGB")
+        t.setObjectName("pageTitle")
+        lay.addWidget(t)
+        self.empty_text = QLabel(
+            "L'appli pilote l'éclairage à travers le serveur d'OpenRGB. Ouvre OpenRGB, "
+            "onglet « SDK Server », puis clique sur « Start Server ». Tu peux aussi "
+            "indiquer l'emplacement d'OpenRGB.exe dans Réglages pour qu'il soit lancé "
+            "automatiquement.")
+        self.empty_text.setWordWrap(True)
+        lay.addWidget(self.empty_text)
+        retry = QPushButton("Réessayer la connexion")
+        retry.setObjectName("primary")
+        retry.clicked.connect(self.start_connection)
+        lay.addWidget(retry, 0, Qt.AlignLeft)
+        lay.addStretch(1)
+        return w
+
+    def start_connection(self):
+        if OpenRGBClient is None:
+            QMessageBox.critical(self, APP_NAME,
+                                 "Le module openrgb-python manque.\n"
+                                 "Installe-le avec : pip install openrgb-python")
+            return
+        self._connect_tries = 0
+        self.bus_free = False
+        if not self.backend.server_up() and self.cfg["auto_launch"]:
+            if openrgb_services():
+                # OpenRGB est installé en service : ne pas lancer une 2e instance.
+                self.conn_label.setText("Attente du service OpenRGB…")
+            elif self.backend.launch_openrgb():
+                self.conn_label.setText("Démarrage d'OpenRGB…")
+        self._try_connect()
+
+    def _try_connect(self):
+        if self.bus_free:
+            return
+        self._connect_tries += 1
+        if self.backend.server_up():
+            try:
+                self.backend.connect()
+                self._on_connected()
+                return
+            except Exception as exc:
+                self.conn_label.setText(f"Connexion refusée : {exc}")
+        if self._connect_tries < 25:
+            self.conn_label.setText(f"Recherche du serveur OpenRGB… ({self._connect_tries})")
+            QTimer.singleShot(1000, self._try_connect)
+        else:
+            self.conn_label.setText("Serveur OpenRGB introuvable sur le port 6742.")
+            self.reload_ui()
+
+    def _on_connected(self):
+        self.conn_label.setText("Connecté à OpenRGB")
+        self.reapply_zone_sizes()
+        self.reload_ui()
+        self.poll.start(5000)
+        name = self.cfg["startup_profile"]
+        if name and name in self.cfg["profiles"]:
+            apply_state(self, self.cfg["profiles"][name])
+            self.notify(f"Profil de démarrage « {name} » appliqué.")
+
+    def reapply_zone_sizes(self):
+        sizes = self.cfg["zone_sizes"]
+        changed = False
+        for d in self.backend.devices:
+            for z in d.zones:
+                want = sizes.get(zone_key(d, z))
+                if want is not None and zone_is_resizable(d, z) and len(z.leds) != want:
+                    try:
+                        z.resize(int(want))
+                        changed = True
+                    except Exception:
+                        pass
+        if changed:
+            try:
+                self.backend.update()
+            except Exception:
+                pass
+
+    def _signature(self):
+        return tuple((d.name, tuple(len(z.leds) for z in d.zones))
+                     for d in self.backend.devices)
+
+    def _poll_hardware(self):
+        if self.engine.running or self.bus_free:
+            return
+        try:
+            self.backend.update()
+        except Exception:
+            self.poll.stop()
+            self.backend.disconnect()
+            self.conn_label.setText("Connexion perdue. Nouvelle tentative…")
+            self.start_connection()
+            return
+        if self._signature() != self.device_signature:
+            self.reload_ui()
+            self.notify("Changement de matériel détecté : liste mise à jour.")
+
+    def rescan(self):
+        if not self.backend.client:
+            self.start_connection()
+            return
+        self.engine.stop()
+        try:
+            self.backend.rescan()
+            self.reapply_zone_sizes()
+            self.reload_ui()
+            self.notify("Matériel redétecté.")
+        except Exception as exc:
+            self.notify(f"Redétection impossible : {exc}", error=True)
+
+    # --- interface ---
+    def reload_ui(self, keep: str | None = None):
+        current = keep or (self.nav.currentItem().data(Qt.UserRole)
+                           if self.nav.currentItem() else None)
+        devices = self.backend.devices
+        self.device_signature = self._signature() if self.backend.client else None
+        persistent = (self.global_scroll, self.empty_page, self.lcd_scroll)
+
+        while self.stack.count():
+            w = self.stack.widget(0)
+            self.stack.removeWidget(w)
+            if w not in persistent:
+                w.deleteLater()
+        self.nav.blockSignals(True)
+        self.nav.clear()
+        self.pages = {}
+
+        def add(widget, icon, label, key):
+            self.stack.addWidget(widget)
+            it = QListWidgetItem(icon, label)
+            it.setData(Qt.UserRole, key)
+            self.nav.addItem(it)
+            return self.nav.count() - 1
+
+        select_row = 0
+        if devices:
+            self.global_page.rebuild_targets(devices)
+            add(self.global_scroll,
+                dot_icon(self.global_page.color_buttons[0].color().name()),
+                "Tout l'éclairage", "__global__")
+        else:
+            self.global_page.rebuild_targets([])
+            label = "Bus libéré pour l'écran" if self.bus_free else "Aucun appareil"
+            add(self.empty_page, dot_icon(STEEL), label, None)
+
+        row = add(self.lcd_scroll, dot_icon(LAV), "Écran LCD", "__lcd__")
+        if current == "__lcd__":
+            select_row = row
+
+        for d in devices:
+            n = len(d.leds)
+            label = (f"{d.name}\n{TYPE_LABELS.get(type_name(d), 'Appareil')}, "
+                     f"{n} LED{'s' if n > 1 else ''}")
+            row = add(scroll_page(DevicePage(self, d)),
+                      dot_icon(OK if n else STEEL), label, d.name)
+            if d.name == current:
+                select_row = row
+        self.nav.blockSignals(False)
+        self.nav.setCurrentRow(select_row)
+        self.stack.setCurrentIndex(select_row)
+
+    # --- bus de la carte graphique (écran LCD) ---
+    def free_bus(self, then=None):
+        """Arrête les effets, se déconnecte et ferme OpenRGB (service compris)."""
+        self.engine.stop()
+        self.poll.stop()
+        self.backend.disconnect()
+        self.bus_free = True
+        self.lcd_page.set_bus_state("Libération du bus en cours…")
+        needs_stop = bool(openrgb_services()) or openrgb_process_running() \
+            or self.backend.server_up()
+        if needs_stop and not elevated_powershell(PS_STOP_OPENRGB):
+            self.lcd_page.set_bus_state(
+                "Impossible d'arrêter OpenRGB (autorisation refusée ?). Ferme-le "
+                "manuellement avant d'envoyer le média.", error=True)
+            self.reload_ui(keep="__lcd__")
+            return
+        self.reload_ui(keep="__lcd__")
+        self._wait_bus(then, 0)
+
+    def _wait_bus(self, then, tries):
+        busy = openrgb_process_running() or self.backend.server_up()
+        if busy and tries < 20:
+            QTimer.singleShot(500, lambda: self._wait_bus(then, tries + 1))
+            return
+        if busy:
+            self.lcd_page.set_bus_state(
+                "OpenRGB tourne encore. Ferme-le depuis le Gestionnaire des tâches "
+                "avant d'envoyer le média.", error=True)
+            return
+        self.lcd_page.set_bus_state("Bus libéré : plus rien ne pilote la carte graphique.")
+        self.notify("Bus libéré pour l'écran LCD.")
+        if then:
+            then()
+
+    def pause_for_lcd(self, on: bool):
+        """Met en pause tout ce que Luminescent envoie au matériel pendant l'accès à l'écran."""
+        if on:
+            self.engine.stop()
+            self.poll.stop()
+        elif self.backend.client and not self.bus_free:
+            self.poll.start(5000)
+
+    def resume_lighting(self):
+        if openrgb_services():
+            elevated_powershell(PS_START_OPENRGB)
+        self.bus_free = False
+        self.lcd_page.set_bus_state("Rallumage de l'éclairage…")
+        QTimer.singleShot(2000, self.start_connection)
+
+    def _nav_changed(self, row):
+        if 0 <= row < self.stack.count():
+            self.stack.setCurrentIndex(row)
+
+    def engine_release(self, dev):
+        """Arrête l'animation si elle pilote cet appareil."""
+        if self.engine.running and any(d.name == dev.name for d in self.engine.targets):
+            self.engine.stop()
+
+    # --- mises à jour ---
+    def check_update(self, silent=False):
+        repo = self.cfg["update_repo"]
+        if not repo:
+            if not silent:
+                QMessageBox.information(
+                    self, "Mettre à jour",
+                    "Indique ton dépôt GitHub dans Réglages (par exemple "
+                    "« ton-pseudo/luminescent »), puis réessaie.")
+            return
+        if self.update_job is not None and self.update_job.isRunning():
+            return
+        self.update_job = UpdateCheck(repo, self.cfg["update_branch"], self)
+        self.update_job.result.connect(lambda v, e: self._update_checked(v, e, silent))
+        self.update_job.start()
+        if not silent:
+            self.notify("Recherche d'une mise à jour…")
+
+    def _update_checked(self, remote, error, silent):
+        if error:
+            if not silent:
+                self.notify(f"Vérification impossible : {error}", error=True)
+            return
+        if version_tuple(remote) <= version_tuple(APP_VERSION):
+            if not silent:
+                self.notify(f"Luminescent est à jour ({APP_VERSION}).")
+            return
+        r = QMessageBox.question(
+            self, "Mise à jour disponible",
+            f"La version {remote} est disponible (tu as la {APP_VERSION}).\n\n"
+            "L'installer maintenant ? La version actuelle sera sauvegardée.")
+        if r != QMessageBox.Yes:
+            return
+        if self.lcd_page.job is not None and self.lcd_page.job.isRunning():
+            self.notify("Attends la fin de l'envoi vers l'écran.", error=True)
+            return
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            new_ver, req_changed = install_update(self.cfg["update_repo"],
+                                                  self.cfg["update_branch"])
+            deps_ok = pip_install_requirements() if req_changed else True
+        except Exception as exc:
+            QApplication.restoreOverrideCursor()
+            QMessageBox.warning(self, "Mise à jour", f"Échec de la mise à jour : {exc}")
+            return
+        QApplication.restoreOverrideCursor()
+        extra = "" if deps_ok else ("\n\nLes dépendances n'ont pas pu être installées : "
+                                    "relance installer.bat.")
+        if QMessageBox.question(self, "Mise à jour installée",
+                                f"Version {new_ver} installée.{extra}\n\n"
+                                "Redémarrer Luminescent maintenant ?") == QMessageBox.Yes:
+            self.engine.stop()
+            self.backend.disconnect()
+            subprocess.Popen([sys.executable, str(APP_DIR / "luminescent.py")],
+                             cwd=str(APP_DIR))
+            QApplication.quit()
+
+    # --- actions ---
+    def open_profiles(self):
+        if not self.backend.client:
+            self.notify("Connecte-toi à OpenRGB d'abord.", error=True)
+            return
+        ProfilesDialog(self).exec()
+
+    def open_settings(self):
+        if SettingsDialog(self).exec():
+            self.global_page.rebuild_targets(self.backend.devices)
+            self.notify("Réglages enregistrés. L'effet verre change au prochain lancement.")
+
+    def all_off(self):
+        self.engine.stop()
+        for d in self.backend.devices:
+            try:
+                off = next((m for m in d.modes if m.name.lower() in ("off", "éteint")), None)
+                if off is not None:
+                    d.set_mode(off)
+                elif len(d.leds):
+                    d.set_custom_mode()
+                    d.set_color(RGBColor(0, 0, 0))
+            except Exception as exc:
+                self.notify(f"{d.name} : {exc}", error=True)
+        self.notify("Tout est éteint.")
+
+    def closeEvent(self, e):
+        self.engine.stop()
+        self.backend.disconnect()
+        super().closeEvent(e)
+
+
+# --------------------------------------------------------------------------
+# Style
+# --------------------------------------------------------------------------
+
+def build_qss(accent: str = PERI, accent_text: str = "#0F0C1A") -> str:
+    grad = f"qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {TEAL}, stop:0.5 {PERI}, stop:1 {LAV})"
+    return f"""
+    QWidget {{ font-family: "Segoe UI Variable Text", "Segoe UI"; font-size: 10pt;
+               color: {TEXT}; }}
+    QMainWindow, #root, QScrollArea, QScrollArea > QWidget > QWidget,
+    QStackedWidget, QStatusBar {{ background: transparent; }}
+    QDialog, QMessageBox, QInputDialog, QColorDialog, QFileDialog {{ background: #17142A; }}
+    QToolTip {{ background: #1C1832; color: {TEXT}; border: 1px solid rgba(255,255,255,0.12);
+                padding: 5px 8px; border-radius: 6px; }}
+    #titleName {{ font-family: "Bahnschrift"; font-size: 11pt; font-weight: 600;
+                  letter-spacing: 1px; }}
+    #titleVersion {{ color: {MUTED}; font-size: 9pt; }}
+    QPushButton#winBtn, QPushButton#winClose {{ background: transparent; border: none;
+                  border-radius: 6px; padding: 0; color: {MUTED}; font-size: 11pt; }}
+    QPushButton#winBtn:hover {{ background: rgba(255,255,255,0.08); color: {TEXT}; }}
+    QPushButton#winClose:hover {{ background: #E0627E; color: white; }}
+    #side {{ background: rgba(255,255,255,0.025);
+             border-right: 1px solid rgba(255,255,255,0.07); }}
+    #pageTitle {{ font-family: "Bahnschrift"; font-size: 20pt; font-weight: 600; }}
+    #sectionTitle {{ font-family: "Bahnschrift"; font-size: 12pt; font-weight: 600; }}
+    #colHead {{ color: {MUTED}; font-size: 9pt; }}
+    #hint {{ color: {MUTED}; }}
+    #section {{ background: rgba(255,255,255,0.045); border: 1px solid rgba(255,255,255,0.08);
+                border-radius: 12px; }}
+    #nav {{ background: transparent; border: none; outline: none; }}
+    #nav::item {{ padding: 9px 8px; border-radius: 8px; margin: 1px 0; color: {TEXT}; }}
+    #nav::item:selected {{ background: rgba(127,139,234,0.18); color: {TEXT};
+                           border-left: 2px solid {LAV}; }}
+    #nav::item:hover:!selected {{ background: rgba(255,255,255,0.05); }}
+    QPushButton {{ background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.10);
+                   border-radius: 8px; padding: 7px 14px; }}
+    QPushButton:hover {{ background: rgba(255,255,255,0.10); }}
+    QPushButton:pressed {{ background: rgba(255,255,255,0.04); }}
+    QPushButton:focus {{ border: 1px solid {PERI}; }}
+    QPushButton:disabled {{ color: rgba(236,233,248,0.32); background: rgba(255,255,255,0.025);
+                            border-color: rgba(255,255,255,0.05); }}
+    QPushButton#primary {{ background: {grad}; color: {accent_text}; border: none;
+                           font-weight: 600; }}
+    QPushButton#primary:hover {{ border: 1px solid rgba(255,255,255,0.55); }}
+    QPushButton#primary:disabled {{ background: rgba(127,139,234,0.18);
+                                    color: rgba(236,233,248,0.4); }}
+    QComboBox, QSpinBox, QLineEdit {{ background: rgba(0,0,0,0.28);
+                   border: 1px solid rgba(255,255,255,0.10); border-radius: 7px;
+                   padding: 5px 8px; min-height: 22px; selection-background-color: {PERI}; }}
+    QComboBox:focus, QSpinBox:focus, QLineEdit:focus {{ border: 1px solid {LAV}; }}
+    QComboBox::drop-down {{ border: none; width: 22px; }}
+    QComboBox QAbstractItemView {{ background: #1A1630; border: 1px solid rgba(255,255,255,0.12);
+                   selection-background-color: rgba(127,139,234,0.35); outline: none; }}
+    QSlider::groove:horizontal {{ height: 4px; background: rgba(255,255,255,0.10);
+                                  border-radius: 2px; }}
+    QSlider::sub-page:horizontal {{ background: {grad}; border-radius: 2px; }}
+    QSlider::handle:horizontal {{ background: {TEXT}; border: 2px solid {PERI};
+                   width: 12px; height: 12px; margin: -6px 0; border-radius: 8px; }}
+    QCheckBox {{ spacing: 8px; padding: 2px 0; }}
+    QCheckBox::indicator {{ width: 16px; height: 16px; border-radius: 5px;
+                            border: 1px solid rgba(255,255,255,0.18); background: rgba(0,0,0,0.25); }}
+    QCheckBox::indicator:checked {{ background: {grad}; border: none; }}
+    QProgressBar {{ background: rgba(255,255,255,0.06); border: none; border-radius: 6px;
+                    min-height: 18px; text-align: center; color: {TEXT}; }}
+    QProgressBar::chunk {{ background: {grad}; border-radius: 6px; }}
+    QScrollBar:vertical {{ background: transparent; width: 8px; margin: 4px 2px; }}
+    QScrollBar::handle:vertical {{ background: rgba(255,255,255,0.14); border-radius: 3px;
+                                   min-height: 30px; }}
+    QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; width: 0; }}
+    QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
+    QStatusBar {{ border-top: 1px solid rgba(255,255,255,0.07); color: {MUTED}; }}
+    #toast {{ padding: 2px 8px; }}
+    """
+
+
+def main():
+    app = QApplication(sys.argv)
+    app.setApplicationName(APP_NAME)
+    if (ASSETS / "luminescent.ico").exists():
+        app.setWindowIcon(QIcon(str(ASSETS / "luminescent.ico")))
+    if sys.platform == "win32":  # icône propre dans la barre des tâches
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Luminescent.App")
+        except Exception:
+            pass
+    app.setStyleSheet(build_qss())
+    win = MainWindow()
+    win.show()
+    sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    main()

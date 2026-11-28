@@ -1,0 +1,58 @@
+<p align="center"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/luminescent-logo-dark.svg">
+  <img src="assets/luminescent-logo-light.svg" width="420" alt="Luminescent">
+</picture></p>
+
+Panneau de contrôle de l'éclairage RGB du PC et de l'écran LCD de la carte graphique Aorus.
+
+## Installation (une seule fois)
+
+1. Installe **Python 3.11 ou plus récent** depuis python.org, en cochant « Add python.exe to PATH ».
+2. Installe **OpenRGB** (version récente, pour la prise en charge de l'Aorus 5090).
+3. Double-clique sur `installer.bat`.
+
+## Mises à jour
+
+1. Dans Luminescent, ouvre **Réglages** et indique ton dépôt GitHub, par exemple `ton-pseudo/luminescent` (le dépôt doit être **public**).
+2. Pour publier une nouvelle version : sur github.com, ouvre le dépôt, **Add file**, puis **Upload files**. Dépose les fichiers modifiés (`luminescent.py` en général), et augmente le numéro dans `VERSION` (par exemple 1.0.0 puis 1.0.1). Valide avec **Commit changes**.
+3. Dans Luminescent, clique sur **Mettre à jour** (ou attends la vérification automatique au lancement). L'ancienne version est sauvegardée dans `.backup`, et les dépendances sont réinstallées si `requirements.txt` a changé.
+
+Pour revenir à une version précédente : copie les fichiers depuis `.backup/<version>`, ou restaure-les depuis l'historique GitHub.
+
+## Lancement
+
+Double-clique sur `lancer.bat`, ou lance `creer_raccourci.bat` une fois pour avoir un raccourci sur le Bureau, avec l'icône. L'appli démarre OpenRGB en arrière-plan avec son serveur, puis s'y connecte. Si OpenRGB n'est pas dans `C:\Program Files\OpenRGB\`, indique son emplacement dans **Réglages**.
+
+Si la connexion échoue : ouvre OpenRGB, onglet **SDK Server**, clique sur **Start Server**, puis sur **Réessayer la connexion**.
+
+## Ce que fait l'appli
+
+- **Tout l'éclairage** : un effet synchronisé (couleur fixe, respiration, arc-en-ciel, vague, fondu, comète) sur les appareils cochés, avec un aperçu en direct.
+- **Une page par appareil** : tous les modes matériels proposés par l'appareil, avec vitesse, luminosité, sens et couleurs selon ce que le mode accepte, plus l'enregistrement dans l'appareil.
+- **Zones et prises** : nombre de LEDs de chaque prise ARGB, avec un assistant **Détecter…** qui fait clignoter la prise et aide à compter les LEDs. Les tailles sont mémorisées et réappliquées à chaque lancement.
+- **Surveillance du matériel** : la liste se met à jour toute seule si un contrôleur apparaît ou disparaît.
+- **Profils** : enregistrer l'état complet et l'appliquer au lancement.
+- **Copier le code couleur** : pour reporter la même couleur dans le Web Driver du clavier Attack Shark (qmk.top) et dans le menu de l'écran LG, que Luminescent ne peut pas piloter.
+
+## Onglet « Écran LCD »
+
+Luminescent pilote l'écran de la carte graphique **directement**, sans AorusLcd ni GCC.
+
+1. **Choisir une image** : l'aperçu s'affiche au format exact de l'écran (320 × 170). Règle le cadrage, la position et la rotation.
+2. **Vérifier l'écran** : une simple requête d'état, sans rien écrire. L'envoi n'est possible qu'après une vérification réussie.
+3. **Envoyer sur l'écran** : environ 30 à 50 secondes. Ne ferme pas l'appli pendant l'envoi. Coche « Mémoriser dans l'écran » pour garder l'image après un redémarrage.
+4. **Réafficher mon image** : au démarrage du PC, l'écran peut alterner ton image et l'horloge d'origine. Ce bouton repasse sur l'image seule, sans la renvoyer.
+5. **Animation d'origine** : revient à l'animation Gigabyte.
+
+Les **GIF animés** sont envoyés avec la fonction GIF du module de protocole. L'écran impose un délai unique entre images, plafonné à 255 ms : un GIF très lent sera joué plus vite. Les GIF de plus de 2 Mo compressés sont refusés, car un GIF trop lourd peut figer l'écran. Commence par un petit GIF.
+
+Ce qui est envoyé à l'écran vient du module de protocole open source de c-drew (licence MIT), dans la version testée par d'autres utilisateurs, avec les effacements de 4 Ko qui évitent le blocage sur « Loading ». La séquence d'envoi reprend celle testée sur une RTX 5080 Master ICE. Luminescent n'écrit qu'à l'adresse de l'écran (0x61) et jamais au contrôleur RGB.
+
+En cas de souci, clique sur **Copier le diagnostic** et envoie le résultat.
+
+## À savoir
+
+- Une prise ARGB ne signale pas électriquement ce qui y est branché : seul l'assistant visuel permet de le savoir.
+- Les **effets animés** ne tournent que tant que l'appli est ouverte. Pour un éclairage qui reste sans logiciel, applique un **mode matériel** et clique sur **Enregistrer dans l'appareil**.
+- **GPU et écran LCD** : ils partagent le même bus interne. Le GPU est exclu des effets animés par défaut, et Luminescent met tout en pause pendant chaque envoi vers l'écran.
+- La prise en charge de la version Master **ICE** dans OpenRGB n'a pas été testée par ses développeurs : certaines zones LED du GPU peuvent manquer.
