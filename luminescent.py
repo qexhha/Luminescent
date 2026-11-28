@@ -186,6 +186,14 @@ def type_name(dev) -> str:
     return key
 
 
+def short_name(name: str) -> str:
+    """« Gigabyte AORUS GeForce RTX 5090 MASTER ICE » → « RTX 5090 MASTER ICE »."""
+    out = name
+    for word in ("Gigabyte ", "GIGABYTE ", "AORUS GeForce ", "GeForce ", "NVIDIA "):
+        out = out.replace(word, "")
+    return out.strip() or name
+
+
 def is_gpu(dev) -> bool:
     return type_name(dev) == "GPU"
 
@@ -2135,6 +2143,7 @@ class SettingsDialog(QDialog):
         self.win = win
         self.setWindowTitle("Réglages")
         self.setMinimumWidth(520)
+        self._initial_opacity = int(win.cfg.data.get("glass_opacity", 60))
         lay = QVBoxLayout(self)
         form = QFormLayout()
         prow = QHBoxLayout()
@@ -2158,6 +2167,11 @@ class SettingsDialog(QDialog):
                                    "rame quand tu la déplaces)")
         self.glass_box.setChecked(win.cfg.data.get("glass", True))
         form.addRow("", self.glass_box)
+        self.opacity = PercentSlider("Transparent", "Opaque",
+                                     int(win.cfg.data.get("glass_opacity", 60)))
+        self.opacity.slider.setRange(25, 100)
+        self.opacity.valueChanged.connect(self._preview_opacity)
+        form.addRow("Opacité du fond", self.opacity)
         self.check_start = QCheckBox("Chercher une mise à jour au lancement")
         self.check_start.setChecked(win.cfg["update_check"])
         form.addRow("", self.check_start)
@@ -2188,6 +2202,15 @@ class SettingsDialog(QDialog):
         if p:
             self.path.setText(p)
 
+    def _preview_opacity(self, v):
+        self.win.cfg.data["glass_opacity"] = v   # aperçu en direct
+        self.win.apply_opacity()
+
+    def reject(self):
+        self.win.cfg.data["glass_opacity"] = self._initial_opacity
+        self.win.apply_opacity()
+        super().reject()
+
     def _browse_lcd(self):
         p, _ = QFileDialog.getOpenFileName(self, "Trouver AorusLcd", self.lcd_path.text(),
                                            "AorusLcd (AorusLcd.Gui.exe);;Programmes (*.exe)")
@@ -2203,6 +2226,7 @@ class SettingsDialog(QDialog):
             "update_branch": self.branch.text().strip() or "main",
             "update_check": self.check_start.isChecked(),
             "glass": self.glass_box.isChecked(),
+            "glass_opacity": self.opacity.value(),
             "openrgb_path": self.path.text().strip(),
             "auto_launch": self.auto.isChecked(),
             "fps": self.fps.value(),
@@ -2368,6 +2392,9 @@ class MainWindow(QMainWindow):
         self.conn_label.setWordWrap(True)
         sl.addWidget(self.conn_label)
         self.nav = QListWidget()
+        self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.nav.setTextElideMode(Qt.ElideRight)
+        self.nav.setWordWrap(True)
         self.nav.setObjectName("nav")
         self.nav.currentRowChanged.connect(self._nav_changed)
         sl.addWidget(self.nav, 1)
@@ -2391,9 +2418,17 @@ class MainWindow(QMainWindow):
         self.lcd_page = LcdPage(self)
         self.lcd_scroll = scroll_page(self.lcd_page)
 
+        footer = QFrame()
+        footer.setObjectName("footer")
+        fl = QHBoxLayout(footer)
+        fl.setContentsMargins(14, 4, 4, 4)
         self.message = QLabel("")
         self.message.setObjectName("toast")
-        self.statusBar().addWidget(self.message, 1)
+        fl.addWidget(self.message, 1)
+        from PySide6.QtWidgets import QSizeGrip
+        fl.addWidget(QSizeGrip(footer), 0, Qt.AlignBottom | Qt.AlignRight)
+        self.glass.layout().addWidget(footer)
+        self.statusBar().hide()
 
         self.empty_page = self._make_empty_page()
         self.reload_ui()
@@ -2409,9 +2444,19 @@ class MainWindow(QMainWindow):
         super().showEvent(e)
         if not getattr(self, "_glass_done", False):
             self._glass_done = True
-            on = self.cfg.data.get("glass", True) and enable_glass(int(self.winId()))
-            self.glass.alpha = GLASS_ALPHA_BLUR if on else GLASS_ALPHA_SOLID
+            self.glass_on = bool(self.cfg.data.get("glass", True)
+                                 and enable_glass(int(self.winId())))
+            self.apply_opacity()
             self.glass.update()
+
+    def apply_opacity(self):
+        """Opacité du fond : réglable avec le flou, presque opaque sans."""
+        pct = int(self.cfg.data.get("glass_opacity", 60))
+        alpha = int(255 * pct / 100)
+        if not getattr(self, "glass_on", False):
+            alpha = max(alpha, 215)   # sans flou, trop de transparence nuit à la lecture
+        self.glass.alpha = alpha
+        self.glass.update()
 
     def changeEvent(self, e):
         super().changeEvent(e)
@@ -2586,7 +2631,7 @@ class MainWindow(QMainWindow):
 
         for d in devices:
             n = len(d.leds)
-            label = (f"{d.name}\n{TYPE_LABELS.get(type_name(d), 'Appareil')}, "
+            label = (f"{short_name(d.name)}\n{TYPE_LABELS.get(type_name(d), 'Appareil')}, "
                      f"{n} LED{'s' if n > 1 else ''}")
             row = add(scroll_page(DevicePage(self, d)),
                       dot_icon(OK if n else STEEL), label, d.name)
@@ -2720,6 +2765,7 @@ class MainWindow(QMainWindow):
 
     def open_settings(self):
         if SettingsDialog(self).exec():
+            self.apply_opacity()
             self.global_page.rebuild_targets(self.backend.devices)
             self.notify("Réglages enregistrés. L'effet verre change au prochain lancement.")
 
@@ -2814,7 +2860,9 @@ def build_qss(accent: str = PERI, accent_text: str = "#0F0C1A") -> str:
     QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; width: 0; }}
     QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
     QStatusBar {{ border-top: 1px solid rgba(255,255,255,0.07); color: {MUTED}; }}
-    #toast {{ padding: 2px 8px; }}
+    #toast {{ padding: 2px 0; color: {MUTED}; }}
+    #footer {{ background: transparent; border-top: 1px solid rgba(255,255,255,0.07); }}
+    QSizeGrip {{ width: 14px; height: 14px; }}
     """
 
 
