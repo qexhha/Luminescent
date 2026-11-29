@@ -1,5 +1,13 @@
 # Historique des versions
 
+## 1.4.0
+- **Nouvelle interface**, inspirée des applis de simracing : fond quasi noir avec lueurs d'ambiance et particules scintillantes, **halo lumineux qui suit le curseur**, cartes translucides dont le liseré s'illumine au survol avec un halo sous la souris, pastilles d'icônes, titres en couleur, survols colorés sur les boutons, la navigation et les cases.
+- **Tableau de bord** en haut de « Tout l'éclairage » : matériel, effet en cours, état de l'écran LCD.
+- **Carte graphique** : une seule couleur pour toute la carte (OpenRGB n'applique qu'une couleur sur la RTX 5090 Master ICE), au lieu de cinq zones dont une seule fonctionnait.
+- Icônes dans la navigation.
+- Nouvelle option : halo du curseur (Réglages).
+- Performances : le halo ne redessine que la zone autour du curseur et ne tourne que fenêtre active ; le fond animé reste en pause fenêtre réduite ou cachée.
+
 ## 1.3.3
 - **Couleurs par zone** (GPU, carte mère) : appliquées en direct, quel que soit le mode actif. « Couleur rapide » met aussi les zones à jour.
 - **Effets animés sans scintillement** : respiration, arc-en-ciel, vague… utilisent les modes intégrés du matériel quand ils existent. L'animation image par image n'est plus utilisée que pour les appareils qui n'ont pas l'effet, et elle est ralentie sur les gros contrôleurs (plus de 60 LEDs).

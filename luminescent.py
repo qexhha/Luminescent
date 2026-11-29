@@ -19,7 +19,7 @@ import time
 from dataclasses import replace as dc_replace
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, QRectF, Qt, QThread, QTimer, Signal
+from PySide6.QtCore import QObject, QPointF, QRectF, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPixmap, QRadialGradient
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
@@ -240,6 +240,16 @@ def value_from_pct(p, vmin, vmax) -> int:
 
 def zone_key(dev, zone) -> str:
     return f"{dev.name}::{zone.name}"
+
+
+# Appareils dont OpenRGB n'applique qu'une couleur pour l'ensemble des LEDs
+# (testé le 29/11/2026 : seule la dernière zone compte, et elle colore toute la carte)
+SINGLE_COLOR_HINTS = ("RTX 5090 MASTER",)
+
+
+def single_color_device(dev) -> bool:
+    name = dev.name.upper()
+    return any(h in name for h in SINGLE_COLOR_HINTS)
 
 
 def zone_is_resizable(dev, zone) -> bool:
@@ -1708,20 +1718,173 @@ class FlowLayout(QLayout):
         return y + line - rect.y()
 
 
+ICON_FONTS = ("Segoe Fluent Icons", "Segoe MDL2 Assets")
+SECTION_ICONS = {
+    "Effet": "\ue790", "Appareils concernés": "\ue772", "Mode matériel": "\ue706",
+    "Couleur rapide": "\ue790", "Zones et prises": "\ue772", "Média": "\ue8b9",
+    "Texte": "\ue8d2", "Réglages du média": "\ue713", "Envoi vers l'écran": "\ue898",
+    "Animations Gigabyte": "\ue768", "Statistiques du GPU": "\ue9d9",
+    "Si l'écran se fige": "\ue946",
+}
+
+
+def glyph_icon(glyph: str, color: str = TEAL, size: int = 18) -> QIcon:
+    """Icône dessinée à partir de la police d'icônes de Windows."""
+    from PySide6.QtGui import QFont
+    pm = QPixmap(size * 2, size * 2)
+    pm.fill(Qt.transparent)
+    qp = QPainter(pm)
+    qp.setRenderHint(QPainter.Antialiasing)
+    f = QFont(ICON_FONTS[0])
+    f.setFamilies(list(ICON_FONTS))
+    f.setPixelSize(int(size * 1.5))
+    qp.setFont(f)
+    qp.setPen(QColor(color))
+    qp.drawText(pm.rect(), Qt.AlignCenter, glyph)
+    qp.end()
+    return QIcon(pm)
+
+
+class IconTile(QWidget):
+    """Pastille carrée avec une icône et une lueur, façon tableau de bord."""
+
+    def __init__(self, glyph: str, parent=None):
+        super().__init__(parent)
+        self.glyph = glyph
+        self.setFixedSize(34, 34)
+
+    def paintEvent(self, _):
+        from PySide6.QtGui import QFont, QLinearGradient, QPen
+        qp = QPainter(self)
+        qp.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        bg = QLinearGradient(0, 0, 0, r.height())
+        bg.setColorAt(0, QColor(40, 34, 70, 220))
+        bg.setColorAt(1, QColor(14, 12, 26, 220))
+        qp.setBrush(bg)
+        edge = QLinearGradient(0, 0, r.width(), r.height())
+        edge.setColorAt(0, QColor(143, 227, 218, 110))
+        edge.setColorAt(1, QColor(195, 166, 240, 60))
+        qp.setPen(QPen(edge, 1))
+        qp.drawRoundedRect(r, 10, 10)
+        glow = QRadialGradient(QPointF(r.center().x(), r.bottom()), r.width() * 0.7)
+        glow.setColorAt(0, QColor(143, 227, 218, 70))
+        glow.setColorAt(1, QColor(143, 227, 218, 0))
+        qp.setPen(Qt.NoPen)
+        qp.setBrush(glow)
+        qp.drawRoundedRect(r, 10, 10)
+        f = QFont(ICON_FONTS[0])
+        f.setFamilies(list(ICON_FONTS))
+        f.setPixelSize(16)
+        qp.setFont(f)
+        qp.setPen(QColor(TEAL))
+        qp.drawText(self.rect(), Qt.AlignCenter, self.glyph)
+        qp.end()
+
+
+class GlowCard(QFrame):
+    """Carte translucide : au survol, le liseré s'illumine et un halo suit le curseur."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("card")
+        self.spot = None
+        self.hover = False
+
+    def set_spot(self, pos):
+        self.spot = pos
+        self.update()
+
+    def enterEvent(self, e):
+        self.hover = True
+        self.update()
+        super().enterEvent(e)
+
+    def leaveEvent(self, e):
+        self.hover = False
+        self.spot = None
+        self.update()
+        super().leaveEvent(e)
+
+    def paintEvent(self, _):
+        from PySide6.QtGui import QLinearGradient, QPen
+        qp = QPainter(self)
+        qp.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        qp.setPen(Qt.NoPen)
+        qp.setBrush(QColor(255, 255, 255, 9 if not self.hover else 13))
+        qp.drawRoundedRect(r, 16, 16)
+        if self.hover and self.spot is not None:
+            k = min(1.0, max(0.0, self.spot.x() / max(1.0, r.width())))
+            c = QColor.fromRgbF(0.56 + 0.2 * k, 0.89 - 0.24 * k, 0.85 + 0.09 * k)
+            g = QRadialGradient(QPointF(self.spot), 260)
+            c.setAlpha(46)
+            g.setColorAt(0, c)
+            c.setAlpha(0)
+            g.setColorAt(1, c)
+            qp.setBrush(g)
+            qp.drawRoundedRect(r, 16, 16)
+        if self.hover:
+            edge = QLinearGradient(0, 0, r.width(), r.height())
+            edge.setColorAt(0, QColor(143, 227, 218, 140))
+            edge.setColorAt(0.5, QColor(127, 139, 234, 90))
+            edge.setColorAt(1, QColor(195, 166, 240, 130))
+            qp.setPen(QPen(edge, 1))
+        else:
+            qp.setPen(QColor(255, 255, 255, 20))
+        qp.setBrush(Qt.NoBrush)
+        qp.drawRoundedRect(r, 16, 16)
+        qp.end()
+
+
+class OverviewTile(GlowCard):
+    """Tuile de tableau de bord : pastille d'icône, titre coloré, valeur et détail."""
+
+    def __init__(self, glyph: str, title: str, parent=None):
+        super().__init__(parent)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(18, 16, 18, 16)
+        lay.setSpacing(8)
+        lay.addWidget(IconTile(glyph))
+        t = QLabel(title)
+        t.setObjectName("tileTitle")
+        self.value = QLabel("—")
+        self.value.setObjectName("tileValue")
+        self.detail = QLabel("")
+        self.detail.setObjectName("hint")
+        self.detail.setWordWrap(True)
+        for w in (t, self.value, self.detail):
+            lay.addWidget(w)
+        lay.addStretch(1)
+        self.setMinimumHeight(150)
+
+    def set(self, value: str, detail: str = ""):
+        self.value.setText(value)
+        self.detail.setText(detail)
+
+
 def section(title: str, hint: str | None = None):
-    box = QFrame()
-    box.setObjectName("section")
+    box = GlowCard()
     lay = QVBoxLayout(box)
-    lay.setContentsMargins(18, 14, 18, 16)
+    lay.setContentsMargins(20, 16, 20, 18)
     lay.setSpacing(10)
+    head = QHBoxLayout()
+    head.setSpacing(12)
+    glyph = SECTION_ICONS.get(title)
+    if glyph:
+        head.addWidget(IconTile(glyph), 0, Qt.AlignTop)
+    tcol = QVBoxLayout()
+    tcol.setSpacing(3)
     t = QLabel(title)
     t.setObjectName("sectionTitle")
-    lay.addWidget(t)
+    tcol.addWidget(t)
     if hint:
         h = QLabel(hint)
         h.setObjectName("hint")
         h.setWordWrap(True)
-        lay.addWidget(h)
+        tcol.addWidget(h)
+    head.addLayout(tcol, 1)
+    lay.addLayout(head)
     return box, lay
 
 
@@ -1890,6 +2053,15 @@ class GlobalPage(QWidget):
         sub.setObjectName("hint")
         lay.addWidget(sub)
 
+        tiles = QHBoxLayout()
+        tiles.setSpacing(14)
+        self.tile_hw = OverviewTile("\ue772", "Matériel")
+        self.tile_fx = OverviewTile("\ue790", "Effet")
+        self.tile_lcd = OverviewTile("\ue7f4", "Écran LCD")
+        for t in (self.tile_hw, self.tile_fx, self.tile_lcd):
+            tiles.addWidget(t, 1)
+        lay.addLayout(tiles)
+
         self.strip = LedStrip(self.params)
         lay.addWidget(self.strip)
 
@@ -1981,6 +2153,8 @@ class GlobalPage(QWidget):
 
     def _effect_changed(self, *_):
         key = self.effect_key()
+        if hasattr(self, "tile_fx"):
+            self.refresh_tiles()
         n = dict((k, n) for k, _, n in EFFECTS)[key]
         if key == "fade":
             n = self.ncolors.value()
@@ -2027,6 +2201,32 @@ class GlobalPage(QWidget):
             self.target_boxes[dev.name] = cb
             self.targets_holder.addWidget(cb)
 
+    def refresh_tiles(self):
+        devs = self.win.backend.devices
+        if devs:
+            leds = sum(len(d.leds) for d in devs)
+            self.tile_hw.set(f"{len(devs)} appareil{'s' if len(devs) > 1 else ''}",
+                             f"{leds} LEDs pilotées via OpenRGB")
+        else:
+            self.tile_hw.set("Hors ligne", "En attente du serveur OpenRGB")
+        label = dict((k, l) for k, l, _ in EFFECTS).get(self.effect_key(), "")
+        eng = self.win.engine
+        if eng.running:
+            self.tile_fx.set(label, "Animation en cours")
+        elif eng.hw_devices:
+            self.tile_fx.set(label, "Mode intégré : " + ", ".join(
+                short_name(n) for n in eng.hw_devices))
+        else:
+            self.tile_fx.set(label, "Prêt à appliquer")
+        cfg = self.win.cfg.data
+        if cfg.get("overlay_enabled"):
+            n = len(cfg.get("overlay_widgets", []))
+            self.tile_lcd.set("Statistiques", f"{n} valeur{'s' if n > 1 else ''} en défilement")
+        elif cfg.get("lcd_last_mode") is not None:
+            self.tile_lcd.set("Média affiché", "Image ou GIF envoyé par Luminescent")
+        else:
+            self.tile_lcd.set("Par défaut", "Animation d'origine de l'écran")
+
     def selected_devices(self):
         return [d for d in self.win.backend.devices
                 if self.target_boxes.get(d.name) and self.target_boxes[d.name].isChecked()]
@@ -2053,10 +2253,12 @@ class GlobalPage(QWidget):
         else:
             self.win.notify("Animation en cours. Elle s'arrête si tu fermes l'appli.")
         self.win.remember_state()
+        self.refresh_tiles()
 
     def stop(self):
         self.win.engine.stop()
         self.win.notify("Animation arrêtée.")
+        self.refresh_tiles()
 
 
 # --------------------------------------------------------------------------
@@ -2368,6 +2570,24 @@ class DevicePage(QWidget):
     def _build_zones(self):
         self._clear(self.zone_grid)
         self.zone_colors = {}
+        if single_color_device(self.dev):
+            lab = QLabel("Toute la carte")
+            self.zone_grid.addWidget(lab, 0, 0)
+            n = len(self.dev.leds)
+            cur = rgb_to_qcolor(self.dev.colors[-1]) if getattr(self.dev, "colors", None) \
+                else QColor("#ffffff")
+            cb = ColorButton(cur.name())
+            cb.setToolTip("Couleur de toutes les LEDs de la carte, appliquée en direct")
+            cb.colorChanged.connect(lambda c: (self.quick.setColor(c, emit=False),
+                                               self._push_colors([qcolor_to_rgb(c)] * n)))
+            self.zone_grid.addWidget(cb, 0, 1)
+            info = QLabel("Ta carte n'accepte qu'une couleur pour toutes ses LEDs "
+                          "(ventilateurs, tranche et logos) : les zones séparées "
+                          "arriveront avec le contrôle natif du GPU.")
+            info.setObjectName("hint")
+            info.setWordWrap(True)
+            self.zone_grid.addWidget(info, 1, 0, 1, 4)
+            return
         heads = ["Zone", "État", "Couleur", "LEDs"]
         for col, h in enumerate(heads):
             lab = QLabel(h)
@@ -3123,8 +3343,9 @@ class LcdPage(QWidget):
         self.set_bus_state(f"Envoi en cours, environ {total:.0f} s. Ne ferme pas "
                            "l'appli et n'éteins pas le PC.")
         job = LcdJob(steps, parent=self)
-        job.done.connect(lambda ok, _m: ok and self.win.cfg.__setitem__("lcd_last_mode",
-                                                                         last_mode))
+        job.done.connect(lambda ok, _m: ok and (self.win.cfg.__setitem__("lcd_last_mode",
+                                                                          last_mode),
+                                                self.win.global_page.refresh_tiles()))
         self._start(job)
 
     def overlay_settings(self):
@@ -3140,6 +3361,7 @@ class LcdPage(QWidget):
                                   "overlay_color": "#%02X%02X%02X" % color,
                                   "overlay_pos": list(pos)})
         self.win.cfg.save()
+        self.win.global_page.refresh_tiles()
 
     def apply_overlay(self, on: bool):
         if LP is None:
@@ -3416,7 +3638,10 @@ class SettingsDialog(QDialog):
         self.opacity.slider.setRange(25, 100)
         self.opacity.valueChanged.connect(self._preview_opacity)
         form.addRow("Opacité du fond", self.opacity)
-        self.anim_box = QCheckBox("Fond animé (aurore et liseré lumineux)")
+        self.cursor_box = QCheckBox("Halo lumineux qui suit le curseur")
+        self.cursor_box.setChecked(win.cfg.data.get("cursor_fx", True))
+        form.addRow("", self.cursor_box)
+        self.anim_box = QCheckBox("Fond animé (lueurs, particules et liseré)")
         self.anim_box.setChecked(win.cfg.data.get("animations", True))
         form.addRow("", self.anim_box)
         self.tray_box = QCheckBox("Fermer dans la zone de notification au lieu de quitter")
@@ -3503,6 +3728,7 @@ class SettingsDialog(QDialog):
             "glass": self.glass_box.isChecked(),
             "glass_opacity": self.opacity.value(),
             "animations": self.anim_box.isChecked(),
+            "cursor_fx": self.cursor_box.isChecked(),
             "tray": self.tray_box.isChecked(),
             "off_on_shutdown": self.off_box.isChecked(),
             "openrgb_path": self.path.text().strip(),
@@ -3551,69 +3777,145 @@ def enable_glass(hwnd: int) -> bool:
 
 
 class GlassRoot(QWidget):
-    """Fond de la fenêtre : verre sombre, aurore lente et liseré irisé.
-    L'animation ne tourne que fenêtre visible et active (≈10 images/s)."""
+    """Fond de la fenêtre : verre quasi noir, lueurs d'ambiance, particules
+    scintillantes et halo qui suit le curseur. L'animation lente ne tourne que
+    fenêtre active ; le halo ne redessine que la zone autour du curseur."""
 
-    BLOBS = ((143, 227, 218), (127, 139, 234), (195, 166, 240))
+    GLOW_R = 340
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        import random
+        rnd = random.Random(7)
         self.alpha = GLASS_ALPHA_SOLID
         self.animated = True
         self.t0 = time.monotonic()
+        self.cursor = None
+        self.particles = [(rnd.random(), rnd.random(), 0.6 + rnd.random() * 1.6,
+                           rnd.random() * 6.28, 0.3 + rnd.random() * 0.9) for _ in range(70)]
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.update)
 
     def set_running(self, on: bool):
         if on and self.animated:
             if not self.timer.isActive():
-                self.timer.start(100)
+                self.timer.start(90)
         else:
             self.timer.stop()
 
-    def paintEvent(self, _):
-        from PySide6.QtGui import QLinearGradient, QPen
+    def _glow_rect(self, p):
+        from PySide6.QtCore import QRect
+        r = self.GLOW_R
+        return QRect(int(p.x() - r), int(p.y() - r), 2 * r, 2 * r)
+
+    def set_cursor(self, pos):
+        old = self.cursor
+        self.cursor = pos
+        if old is not None:
+            self.update(self._glow_rect(old))
+        if pos is not None:
+            self.update(self._glow_rect(pos))
+
+    def paintEvent(self, ev):
+        from PySide6.QtGui import QLinearGradient, QPainterPath, QPen
         qp = QPainter(self)
         qp.setRenderHint(QPainter.Antialiasing)
         r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         radius = 0 if self.window().isMaximized() else 10
-        qp.setPen(Qt.NoPen)
-        qp.setBrush(QColor(14, 11, 24, self.alpha))
-        qp.drawRoundedRect(r, radius, radius)
-        t = time.monotonic() - self.t0 if self.animated else 0.0
-        w, h = r.width(), r.height()
-        qp.save()
-        from PySide6.QtGui import QPainterPath
         clip = QPainterPath()
         clip.addRoundedRect(r, radius, radius)
         qp.setClipPath(clip)
-        for i, (cr, cg, cb) in enumerate(self.BLOBS):
-            ph = t * (0.05 + 0.02 * i) + i * 2.1
-            cx = w * (0.25 + 0.5 * (0.5 + 0.5 * math.sin(ph)))
-            cy = h * (0.2 + 0.6 * (0.5 + 0.5 * math.cos(ph * 1.3)))
-            rad = max(w, h) * (0.45 + 0.08 * math.sin(ph * 0.7))
-            g = QRadialGradient(QPointF(cx, cy), rad)
-            g.setColorAt(0, QColor(cr, cg, cb, 34))
-            g.setColorAt(1, QColor(cr, cg, cb, 0))
+        qp.setClipRect(ev.rect(), Qt.IntersectClip)
+        qp.setPen(Qt.NoPen)
+        qp.fillRect(r, QColor(7, 6, 13, self.alpha))
+        w, h = r.width(), r.height()
+        t = time.monotonic() - self.t0 if self.animated else 0.0
+        # lueurs d'ambiance, comme un éclairage de fond de vitrine
+        for (cx, cy, col, a) in ((0.08 + 0.03 * math.sin(t * 0.11), 0.35, (143, 227, 218), 46),
+                                 (0.92, 0.85 + 0.04 * math.cos(t * 0.09), (195, 166, 240), 40),
+                                 (0.55 + 0.05 * math.sin(t * 0.07), -0.1, (127, 139, 234), 30)):
+            g = QRadialGradient(QPointF(w * cx, h * cy), max(w, h) * 0.55)
+            g.setColorAt(0, QColor(*col, a))
+            g.setColorAt(1, QColor(*col, 0))
             qp.setBrush(g)
-            qp.drawEllipse(QPointF(cx, cy), rad, rad)
+            qp.drawRect(r)
+        # particules lumineuses qui scintillent et dérivent lentement
+        for (px, py, size, ph, sp) in self.particles:
+            x = ((px + t * 0.004 * sp) % 1.0) * w
+            y = ((py - t * 0.006 * sp) % 1.0) * h
+            a = int(40 + 90 * (0.5 + 0.5 * math.sin(t * sp + ph)))
+            col = QColor(143, 227, 218, a) if px < 0.5 else QColor(195, 166, 240, a)
+            qp.setBrush(col)
+            qp.drawEllipse(QPointF(x, y), size, size)
+        # halo du curseur : sa teinte glisse du turquoise à la lavande selon la position
+        if self.cursor is not None:
+            k = min(1.0, max(0.0, self.cursor.x() / max(1.0, w)))
+            c = QColor.fromRgbF(0.56 + 0.2 * k, 0.89 - 0.24 * k, 0.85 + 0.09 * k)
+            g = QRadialGradient(QPointF(self.cursor), self.GLOW_R)
+            c.setAlpha(42)
+            g.setColorAt(0, c)
+            c.setAlpha(14)
+            g.setColorAt(0.45, c)
+            c.setAlpha(0)
+            g.setColorAt(1, c)
+            qp.setBrush(g)
+            qp.drawEllipse(QPointF(self.cursor), self.GLOW_R, self.GLOW_R)
         # liseré lumineux qui glisse sous la barre de titre
         pos = (t * 0.08) % 1.4 - 0.2
         line = QLinearGradient(0, 0, w, 0)
-        for stop, a in ((max(0.0, pos - 0.2), 0), (min(1.0, max(0.0, pos)), 140),
+        for stop, a in ((max(0.0, pos - 0.2), 0), (min(1.0, max(0.0, pos)), 150),
                         (min(1.0, pos + 0.2), 0)):
-            line.setColorAt(stop, QColor(195, 166, 240, a))
+            line.setColorAt(stop, QColor(143, 227, 218, a))
         qp.setBrush(line)
         qp.drawRect(QRectF(0, 46, w, 1))
-        qp.restore()
+        qp.setClipping(False)
         edge = QLinearGradient(0, 0, w, h)
-        edge.setColorAt(0, QColor(143, 227, 218, 80))
-        edge.setColorAt(0.5, QColor(127, 139, 234, 40))
-        edge.setColorAt(1, QColor(195, 166, 240, 70))
+        edge.setColorAt(0, QColor(143, 227, 218, 70))
+        edge.setColorAt(0.5, QColor(127, 139, 234, 30))
+        edge.setColorAt(1, QColor(195, 166, 240, 60))
         qp.setBrush(Qt.NoBrush)
         qp.setPen(QPen(edge, 1))
         qp.drawRoundedRect(r, radius, radius)
         qp.end()
+
+
+class CursorFX(QObject):
+    """Suit la souris dans toute l'appli : halo du fond et halo de la carte survolée.
+    Limité à ~60 mises à jour par seconde, et seulement fenêtre active."""
+
+    def __init__(self, win):
+        super().__init__(win)
+        self.win = win
+        self.card = None
+        self.last = 0.0
+
+    def eventFilter(self, obj, ev):
+        from PySide6.QtCore import QEvent
+        et = ev.type()
+        if et == QEvent.MouseMove and self.win.isActiveWindow():
+            now = time.monotonic()
+            if now - self.last < 0.016:
+                return False
+            self.last = now
+            from PySide6.QtGui import QCursor
+            gp = QCursor.pos()
+            if self.win.cfg.data.get("cursor_fx", True):
+                self.win.glass.set_cursor(self.win.glass.mapFromGlobal(gp))
+            w = QApplication.widgetAt(gp)
+            card = None
+            while w is not None:
+                if isinstance(w, GlowCard):
+                    card = w
+                    break
+                w = w.parentWidget()
+            if card is not self.card and self.card is not None:
+                self.card.set_spot(None)
+            self.card = card
+            if card is not None:
+                card.set_spot(card.mapFromGlobal(gp))
+        elif et == QEvent.Leave and obj is self.win:
+            self.win.glass.set_cursor(None)
+        return False
 
 
 class TitleBar(QWidget):
@@ -3750,6 +4052,8 @@ class MainWindow(QMainWindow):
         self.poll.timeout.connect(self._poll_hardware)
         self.started_at = time.monotonic()
         self.seen_devices = set()
+        self.cursor_fx = CursorFX(self)
+        QApplication.instance().installEventFilter(self.cursor_fx)
         self.winId()   # crée la fenêtre native : indispensable pour recevoir l'arrêt et la veille
         LOG.info("Démarrage de Luminescent %s %s", APP_VERSION, " ".join(sys.argv[1:]))
         QTimer.singleShot(150, self.start_connection)
@@ -3800,7 +4104,7 @@ class MainWindow(QMainWindow):
         """La palette reste fixe ; seule la pastille de la navigation suit la couleur."""
         item = self.nav.item(0) if hasattr(self, "nav") else None
         if item is not None and item.data(Qt.UserRole) == "__global__":
-            item.setIcon(dot_icon(color.name()))
+            item.setIcon(glyph_icon("\ue790", color.name()))
 
     def notify(self, msg, error=False):
         self.message.setStyleSheet(f"color: {ERR if error else GRAPHITE};")
@@ -4045,14 +4349,15 @@ class MainWindow(QMainWindow):
         if devices:
             self.global_page.rebuild_targets(devices)
             add(self.global_scroll,
-                dot_icon(self.global_page.color_buttons[0].color().name()),
+                glyph_icon("\ue790", self.global_page.color_buttons[0].color().name()),
                 "Tout l'éclairage", "__global__")
         else:
             self.global_page.rebuild_targets([])
             label = "Bus libéré pour l'écran" if self.bus_free else "Aucun appareil"
-            add(self.empty_page, dot_icon(STEEL), label, None)
+            add(self.empty_page, glyph_icon("\ue946", STEEL), label, None)
 
-        row = add(self.lcd_scroll, dot_icon(LAV), "Écran LCD", "__lcd__")
+        self.global_page.refresh_tiles()
+        row = add(self.lcd_scroll, glyph_icon("\ue7f4", LAV), "Écran LCD", "__lcd__")
         if current == "__lcd__":
             select_row = row
 
@@ -4061,7 +4366,7 @@ class MainWindow(QMainWindow):
             label = (f"{short_name(d.name)}\n{TYPE_LABELS.get(type_name(d), 'Appareil')}, "
                      f"{n} LED{'s' if n > 1 else ''}")
             row = add(scroll_page(DevicePage(self, d)),
-                      dot_icon(OK if n else STEEL), label, d.name)
+                      glyph_icon("\ue772", TEAL if n else STEEL), label, d.name)
             if d.name == current:
                 select_row = row
         self.nav.blockSignals(False)
@@ -4397,9 +4702,15 @@ def build_qss(accent: str = PERI, accent_text: str = "#0F0C1A") -> str:
     QPushButton#winClose:hover {{ background: rgba(240,98,126,0.85); color: white; }}
     #side {{ background: rgba(255,255,255,0.018);
              border-right: 1px solid rgba(255,255,255,0.06); }}
-    #pageTitle {{ font-family: "Bahnschrift"; font-size: 21pt; font-weight: 600;
-                  letter-spacing: 0.5px; }}
-    #sectionTitle {{ font-family: "Bahnschrift"; font-size: 12pt; font-weight: 600; }}
+    #pageTitle {{ font-family: "Bahnschrift"; font-size: 25pt; font-weight: 700;
+                  letter-spacing: 0.3px; color: white; }}
+    #sectionTitle {{ font-family: "Bahnschrift"; font-size: 12pt; font-weight: 600;
+                     color: {TEAL}; }}
+    #card {{ background: transparent; border: none; }}
+    #tileTitle {{ font-family: "Bahnschrift"; font-size: 10.5pt; font-weight: 600;
+                  color: {TEAL}; }}
+    #tileValue {{ font-family: "Bahnschrift"; font-size: 17pt; font-weight: 700;
+                  color: white; }}
     #colHead {{ font-family: {mono}; color: {MUTED}; font-size: 8.5pt; }}
     #hint {{ color: {MUTED}; }}
     #section {{ background: rgba(255,255,255,0.032); border: 1px solid rgba(255,255,255,0.075);
@@ -4411,11 +4722,14 @@ def build_qss(accent: str = PERI, accent_text: str = "#0F0C1A") -> str:
                   border: 1px solid transparent; }}
     #nav::item:selected {{ background: {soft}; color: {TEXT};
                            border: 1px solid rgba(195,166,240,0.35); }}
-    #nav::item:hover:!selected {{ background: rgba(255,255,255,0.045); }}
+    #nav::item:hover:!selected {{ background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+                         stop:0 rgba(143,227,218,0.10), stop:1 rgba(195,166,240,0.04));
+                         border: 1px solid rgba(143,227,218,0.18); }}
     QPushButton {{ background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.10);
                    border-radius: 10px; padding: 8px 16px; }}
-    QPushButton:hover {{ background: rgba(143,139,234,0.16);
-                         border: 1px solid rgba(195,166,240,0.45); }}
+    QPushButton:hover {{ background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+                         stop:0 rgba(143,227,218,0.16), stop:1 rgba(195,166,240,0.18));
+                         border: 1px solid rgba(195,166,240,0.55); color: white; }}
     QPushButton:pressed {{ background: rgba(127,139,234,0.10); }}
     QPushButton:focus {{ border: 1px solid {LAV}; }}
     QPushButton:disabled {{ color: rgba(236,233,248,0.30); background: rgba(255,255,255,0.02);
@@ -4448,6 +4762,7 @@ def build_qss(accent: str = PERI, accent_text: str = "#0F0C1A") -> str:
                    width: 10px; height: 10px; margin: -6px 0; border-radius: 8px; }}
     QSlider::handle:horizontal:hover {{ border: 3px solid {LAV}; }}
     QCheckBox {{ spacing: 9px; padding: 2px 0; }}
+    QCheckBox:hover {{ color: white; }}
     QCheckBox::indicator {{ width: 17px; height: 17px; border-radius: 6px;
                             border: 1px solid rgba(255,255,255,0.20); background: rgba(8,6,16,0.35); }}
     QCheckBox::indicator:hover {{ border: 1px solid {LAV}; }}
