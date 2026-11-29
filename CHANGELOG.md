@@ -1,5 +1,13 @@
 # Historique des versions
 
+## 1.3.3
+- **Couleurs par zone** (GPU, carte mère) : appliquées en direct, quel que soit le mode actif. « Couleur rapide » met aussi les zones à jour.
+- **Effets animés sans scintillement** : respiration, arc-en-ciel, vague… utilisent les modes intégrés du matériel quand ils existent. L'animation image par image n'est plus utilisée que pour les appareils qui n'ont pas l'effet, et elle est ralentie sur les gros contrôleurs (plus de 60 LEDs).
+- **Dernier éclairage mémorisé** automatiquement et restauré au lancement, même sans profil de démarrage.
+- **Profils** : une couleur unie se restaure correctement même si le nombre de LEDs a changé.
+- **Arrêt de Windows** : toutes les LEDs sont éteintes, puis plus aucune écriture n'est envoyée.
+- **Écran LCD** : « Masquer », « Réafficher » et les animations sont utilisables sans vérification préalable (chaque action vérifie l'écran elle-même).
+
 ## 1.3.2
 - Correction du clignotement des LEDs introduit en 1.3.1 : la surveillance du matériel ne réapplique plus le profil à chaque variation signalée par OpenRGB. Seul un appareil réellement nouveau reçoit son réglage, une seule fois.
 - Fenêtre cachée, la surveillance s'arrête après les 3 premières minutes.

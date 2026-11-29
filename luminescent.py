@@ -956,12 +956,55 @@ def lcd_overlay_steps(widgets, interval, color, pos, save):
     return steps
 
 
+HW_EFFECT_MODES = {
+    "breathe": ("breathing", "breathe", "pulse", "pulsing"),
+    "rainbow": ("spectrum cycle", "color cycle", "colour cycle", "rainbow", "cycle"),
+    "wave": ("color wave", "colour wave", "rainbow wave", "wave"),
+    "fade": ("color shift", "colour shift", "color pulse", "fade"),
+    "comet": ("comet", "meteor", "marquee"),
+    "off": ("off",),
+}
+
+
+def hw_mode_for(dev, effect):
+    """Mode intégré de l'appareil équivalent à un effet animé, ou None."""
+    wanted = HW_EFFECT_MODES.get(effect, ())
+    by_name = {m.name.strip().lower(): m for m in dev.modes}
+    for name in wanted:
+        if name in by_name:
+            return by_name[name]
+    return None
+
+
+def apply_hw_effect(dev, mode, params):
+    """Règle un mode intégré avec la vitesse, la luminosité et les couleurs de l'effet."""
+    fl = mode_flags(mode)
+    if fl & F_SPEED:
+        mode.speed = value_from_pct(params["speed"], mode.speed_min, mode.speed_max)
+    if fl & F_BRIGHT:
+        mode.brightness = value_from_pct(params["brightness"],
+                                         getattr(mode, "brightness_min", 0),
+                                         getattr(mode, "brightness_max", 100))
+    if fl & F_MODE_COLOR and params["colors"]:
+        cmin = max(1, int(getattr(mode, "colors_min", 1) or 1))
+        cmax = max(cmin, int(getattr(mode, "colors_max", 1) or 1))
+        cols = list(params["colors"])[:cmax]
+        while len(cols) < cmin:
+            cols.append(cols[-1])
+        mode.color_mode = enum_or_int(ModeColors, COLOR_MODE_SPECIFIC)
+        mode.colors = [RGBColor(*c) for c in cols]
+    elif fl & F_RANDOM and params["effect"] in ("rainbow", "wave"):
+        mode.color_mode = enum_or_int(ModeColors, COLOR_RANDOM)
+    dev.set_mode(mode)
+
+
 class EffectEngine:
     def __init__(self, on_error):
         self.on_error = on_error
         self.timer = QTimer()
         self.timer.timeout.connect(self._tick)
         self.targets = []
+        self.hw_devices = []
         self.params = {}
         self.t0 = 0.0
 
@@ -969,9 +1012,27 @@ class EffectEngine:
     def running(self) -> bool:
         return self.timer.isActive()
 
-    def start(self, targets, params, fps):
+    def start(self, targets, params, fps, hw_first=True):
+        """Effets animés : chaque appareil qui possède un mode intégré équivalent
+        l'utilise (fluide, aucun envoi continu) ; les autres reçoivent l'animation
+        image par image en mode Direct."""
         self.stop()
-        self.targets = [d for d in targets if len(d.leds) > 0]
+        targets = [d for d in targets if len(d.leds) > 0]
+        self.hw_devices = []
+        if hw_first and params["effect"] not in ("static",):
+            soft = []
+            for d in targets:
+                m = hw_mode_for(d, params["effect"])
+                if m is None:
+                    soft.append(d)
+                    continue
+                try:
+                    apply_hw_effect(d, m, params)
+                    self.hw_devices.append(d.name)
+                except Exception:
+                    soft.append(d)
+            targets = soft
+        self.targets = targets
         self.params = dict(params)
         self.t0 = time.monotonic()
         for d in self.targets:
@@ -979,9 +1040,13 @@ class EffectEngine:
                 d.set_custom_mode()
             except Exception:
                 pass
+        if not self.targets:
+            return
         self._tick()
         if self.params["effect"] not in ("static", "off"):
-            self.timer.start(max(15, int(1000 / fps)))
+            # moins d'images par seconde pour les gros contrôleurs (évite le scintillement)
+            big = max(len(d.leds) for d in self.targets) > 60
+            self.timer.start(max(15, int(1000 / (min(fps, 12) if big else fps))))
 
     def stop(self):
         self.timer.stop()
@@ -1971,12 +2036,23 @@ class GlobalPage(QWidget):
         if not devs:
             self.win.notify("Coche au moins un appareil.")
             return
-        self.win.engine.start(devs, self.params(), self.win.cfg["fps"])
+        if self.win.writes_blocked():
+            return
+        self.win.engine.start(devs, self.params(), self.win.cfg["fps"],
+                              hw_first=self.win.cfg.data.get("hw_effects", True))
         key = self.effect_key()
+        hw = self.win.engine.hw_devices
         if key in ("static", "off"):
             self.win.notify("Effet appliqué.")
+        elif hw and not self.win.engine.running:
+            self.win.notify("Effet appliqué avec les modes intégrés du matériel : "
+                            + ", ".join(hw) + ".")
+        elif hw:
+            self.win.notify("Modes intégrés sur " + ", ".join(hw) + ", animation par "
+                            "l'appli sur les autres appareils.")
         else:
             self.win.notify("Animation en cours. Elle s'arrête si tu fermes l'appli.")
+        self.win.remember_state()
 
     def stop(self):
         self.win.engine.stop()
@@ -2087,6 +2163,9 @@ class DevicePage(QWidget):
         self._quick_timer.timeout.connect(self._push_quick)
         self._direct_ready = False
         self.quick.colorChanged.connect(self._quick_changed)
+        self._zone_timer = QTimer(self)
+        self._zone_timer.setSingleShot(True)
+        self._zone_timer.timeout.connect(self._push_zones)
 
         zbox, self.zl = section("Zones et prises")
         self.zone_grid = QGridLayout()
@@ -2221,6 +2300,7 @@ class DevicePage(QWidget):
                     if len(self.dev.zones[zi].leds):
                         self.dev.zones[zi].set_color(qcolor_to_rgb(b.color()))
             self.win.notify(f"Mode « {m.name} » appliqué sur {self.dev.name}.")
+            self.win.remember_state()
         except Exception as exc:
             self.win.notify(f"Échec : {exc}", error=True)
 
@@ -2251,12 +2331,35 @@ class DevicePage(QWidget):
     def _push_quick(self, force=False):
         if not (self.live.isChecked() or force) or not len(self.dev.leds):
             return
+        c = self.quick.color()
+        for b in self.zone_colors.values():       # les zones affichent la même couleur
+            b.setColor(c)
+        self._push_colors([qcolor_to_rgb(c)] * len(self.dev.leds))
+
+    def _zone_changed(self, *_):
+        if not self._zone_timer.isActive():
+            self._zone_timer.start(70)
+
+    def _push_zones(self):
+        """Envoie toutes les zones d'un coup (une seule écriture), chacune à sa couleur."""
+        colors = []
+        for zi, z in enumerate(self.dev.zones):
+            b = self.zone_colors.get(zi)
+            c = qcolor_to_rgb(b.color()) if b is not None else RGBColor(0, 0, 0)
+            colors += [c] * len(z.leds)
+        if colors:
+            self._push_colors(colors)
+
+    def _push_colors(self, colors):
+        if self.win.writes_blocked():
+            return
         try:
             self.win.engine_release(self.dev)
             if not self._direct_ready:
                 self.dev.set_custom_mode()
                 self._direct_ready = True
-            self.dev.set_color(qcolor_to_rgb(self.quick.color()), fast=True)
+            self.dev.set_colors(colors, fast=True)
+            self.win.remember_state()
         except Exception as exc:
             self._direct_ready = False
             self.win.notify(f"Couleur non appliquée : {exc}", error=True)
@@ -2287,7 +2390,9 @@ class DevicePage(QWidget):
             self.zone_grid.addWidget(state, r, 1)
             cur = rgb_to_qcolor(z.colors[0]) if getattr(z, "colors", None) else QColor("#ffffff")
             cb = ColorButton(cur.name())
-            cb.setEnabled(per_led and n > 0)
+            cb.setEnabled(n > 0)
+            cb.setToolTip("Couleur de cette zone, appliquée en direct")
+            cb.colorChanged.connect(self._zone_changed)
             self.zone_colors[zi] = cb
             self.zone_grid.addWidget(cb, r, 2)
             if zone_is_resizable(self.dev, z):
@@ -2572,8 +2677,7 @@ class LcdPage(QWidget):
                                                                "rétablie."))
         self.save_btn = QPushButton("Enregistrer le fichier")
         self.save_btn.clicked.connect(self.save_file)
-        for b in (self.send_btn, self.show_btn, self.factory_btn):
-            b.setEnabled(False)
+        self.send_btn.setEnabled(False)
         self.save_btn.setEnabled(False)
         for b in (self.send_btn, self.show_btn, self.factory_btn, self.save_btn):
             brow.addWidget(b)
@@ -2600,7 +2704,7 @@ class LcdPage(QWidget):
                             ("Faith 3", "MODE_FAITH3"), ("Horloge Chibi", "MODE_CHIBI")):
             b = QPushButton(label)
             b.setObjectName("pill")
-            b.setEnabled(False)
+            b.setEnabled(LP is not None)
             b.clicked.connect(lambda _=False, a=attr, l=label:
                               self.run_mode(getattr(LP, a), f"{l} affiché."))
             arow.addWidget(b)
@@ -2674,7 +2778,7 @@ class LcdPage(QWidget):
         self.reshow.setChecked(bool(cfg.get("lcd_reshow", True)))
         self.reshow.toggled.connect(lambda on: self.win.cfg.__setitem__("lcd_reshow", on))
         for b in (self.stat_on, self.stat_off):
-            b.setEnabled(False)
+            b.setEnabled(LP is not None)
             orow.addWidget(b)
         orow.addStretch(1)
         stl.addLayout(orow)
@@ -2925,13 +3029,15 @@ class LcdPage(QWidget):
     def _busy(self, on: bool):
         ready = not on and LP is not None
         self.probe_btn.setEnabled(ready)
-        self.show_btn.setEnabled(ready and self.probed)
-        self.factory_btn.setEnabled(ready and self.probed)
-        self.send_btn.setEnabled(ready and self.probed and bool(self.frames))
+        # chaque action vérifie elle-même l'écran avant d'écrire : pas besoin
+        # d'une vérification préalable pour masquer, réafficher ou envoyer
+        self.show_btn.setEnabled(ready)
+        self.factory_btn.setEnabled(ready)
+        self.send_btn.setEnabled(ready and bool(self.frames))
         for b in getattr(self, "anim_btns", []) + [getattr(self, "stat_on", None),
                                                     getattr(self, "stat_off", None)]:
             if b is not None:
-                b.setEnabled(ready and self.probed)
+                b.setEnabled(ready)
 
     def _start(self, job: LcdJob, on_ok=None):
         if self.job is not None and self.job.isRunning():
@@ -3135,6 +3241,8 @@ def capture_state(win):
             "color_mode": int(getattr(m, "color_mode", 0) or 0),
             "colors": [rgb_to_qcolor(c).name() for c in (getattr(m, "colors", []) or [])],
             "leds": [rgb_to_qcolor(c).name() for c in (getattr(d, "colors", []) or [])],
+            "zones": {z.name: rgb_to_qcolor(z.colors[0]).name()
+                      for z in d.zones if getattr(z, "colors", None)},
         }
     return {
         "devices": devices,
@@ -3165,9 +3273,18 @@ def apply_state(win, state):
             if s.get("colors"):
                 m.colors = [qcolor_to_rgb(QColor(h)) for h in s["colors"]]
             d.set_mode(m)
-            leds = s.get("leds") or []
-            if mode_flags(m) & F_PER_LED and len(leds) == len(d.leds) and leds:
-                d.set_colors([qcolor_to_rgb(QColor(h)) for h in leds])
+            if mode_flags(m) & F_PER_LED and len(d.leds):
+                leds = s.get("leds") or []
+                if len(leds) == len(d.leds):
+                    d.set_colors([qcolor_to_rgb(QColor(h)) for h in leds])
+                else:
+                    # le nombre de LEDs a changé : on repart des couleurs par zone
+                    zones = s.get("zones") or {}
+                    fallback = leds[0] if leds else "#000000"
+                    cols = []
+                    for z in d.zones:
+                        cols += [qcolor_to_rgb(QColor(zones.get(z.name, fallback)))] * len(z.leds)
+                    d.set_colors(cols)
         except Exception as exc:
             win.notify(f"{d.name} : {exc}", error=True)
     if partial:
@@ -3250,6 +3367,7 @@ class ProfilesDialog(QDialog):
         if item:
             apply_state(self.win, self.win.cfg["profiles"][item.text()])
             self.win.notify(f"Profil « {item.text()} » appliqué.")
+            self.win.remember_state()
 
     def delete_selected(self):
         item = self.list.currentItem()
@@ -3319,6 +3437,10 @@ class SettingsDialog(QDialog):
         self.fps.setSuffix(" images/s")
         self.fps.setValue(win.cfg["fps"])
         form.addRow("Fluidité des effets", self.fps)
+        self.hw_box = QCheckBox("Effets animés : utiliser les modes intégrés du matériel quand "
+                                "ils existent (plus fluide, sans scintillement)")
+        self.hw_box.setChecked(win.cfg.data.get("hw_effects", True))
+        form.addRow("", self.hw_box)
         self.gpu = QCheckBox("Inclure le GPU dans les effets animés")
         self.gpu.setChecked(win.cfg["gpu_in_effects"])
         form.addRow("", self.gpu)
@@ -3387,6 +3509,7 @@ class SettingsDialog(QDialog):
             "auto_launch": self.auto.isChecked(),
             "fps": self.fps.value(),
             "gpu_in_effects": self.gpu.isChecked(),
+            "hw_effects": self.hw_box.isChecked(),
         })
         cfg.save()
         self.accept()
@@ -3722,7 +3845,7 @@ class MainWindow(QMainWindow):
         self._try_connect()
 
     def _try_connect(self):
-        if self.bus_free:
+        if self.bus_free or self.writes_blocked():
             return
         self._connect_tries += 1
         if self.backend.server_up():
@@ -3771,8 +3894,44 @@ class MainWindow(QMainWindow):
         self.poll.start(15000)
         self.apply_startup_profile()
 
+    def writes_blocked(self) -> bool:
+        """Plus aucune écriture sur le matériel une fois l'arrêt de Windows commencé."""
+        return bool(getattr(self, "_session_ending", False))
+
+    def remember_state(self):
+        """Mémorise l'éclairage actuel (2 s après le dernier réglage), pour le
+        restaurer au prochain lancement s'il n'y a pas de profil de démarrage."""
+        if not hasattr(self, "_remember_timer"):
+            self._remember_timer = QTimer(self)
+            self._remember_timer.setSingleShot(True)
+            self._remember_timer.timeout.connect(self._save_last_state)
+        self._remember_timer.start(2000)
+
+    def _save_last_state(self):
+        if self.writes_blocked() or self.backend.client is None:
+            return
+        try:
+            self.backend.update()
+            self.cfg["last_state"] = capture_state(self)
+        except Exception as exc:
+            LOG.warning("Mémorisation de l'éclairage impossible : %s", exc)
+
     def apply_startup_profile(self, reason="démarrage", only=None):
         name = self.cfg["startup_profile"]
+        if not (name and name in self.cfg["profiles"]) and self.cfg.data.get("last_state"):
+            if only is None and time.monotonic() - getattr(self, "_profile_at", -1e9) < 60:
+                return
+            self._profile_at = time.monotonic()
+            state = self.cfg["last_state"]
+            if only is not None:
+                state = dict(state, devices={k: v for k, v in state.get("devices", {}).items()
+                                             if k in only}, _partial=True)
+            try:
+                apply_state(self, state)
+                LOG.info("Dernier éclairage restauré (%s)", reason)
+            except Exception as exc:
+                LOG.error("Restauration du dernier éclairage impossible : %s", exc)
+            return
         if name and name in self.cfg["profiles"]:
             now = time.monotonic()
             if only is None and now - getattr(self, "_profile_at", -1e9) < 60:
@@ -3819,7 +3978,7 @@ class MainWindow(QMainWindow):
         """Lecture seule : ne réapplique jamais rien, sauf pour un appareil réellement
         nouveau, une seule fois par appareil et par session. Fenêtre cachée, la
         surveillance ne tourne que pendant les 3 premières minutes (détection tardive)."""
-        if self.engine.running or self.bus_free:
+        if self.engine.running or self.bus_free or self.writes_blocked():
             return
         if not self.isVisible() and time.monotonic() - self.started_at > 180:
             return
@@ -4116,17 +4275,22 @@ class MainWindow(QMainWindow):
         LOG.info("Extinction des LEDs (%s)", reason)
         self.engine.stop()
         self.stop_stats()
+        self.poll.stop()
         for d in self.backend.devices:
             try:
                 if len(d.leds):
                     d.set_custom_mode()
-                    d.set_color(RGBColor(0, 0, 0), fast=True)
+                    d.set_colors([RGBColor(0, 0, 0)] * len(d.leds), fast=True)
             except Exception as exc:
                 LOG.warning("Extinction de %s impossible : %s", d.name, exc)
+        LOG.info("LEDs éteintes")
 
     def on_resume(self):
         LOG.info("Réveil de Windows : remise en place de l'éclairage")
         self.lights_suspended = False
+        self._profile_at = -1e9
+        if self.backend.client is not None:
+            self.poll.start(15000)
         if self.backend.client is None or not self.backend.server_up():
             self.start_connection()
         else:
