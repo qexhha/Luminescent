@@ -3145,7 +3145,9 @@ def capture_state(win):
 
 
 def apply_state(win, state):
-    win.engine.stop()
+    partial = bool(state.get("_partial"))   # un seul appareil : ne touche pas à l'animation
+    if not partial:
+        win.engine.stop()
     for d in win.backend.devices:
         s = state.get("devices", {}).get(d.name)
         if not s:
@@ -3168,6 +3170,8 @@ def apply_state(win, state):
                 d.set_colors([qcolor_to_rgb(QColor(h)) for h in leds])
         except Exception as exc:
             win.notify(f"{d.name} : {exc}", error=True)
+    if partial:
+        return
     win.global_page.set_params(state.get("global", {}))
     targets = set(state.get("global_targets", []))
     for name, cb in win.global_page.target_boxes.items():
@@ -3621,6 +3625,8 @@ class MainWindow(QMainWindow):
 
         self.poll = QTimer(self)
         self.poll.timeout.connect(self._poll_hardware)
+        self.started_at = time.monotonic()
+        self.seen_devices = set()
         self.winId()   # crée la fenêtre native : indispensable pour recevoir l'arrêt et la veille
         LOG.info("Démarrage de Luminescent %s %s", APP_VERSION, " ".join(sys.argv[1:]))
         QTimer.singleShot(150, self.start_connection)
@@ -3759,31 +3765,44 @@ class MainWindow(QMainWindow):
             return
         self.conn_label.setText("Connecté à OpenRGB")
         LOG.info("Matériel prêt : %s", ", ".join(d.name for d in self.backend.devices) or "aucun")
+        self.seen_devices = {d.name for d in self.backend.devices}
         self.reapply_zone_sizes()
         self.reload_ui()
         self.poll.start(15000)
         self.apply_startup_profile()
 
-    def apply_startup_profile(self, reason="démarrage"):
+    def apply_startup_profile(self, reason="démarrage", only=None):
         name = self.cfg["startup_profile"]
         if name and name in self.cfg["profiles"]:
+            now = time.monotonic()
+            if only is None and now - getattr(self, "_profile_at", -1e9) < 60:
+                LOG.info("Profil déjà appliqué il y a moins d'une minute, ignoré (%s)", reason)
+                return
+            self._profile_at = now
             try:
-                apply_state(self, self.cfg["profiles"][name])
+                state = self.cfg["profiles"][name]
+                if only is not None:
+                    state = dict(state, devices={k: v for k, v in state.get("devices", {}).items()
+                                                 if k in only}, _partial=True)
+                apply_state(self, state)
                 self.notify(f"Profil « {name} » appliqué ({reason}).")
                 LOG.info("Profil « %s » appliqué (%s)", name, reason)
             except Exception as exc:
                 LOG.error("Échec du profil « %s » : %s", name, exc)
 
-    def reapply_zone_sizes(self):
+    def reapply_zone_sizes(self, only=None):
         sizes = self.cfg["zone_sizes"]
         changed = False
         for d in self.backend.devices:
+            if only is not None and d.name not in only:
+                continue
             for z in d.zones:
                 want = sizes.get(zone_key(d, z))
                 if want is not None and zone_is_resizable(d, z) and len(z.leds) != want:
                     try:
                         z.resize(int(want))
                         changed = True
+                        LOG.info("Taille de %s / %s : %d LEDs", d.name, z.name, int(want))
                     except Exception:
                         pass
         if changed:
@@ -3797,7 +3816,12 @@ class MainWindow(QMainWindow):
                      for d in self.backend.devices)
 
     def _poll_hardware(self):
+        """Lecture seule : ne réapplique jamais rien, sauf pour un appareil réellement
+        nouveau, une seule fois par appareil et par session. Fenêtre cachée, la
+        surveillance ne tourne que pendant les 3 premières minutes (détection tardive)."""
         if self.engine.running or self.bus_free:
+            return
+        if not self.isVisible() and time.monotonic() - self.started_at > 180:
             return
         try:
             self.backend.update()
@@ -3805,16 +3829,21 @@ class MainWindow(QMainWindow):
             self.poll.stop()
             self.backend.disconnect()
             self.conn_label.setText("Connexion perdue. Nouvelle tentative…")
+            LOG.warning("Connexion à OpenRGB perdue")
             self.start_connection()
             return
-        if self._signature() != self.device_signature:
-            before = len(self.device_signature or ())
-            self.reload_ui()
-            self.notify("Changement de matériel détecté : liste mise à jour.")
-            LOG.info("Changement de matériel détecté")
-            if len(self.backend.devices) > before:
-                self.reapply_zone_sizes()
-                self.apply_startup_profile("nouvel appareil")
+        if self._signature() == self.device_signature:
+            return
+        names = {d.name for d in self.backend.devices}
+        new = names - self.seen_devices
+        LOG.info("Changement signalé par OpenRGB (appareils : %s ; nouveaux : %s)",
+                 ", ".join(sorted(names)) or "aucun", ", ".join(sorted(new)) or "aucun")
+        self.reload_ui()
+        if new:
+            self.seen_devices |= new
+            self.notify("Nouvel appareil détecté : " + ", ".join(sorted(new)))
+            self.reapply_zone_sizes(only=new)
+            self.apply_startup_profile("nouvel appareil", only=new)
 
     def rescan(self):
         if not self.backend.client:

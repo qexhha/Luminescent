@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 1.3.2
+- Correction du clignotement des LEDs introduit en 1.3.1 : la surveillance du matériel ne réapplique plus le profil à chaque variation signalée par OpenRGB. Seul un appareil réellement nouveau reçoit son réglage, une seule fois.
+- Fenêtre cachée, la surveillance s'arrête après les 3 premières minutes.
+- Le profil de démarrage n'est jamais réappliqué deux fois en moins d'une minute.
+- Le journal détaille chaque changement signalé par OpenRGB.
+
 ## 1.3.1
 - **Démarrage fiable** : Luminescent attend le service OpenRGB aussi longtemps que nécessaire (au lieu d'abandonner après 25 s), puis attend que la détection du matériel soit terminée avant d'appliquer le profil de démarrage. Un appareil détecté plus tard reçoit aussi le profil.
 - **Écran LCD au démarrage** : nouvel essai toutes les 10 s si le pilote NVIDIA n'est pas encore prêt.
