@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 1.3.1
+- **Démarrage fiable** : Luminescent attend le service OpenRGB aussi longtemps que nécessaire (au lieu d'abandonner après 25 s), puis attend que la détection du matériel soit terminée avant d'appliquer le profil de démarrage. Un appareil détecté plus tard reçoit aussi le profil.
+- **Écran LCD au démarrage** : nouvel essai toutes les 10 s si le pilote NVIDIA n'est pas encore prêt.
+- **LEDs éteintes à l'arrêt du PC et en veille**, puis remises en place au réveil (option dans les Réglages).
+- **Journal** des démarrages et des erreurs (Réglages, « Ouvrir le journal »).
+
 ## 1.3.0
 - **Statistiques du GPU sur l'écran LCD** : température, fréquences, utilisation, ventilateurs, mémoire, TGP, en défilement, avec couleur et position réglables. Valeurs lues via NVML et envoyées une fois par seconde, en arrière-plan.
 - Les statistiques sont remises automatiquement après chaque envoi de média.

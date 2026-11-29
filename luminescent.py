@@ -81,7 +81,28 @@ except OSError:
 _APPDATA = Path(os.environ.get("APPDATA", str(Path.home())))
 CONFIG_DIR = _APPDATA / "Luminescent"
 CONFIG_FILE = CONFIG_DIR / "config.json"
-_OLD_CONFIG = _APPDATA / "LumiereRGB" / "config.json"   # ancienne appli « Luminescent »
+_OLD_CONFIG = _APPDATA / "LumiereRGB" / "config.json"   # ancienne appli « Lumière »
+LOG_FILE = CONFIG_DIR / "luminescent.log"
+
+
+def _make_logger():
+    import logging
+    from logging.handlers import RotatingFileHandler
+    log = logging.getLogger("luminescent")
+    if not log.handlers:
+        try:
+            CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+            h = RotatingFileHandler(LOG_FILE, maxBytes=256_000, backupCount=1,
+                                    encoding="utf-8")
+            h.setFormatter(logging.Formatter("%(asctime)s  %(levelname)-7s %(message)s"))
+            log.addHandler(h)
+            log.setLevel(logging.INFO)
+        except Exception:
+            pass
+    return log
+
+
+LOG = _make_logger()
 DEFAULT_OPENRGB = r"C:\Program Files\OpenRGB\OpenRGB.exe"
 SDK_HOST, SDK_PORT = "127.0.0.1", 6742
 
@@ -3283,6 +3304,9 @@ class SettingsDialog(QDialog):
                                        "notification")
         self.autostart_box.setChecked(STARTUP_LINK.exists())
         form.addRow("", self.autostart_box)
+        self.off_box = QCheckBox("Éteindre les LEDs à l'arrêt du PC et en veille")
+        self.off_box.setChecked(win.cfg.data.get("off_on_shutdown", True))
+        form.addRow("", self.off_box)
         self.check_start = QCheckBox("Chercher une mise à jour au lancement")
         self.check_start.setChecked(win.cfg["update_check"])
         form.addRow("", self.check_start)
@@ -3295,6 +3319,13 @@ class SettingsDialog(QDialog):
         self.gpu.setChecked(win.cfg["gpu_in_effects"])
         form.addRow("", self.gpu)
         lay.addLayout(form)
+        logrow = QHBoxLayout()
+        logbtn = QPushButton("Ouvrir le journal")
+        logbtn.setToolTip(str(LOG_FILE))
+        logbtn.clicked.connect(lambda: LOG_FILE.exists() and os.startfile(str(LOG_FILE)))
+        logrow.addWidget(logbtn)
+        logrow.addStretch(1)
+        lay.addLayout(logrow)
         warn = QLabel("Le GPU partage son bus interne avec l'écran LCD : Luminescent met les "
                       "effets en pause pendant chaque envoi vers l'écran.")
         warn.setObjectName("hint")
@@ -3347,6 +3378,7 @@ class SettingsDialog(QDialog):
             "glass_opacity": self.opacity.value(),
             "animations": self.anim_box.isChecked(),
             "tray": self.tray_box.isChecked(),
+            "off_on_shutdown": self.off_box.isChecked(),
             "openrgb_path": self.path.text().strip(),
             "auto_launch": self.auto.isChecked(),
             "fps": self.fps.value(),
@@ -3589,6 +3621,8 @@ class MainWindow(QMainWindow):
 
         self.poll = QTimer(self)
         self.poll.timeout.connect(self._poll_hardware)
+        self.winId()   # crée la fenêtre native : indispensable pour recevoir l'arrêt et la veille
+        LOG.info("Démarrage de Luminescent %s %s", APP_VERSION, " ".join(sys.argv[1:]))
         QTimer.singleShot(150, self.start_connection)
         self.setup_tray()
         QTimer.singleShot(4000, self.lcd_startup)
@@ -3692,22 +3726,53 @@ class MainWindow(QMainWindow):
                 return
             except Exception as exc:
                 self.conn_label.setText(f"Connexion refusée : {exc}")
-        if self._connect_tries < 25:
-            self.conn_label.setText(f"Recherche du serveur OpenRGB… ({self._connect_tries})")
-            QTimer.singleShot(1000, self._try_connect)
-        else:
-            self.conn_label.setText("Serveur OpenRGB introuvable sur le port 6742.")
+        # Au démarrage de Windows, le service OpenRGB peut mettre une à deux minutes :
+        # on réessaie toutes les 1,5 s pendant 90 s, puis toutes les 10 s, sans fin.
+        if self._connect_tries == 1:
+            LOG.info("Serveur OpenRGB pas encore prêt, attente…")
+        delay = 1500 if self._connect_tries < 60 else 10000
+        if self._connect_tries == 60:
             self.reload_ui()
+            LOG.warning("OpenRGB toujours absent après 90 s, nouvel essai toutes les 10 s")
+        self.conn_label.setText(f"Attente du serveur OpenRGB… ({self._connect_tries})")
+        QTimer.singleShot(delay, self._try_connect)
 
     def _on_connected(self):
+        LOG.info("Connecté à OpenRGB, attente de la fin de la détection du matériel")
+        self.conn_label.setText("Connecté, détection du matériel…")
+        self._settle_prev, self._settle_count, self._settle_t0 = None, 0, time.monotonic()
+        self._settle()
+
+    def _settle(self):
+        """OpenRGB accepte les connexions avant d'avoir fini sa détection : on attend
+        que la liste des appareils soit stable (deux relevés identiques à 3 s d'écart)."""
+        try:
+            self.backend.update()
+        except Exception as exc:
+            LOG.warning("Lecture des appareils impossible : %s", exc)
+        sig = self._signature()
+        stable = bool(sig) and sig == self._settle_prev
+        self._settle_count = self._settle_count + 1 if stable else 0
+        self._settle_prev = sig
+        if self._settle_count < 1 and time.monotonic() - self._settle_t0 < 120:
+            QTimer.singleShot(3000, self._settle)
+            return
         self.conn_label.setText("Connecté à OpenRGB")
+        LOG.info("Matériel prêt : %s", ", ".join(d.name for d in self.backend.devices) or "aucun")
         self.reapply_zone_sizes()
         self.reload_ui()
         self.poll.start(15000)
+        self.apply_startup_profile()
+
+    def apply_startup_profile(self, reason="démarrage"):
         name = self.cfg["startup_profile"]
         if name and name in self.cfg["profiles"]:
-            apply_state(self, self.cfg["profiles"][name])
-            self.notify(f"Profil de démarrage « {name} » appliqué.")
+            try:
+                apply_state(self, self.cfg["profiles"][name])
+                self.notify(f"Profil « {name} » appliqué ({reason}).")
+                LOG.info("Profil « %s » appliqué (%s)", name, reason)
+            except Exception as exc:
+                LOG.error("Échec du profil « %s » : %s", name, exc)
 
     def reapply_zone_sizes(self):
         sizes = self.cfg["zone_sizes"]
@@ -3732,7 +3797,7 @@ class MainWindow(QMainWindow):
                      for d in self.backend.devices)
 
     def _poll_hardware(self):
-        if self.engine.running or self.bus_free or not self.isVisible():
+        if self.engine.running or self.bus_free:
             return
         try:
             self.backend.update()
@@ -3743,8 +3808,13 @@ class MainWindow(QMainWindow):
             self.start_connection()
             return
         if self._signature() != self.device_signature:
+            before = len(self.device_signature or ())
             self.reload_ui()
             self.notify("Changement de matériel détecté : liste mise à jour.")
+            LOG.info("Changement de matériel détecté")
+            if len(self.backend.devices) > before:
+                self.reapply_zone_sizes()
+                self.apply_startup_profile("nouvel appareil")
 
     def rescan(self):
         if not self.backend.client:
@@ -3892,18 +3962,33 @@ class MainWindow(QMainWindow):
     def _stats_finished(self):
         self.stats_feed = None
 
-    def lcd_startup(self):
-        """Au lancement : réaffiche le média, remet les statistiques et relance le flux."""
-        if LP is None or not self.cfg.data.get("lcd_reshow", True):
+    def lcd_startup(self, attempt=1):
+        """Au lancement (ou au réveil) : réaffiche le média, remet les statistiques et
+        relance le flux. Réessaie si le pilote NVIDIA n'est pas encore prêt."""
+        if LP is None:
+            return
+        if not self.cfg.data.get("lcd_reshow", True):
             if self.cfg.data.get("overlay_enabled"):
                 self.start_stats()
             return
         steps = self.lcd_page.startup_steps()
         if not steps:
+            if self.cfg.data.get("overlay_enabled"):
+                self.start_stats()
             return
+        if self.lcd_page.job is not None and self.lcd_page.job.isRunning():
+            QTimer.singleShot(5000, lambda: self.lcd_startup(attempt))
+            return
+
+        def done(ok, msg):
+            LOG.info("Écran LCD au démarrage (essai %d) : %s", attempt, msg)
+            if ok:
+                if self.cfg.data.get("overlay_enabled"):
+                    self.start_stats()
+            elif attempt < 8:
+                QTimer.singleShot(10000, lambda: self.lcd_startup(attempt + 1))
         job = LcdJob(steps, parent=self)
-        job.done.connect(lambda ok, _m: (self.cfg.data.get("overlay_enabled") and
-                                         self.start_stats()))
+        job.done.connect(done)
         self.lcd_page.job = job
         job.start()
 
@@ -3992,6 +4077,56 @@ class MainWindow(QMainWindow):
             except Exception as exc:
                 self.notify(f"{d.name} : {exc}", error=True)
         self.notify("Tout est éteint.")
+
+    # --- arrêt, veille et réveil de Windows ---
+    def lights_off_now(self, reason):
+        """Éteint tout immédiatement (arrêt ou veille de Windows). La carte mère garde
+        ses prises ARGB alimentées PC éteint : sans ça, les LEDs restent allumées."""
+        if not self.cfg.data.get("off_on_shutdown", True):
+            return
+        LOG.info("Extinction des LEDs (%s)", reason)
+        self.engine.stop()
+        self.stop_stats()
+        for d in self.backend.devices:
+            try:
+                if len(d.leds):
+                    d.set_custom_mode()
+                    d.set_color(RGBColor(0, 0, 0), fast=True)
+            except Exception as exc:
+                LOG.warning("Extinction de %s impossible : %s", d.name, exc)
+
+    def on_resume(self):
+        LOG.info("Réveil de Windows : remise en place de l'éclairage")
+        self.lights_suspended = False
+        if self.backend.client is None or not self.backend.server_up():
+            self.start_connection()
+        else:
+            self.apply_startup_profile("réveil")
+        QTimer.singleShot(5000, self.lcd_startup)
+
+    def nativeEvent(self, event_type, message):
+        try:
+            is_msg = sys.platform == "win32" and bytes(event_type) == b"windows_generic_MSG"
+        except Exception:
+            is_msg = False
+        if is_msg:
+            try:
+                from ctypes import wintypes
+                msg = wintypes.MSG.from_address(int(message))
+                if msg.message == 0x0011:                     # WM_QUERYENDSESSION
+                    if not getattr(self, "_session_ending", False):
+                        self._session_ending = True
+                        self.lights_off_now("arrêt de Windows")
+                elif msg.message == 0x0218:                   # WM_POWERBROADCAST
+                    if msg.wParam == 0x0004:                  # PBT_APMSUSPEND
+                        self.lights_suspended = True
+                        self.lights_off_now("mise en veille")
+                    elif msg.wParam in (0x0007, 0x0012) and getattr(self, "lights_suspended",
+                                                                     False):
+                        QTimer.singleShot(6000, self.on_resume)   # laisse le matériel se réveiller
+            except Exception as exc:
+                LOG.warning("Message Windows non traité : %s", exc)
+        return super().nativeEvent(event_type, message)
 
     def setup_tray(self):
         from PySide6.QtWidgets import QMenu, QSystemTrayIcon
@@ -4144,7 +4279,14 @@ def build_qss(accent: str = PERI, accent_text: str = "#0F0C1A") -> str:
     """
 
 
+def _excepthook(kind, value, tb):
+    import traceback
+    LOG.error("Erreur non gérée :\n%s", "".join(traceback.format_exception(kind, value, tb)))
+    sys.__excepthook__(kind, value, tb)
+
+
 def main():
+    sys.excepthook = _excepthook
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     if (ASSETS / "luminescent.ico").exists():
@@ -4158,6 +4300,8 @@ def main():
     app.setStyleSheet(build_qss())
     app.setQuitOnLastWindowClosed(False)
     win = MainWindow()
+    app.commitDataRequest.connect(lambda _m: getattr(win, "_session_ending", False) or (
+        setattr(win, "_session_ending", True), win.lights_off_now("fin de session")))
     if "--tray" in sys.argv and getattr(win, "tray", None):
         pass                      # démarre caché, seulement l'icône
     else:
