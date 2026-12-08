@@ -19,8 +19,8 @@ import time
 from dataclasses import replace as dc_replace
 from pathlib import Path
 
-from PySide6.QtCore import (QAbstractAnimation, QEasingCurve, QEvent, QObject, QPointF, QRectF,
-                            QSize, Qt, QThread, QTimer, QVariantAnimation, Signal)
+from PySide6.QtCore import (QAbstractAnimation, QEasingCurve, QEvent, QObject, QPointF, QRect,
+                            QRectF, QSize, Qt, QThread, QTimer, QVariantAnimation, Signal)
 from PySide6.QtGui import (QBrush, QColor, QConicalGradient, QFont, QFontDatabase, QIcon, QImage,
                            QKeySequence, QLinearGradient, QPainter, QPen, QPixmap,
                            QRadialGradient, QShortcut)
@@ -220,6 +220,9 @@ EN = {
     "image ou GIF de Luminescent": "image or GIF from Luminescent",
     "Par défaut": "Default", "animation d'origine": "stock animation",
     "Active au moins un appareil.": "Turn on at least one device.",
+    "Chaque réglage s'applique tout de suite": "Every change applies right away",
+    "En pause": "Paused",
+    "Clic droit : supprimer": "Right-click: delete",
     "Effet appliqué.": "Effect applied.",
     "Animation en cours. Elle s'arrête si tu fermes l'appli.":
         "Animation running. It stops if you quit the app.",
@@ -242,6 +245,39 @@ EN = {
     "Support casque": "Headset stand", "Manette": "Gamepad", "Enceinte": "Speaker",
     "Virtuel": "Virtual", "Stockage": "Storage", "Boîtier": "Case", "Autre": "Other",
     "Appareil": "Device", "Choisir une couleur": "Pick a color",
+    "Préréglages": "Presets", "Enregistrer": "Save", "Décrire une ambiance": "Describe a mood",
+    "Nom du préréglage": "Preset name", "Supprimer ce préréglage ?": "Delete this preset?",
+    "Préréglage enregistré": "Preset saved", "Mon ambiance": "My mood", "Live": "Live",
+    "Assistant d'ambiance": "Mood assistant",
+    "Décris l'éclairage que tu veux": "Describe the lighting you want",
+    "Ex. : un fondu lent bleu nuit et violet, comme une aurore":
+        "E.g.: a slow fade of midnight blue and purple, like an aurora",
+    "Envoyer": "Send", "Enregistrer comme préréglage": "Save as preset", "Clé IA…": "AI key…",
+    "IA Claude": "Claude AI", "Hors ligne": "Offline", "Réflexion…": "Thinking…",
+    "IA indisponible": "AI unavailable", "Réponse de l’interprète local": "Local interpreter's answer",
+    "Clé IA": "AI key", "clé API refusée": "API key rejected",
+    "Sans clé API, un interprète local comprend les couleurs, les ambiances et les vitesses. "
+    "Ajoute une clé Anthropic (« Clé IA… ») pour des demandes libres.":
+        "Without an API key, a local interpreter understands colors, moods and speeds. Add an "
+        "Anthropic key (“AI key…”) for free-form requests.",
+    "Clé API Anthropic (console.anthropic.com), payante à l'usage. Laisse vide pour "
+    "l'interprète local. Elle reste sur ce PC, dans la config de Luminescent.":
+        "Anthropic API key (console.anthropic.com), pay as you go. Leave empty for the local "
+        "interpreter. It stays on this PC, in Luminescent's config.",
+    "Dis-moi l'ambiance voulue : une fête, Noël, « océan calme », « rouge et or qui respire "
+    "doucement »… Je l'applique tout de suite, et tu peux affiner : « plus lent », « plus "
+    "sombre », « ajoute du rose ».":
+        "Tell me the mood you want: a party, Christmas, “calm ocean”, “red and gold breathing "
+        "softly”… I apply it right away, and you can refine: “slower”, “darker”, “add pink”.",
+    "Je n'ai reconnu ni couleur ni ambiance. Essaie par exemple : « Noël », « fondu lent "
+    "bleu nuit et violet », « océan calme », « rouge fixe tamisé ».":
+        "I didn't recognise a color or a mood. Try for example: “Christmas”, “slow fade midnight "
+        "blue and purple”, “calm ocean”, “dim static red”.",
+    "Je n'ai pas pu composer cet éclairage.": "I couldn't build that lighting.",
+    "lent": "slow", "rapide": "fast", "moyen": "medium", "couleurs": "colors",
+    "Noël": "Christmas", "Minuit": "Midnight", "Aurore boréale": "Northern lights",
+    "Coucher de soleil": "Sunset", "Océan": "Ocean", "Braise": "Embers", "Forêt": "Forest",
+    "Ambiance perso": "Custom mood", "Fête": "Party", "Ambiance": "Mood",
     "couleur unique": "single color", "Connecté à OpenRGB": "Connected to OpenRGB",
     # pages appareil et écran
     "03 — appareil": "03 — device", "02 — écran": "02 — screen",
@@ -2096,6 +2132,8 @@ class GlowCard(QFrame):
         self.setObjectName("card")
         self.spot = None
         self.hover = False
+        self._phase = (id(self) % 997) / 997 * 7.0
+        Ambient.get().add(self, lambda w: QRect(0, 0, w.width(), 3))
 
     def set_spot(self, pos):
         self.spot = pos
@@ -2128,6 +2166,7 @@ class GlowCard(QFrame):
         qp.setBrush(Qt.NoBrush)
         qp.setPen(QPen(QColor(143, 227, 218, 64) if self.hover else QColor(255, 255, 255, 22), 1))
         qp.drawRoundedRect(r, 10, 10)
+        sweep_line(qp, r.left() + 12, r.right() - 12, r.top(), 8.0, self._phase, 120)
         qp.end()
 
 
@@ -2763,8 +2802,19 @@ class StatStrip(QFrame):
 
     def set(self, i: int, value: str, detail: str = ""):
         _c, v, d = self.cells[i]
-        v.setText(value)
         d.setText(detail.upper())
+        old = v.text()
+        if value.isdigit() and old.isdigit() and value != old and Ambient.get().enabled:
+            a, b, width = int(old), int(value), len(value)
+            anim = QVariantAnimation(self)
+            anim.setStartValue(float(a))
+            anim.setEndValue(float(b))
+            anim.setDuration(650)
+            anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+            anim.valueChanged.connect(lambda x, v=v, w=width: v.setText(str(int(round(x))).zfill(w)))
+            anim.start(QAbstractAnimation.DeletionPolicy.DeleteWhenStopped)
+        else:
+            v.setText(value)
 
     def paintEvent(self, _):
         qp = QPainter(self)
@@ -2823,7 +2873,7 @@ class DeviceRow(QWidget):
 
     def mousePressEvent(self, e):
         if e.button() == Qt.LeftButton and self.switch.isEnabled():
-            self.switch.toggle()
+            self.switch.click()
         super().mousePressEvent(e)
 
     def paintEvent(self, _):
@@ -2893,7 +2943,14 @@ class NavDelegate(QStyledItemDelegate):
             qp.setPen(Qt.NoPen)
             qp.setBrush(g)
             qp.drawRoundedRect(box, 8, 8)
-            qp.fillRect(QRectF(box.left(), box.top() + 4, 2, box.height() - 8), QColor(TEAL))
+            k = 0.5 + 0.5 * math.sin(Ambient.now() * 2.2) if Ambient.get().enabled else 1.0
+            bar = QColor(TEAL)
+            bar.setAlpha(int(150 + 105 * k))
+            qp.fillRect(QRectF(box.left(), box.top() + 4, 2, box.height() - 8), bar)
+            glow = QLinearGradient(box.left(), 0, box.left() + 26, 0)
+            glow.setColorAt(0, QColor(143, 227, 218, int(40 * k)))
+            glow.setColorAt(1, QColor(143, 227, 218, 0))
+            qp.fillRect(QRectF(box.left() + 2, box.top() + 4, 26, box.height() - 8), glow)
         elif hov:
             qp.setPen(Qt.NoPen)
             qp.setBrush(QColor(255, 255, 255, 10))
@@ -2929,6 +2986,567 @@ class NavDelegate(QStyledItemDelegate):
             qp.drawText(QRectF(x, box.top(), box.right() - x - 8, box.height()), Qt.AlignVCenter,
                         fm.elidedText(title, Qt.ElideRight, int(box.right() - x - 8)))
         qp.restore()
+
+
+# --------------------------------------------------------------------------
+# Animations discrètes, préréglages d'effets et assistant d'ambiance
+# --------------------------------------------------------------------------
+
+class Ambient(QObject):
+    """Une seule horloge (30 images/s) pour les petites animations de l'interface :
+    reflet qui glisse sur les panneaux et sous la barre de titre, repère de la
+    navigation qui respire. Seulement fenêtre active, et coupée par l'option
+    « Animations » des Réglages. Chaque widget ne redessine qu'une fine bande."""
+
+    _inst = None
+
+    def __init__(self):
+        super().__init__()
+        self.items = []
+        self.enabled = True
+        self.t0 = time.monotonic()
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self._tick)
+        self.timer.start(33)
+
+    @classmethod
+    def get(cls) -> "Ambient":
+        if cls._inst is None:
+            cls._inst = Ambient()
+        return cls._inst
+
+    @classmethod
+    def now(cls) -> float:
+        return time.monotonic() - cls.get().t0
+
+    def add(self, widget, region_fn=None):
+        import weakref
+        self.items.append((weakref.ref(widget), region_fn))
+
+    def _tick(self):
+        if not self.enabled or not self.items:
+            return
+        active = QApplication.activeWindow()
+        if active is None:
+            return
+        keep = []
+        for ref, fn in self.items:
+            w = ref()
+            if w is None:
+                continue
+            try:
+                if w.isVisible() and w.window() is active:
+                    region = fn(w) if fn else None
+                    if region is None:
+                        w.update()
+                    elif not region.isEmpty():
+                        w.update(region)
+                keep.append((ref, fn))
+            except RuntimeError:          # widget déjà détruit côté Qt
+                continue
+        self.items = keep
+
+
+def sweep_line(qp, x0: float, x1: float, y: float, period: float, offset: float = 0.0,
+               alpha: int = 150):
+    """Reflet lumineux qui parcourt un filet de gauche à droite, puis se repose."""
+    if not Ambient.get().enabled:
+        return
+    ph = ((Ambient.now() + offset) % period) / period
+    if ph > 0.42:
+        return
+    k = ph / 0.42
+    span = 160.0
+    x = x0 - span + (x1 - x0 + 2 * span) * k
+    g = QLinearGradient(x - span, 0, x + span, 0)
+    g.setColorAt(0.0, QColor(143, 227, 218, 0))
+    g.setColorAt(0.5, QColor(143, 227, 218, alpha))
+    g.setColorAt(1.0, QColor(195, 166, 240, 0))
+    qp.setPen(QPen(QBrush(g), 1))
+    qp.drawLine(QPointF(x0, y), QPointF(x1, y))
+
+
+def hex_to_rgb(h: str):
+    h = h.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+# Préréglages fournis (le fondu entre couleurs, sauf mention contraire)
+FX_PRESETS = [
+    {"name": "Phantum", "effect": "fade", "colors": ["#8FE3DA", "#7F8BEA", "#C3A6F0"],
+     "speed": 25, "brightness": 90},
+    {"name": "Noël", "effect": "fade", "colors": ["#E3262E", "#1FA855", "#F2C14E", "#FFF1D6"],
+     "speed": 30, "brightness": 100},
+    {"name": "Minuit", "effect": "fade", "colors": ["#1A0B3D", "#3A1D7A", "#6B3FD1"],
+     "speed": 15, "brightness": 80},
+    {"name": "Aurore boréale", "effect": "fade", "colors": ["#00FFA3", "#00B3FF", "#7B2FF7"],
+     "speed": 20, "brightness": 100},
+    {"name": "Coucher de soleil", "effect": "fade", "colors": ["#FF5F6D", "#FFC371", "#A44CF5"],
+     "speed": 20, "brightness": 100},
+    {"name": "Océan", "effect": "fade", "colors": ["#003B73", "#0074B7", "#60A3D9", "#BFD7ED"],
+     "speed": 18, "brightness": 90},
+    {"name": "Braise", "effect": "fade", "colors": ["#FF2E00", "#FF8C00", "#FFC300"],
+     "speed": 40, "brightness": 100},
+    {"name": "Cyberpunk", "effect": "fade", "colors": ["#FF00A0", "#00F0FF", "#7A00FF"],
+     "speed": 45, "brightness": 100},
+    {"name": "Sakura", "effect": "fade", "colors": ["#FFB7C5", "#FF6F91", "#FFF0F5"],
+     "speed": 15, "brightness": 85},
+    {"name": "Forêt", "effect": "fade", "colors": ["#0B3D20", "#2E8B57", "#A3D977"],
+     "speed": 15, "brightness": 85},
+    {"name": "Halloween", "effect": "fade", "colors": ["#FF6A00", "#6A0DAD", "#39FF14"],
+     "speed": 35, "brightness": 100},
+]
+
+
+def clean_preset(p: dict) -> dict | None:
+    """Vérifie et borne un préréglage (venu de l'IA, de l'interprète ou de la config)."""
+    import re
+    keys = {k: n for k, _l, n in EFFECTS}
+    eff = str(p.get("effect", "fade")).strip().lower()
+    if eff not in keys:
+        return None
+    cols = [c.upper() for c in p.get("colors", []) if isinstance(c, str)
+            and re.fullmatch(r"#[0-9A-Fa-f]{6}", c.strip() or "")]
+    need = keys[eff]
+    if eff == "fade":
+        cols = cols[:4]
+        if len(cols) == 1:
+            cols.append(cols[0])
+        if not cols:
+            return None
+    elif need:
+        cols = cols[:1] or ["#8FE3DA"]
+    else:
+        cols = []
+
+    def num(v, d):
+        try:
+            return max(0, min(100, int(round(float(v)))))
+        except (TypeError, ValueError):
+            return d
+    return {"name": str(p.get("name") or "Ambiance")[:40], "effect": eff, "colors": cols,
+            "speed": num(p.get("speed"), 35), "brightness": num(p.get("brightness"), 100)}
+
+
+def _plain(text: str) -> str:
+    import unicodedata
+    t = unicodedata.normalize("NFD", text.lower())
+    return "".join(c for c in t if unicodedata.category(c) != "Mn")
+
+
+AMB_COLORS = [   # (mots, couleur) : les expressions longues d'abord
+    (("bleu nuit", "midnight blue", "navy", "marine"), "#0B1F5C"),
+    (("bleu ciel", "sky blue"), "#6EC6FF"), (("bleu glace", "ice"), "#BDEBFF"),
+    (("blanc chaud", "warm white"), "#FFD9A8"), (("blanc", "white"), "#FFF4E8"),
+    (("rouge", "red", "rubis"), "#FF1E2D"), (("bordeaux", "burgundy"), "#7A0019"),
+    (("fuchsia",), "#FF00A0"), (("magenta",), "#FF00C8"), (("rose", "pink"), "#FF5FA2"),
+    (("orange", "ambre", "amber"), "#FF7A00"), (("jaune", "yellow"), "#FFD000"),
+    (("dore", "gold", "golden"), "#F2C14E"), (("emeraude", "emerald"), "#00C281"),
+    (("menthe", "mint"), "#7FFFD4"), (("vert", "green"), "#1FD15B"),
+    (("turquoise", "teal"), "#40E0D0"), (("cyan",), "#00F0FF"), (("indigo",), "#4B2AD1"),
+    (("bleu", "blue"), "#1E6BFF"), (("lavande", "lavender", "lilas", "lilac"), "#C3A6F0"),
+    (("mauve",), "#B57EDC"), (("violet", "purple", "pourpre"), "#7A2FF7"),
+]
+AMB_MOODS = [
+    (("noel", "christmas", "xmas", "sapin"), "Noël"), (("halloween",), "Halloween"),
+    (("ocean", "mer ", "sea", "plage", "beach"), "Océan"),
+    (("feu", "fire", "braise", "flamme", "ember"), "Braise"),
+    (("foret", "forest", "nature", "jungle"), "Forêt"),
+    (("aurore", "aurora", "boreale", "northern"), "Aurore boréale"),
+    (("coucher", "sunset", "miami", "crepuscule"), "Coucher de soleil"),
+    (("cyber", "neon", "synthwave", "futur"), "Cyberpunk"),
+    (("sakura", "cerisier", "printemps", "spring"), "Sakura"),
+    (("minuit", "midnight"), "Minuit"), (("phantum",), "Phantum"),
+]
+AMB_EFFECTS = [
+    (("arc-en-ciel", "arc en ciel", "rainbow"), "rainbow"), (("vague", "wave"), "wave"),
+    (("respir", "pulse", "pulsation", "breath"), "breathe"), (("comete", "comet"), "comet"),
+    (("fixe", "statique", "static", "solid", "unie"), "static"),
+    (("fondu", "fade", "degrade", "gradient"), "fade"), (("eteins", "eteint", "turn off"), "off"),
+]
+
+
+def interpret_ambiance(text: str, current: dict) -> tuple[str, dict | None]:
+    """Interprète local (sans IA) : couleurs, ambiances, effets, vitesse, luminosité."""
+    import re
+    t = " " + _plain(text) + " "
+    en = LANG == "en"
+    base = None
+    for words, name in AMB_MOODS:
+        if any(w in t for w in words):
+            base = dict(next(p for p in FX_PRESETS if p["name"] == name))
+            break
+    zen = any(w in t for w in (" zen", "calme", "relax", "detente", " chill", "doux", "douce"))
+    party = any(w in t for w in ("fete", "party", "soiree", " rave", "dance"))
+    out = dict(base) if base else {
+        "name": "Ambiance", "effect": current.get("effect", "fade"),
+        "colors": ["#%02X%02X%02X" % tuple(c) for c in current.get("colors", [])] or ["#8FE3DA"],
+        "speed": current.get("speed", 35), "brightness": current.get("brightness", 100)}
+    found, used = [], set()
+    for words, col in AMB_COLORS:
+        for w in words:
+            for m in re.finditer(r"(?<![a-z])" + re.escape(w) + r"(?![a-z])", t):
+                span = set(range(m.start(), m.end()))
+                if not span & used:
+                    used |= span
+                    found.append((m.start(), col))
+    if not en:            # « rouge et or » : l'or, en français seulement
+        for m in re.finditer(r"(?<![a-z])or(?![a-z])", t):
+            if m.start() not in used:
+                found.append((m.start(), "#F2C14E"))
+    cols = [c for _pos, c in sorted(found)]
+    cols = list(dict.fromkeys(cols))[:4]
+    effect = next((e for words, e in AMB_EFFECTS if any(w in t for w in words)), None)
+    if cols:
+        out["colors"] = cols
+        if not base:
+            out["name"] = "Ambiance perso" if not en else "Custom mood"
+    if effect:
+        out["effect"] = effect
+    elif cols and not base:
+        out["effect"] = "fade" if len(cols) > 1 else ("breathe" if zen else "static")
+    if effect and not cols and not base:
+        out["name"] = dict((k, l) for k, l, _ in EFFECTS)[effect]
+    if party and not effect and not cols:
+        out.update(effect="rainbow", speed=80, name="Fête" if not en else "Party")
+    if zen and not party:
+        out["speed"] = 12
+        if not effect and len(out.get("colors", [])) == 1:
+            out["effect"] = "breathe"
+    if any(w in t for w in ("tres lent", "very slow")):
+        out["speed"] = 6
+    elif any(w in t for w in ("plus lent", "slower")):
+        out["speed"] = max(0, int(current.get("speed", 35)) - 20)
+    elif any(w in t for w in ("lent", "slow")):
+        out["speed"] = 15
+    if any(w in t for w in ("tres rapide", "very fast")):
+        out["speed"] = 95
+    elif any(w in t for w in ("plus rapide", "faster")):
+        out["speed"] = min(100, int(current.get("speed", 35)) + 20)
+    elif any(w in t for w in ("rapide", "fast", "energi", "dynamique")):
+        out["speed"] = 75
+    if any(w in t for w in ("plus sombre", "moins fort", "darker", "dimmer")):
+        out["brightness"] = max(5, int(current.get("brightness", 100)) - 25)
+    elif any(w in t for w in ("tamise", "sombre", "faible", "dim ", "discret", "subtle")):
+        out["brightness"] = 40
+    elif any(w in t for w in ("plus vif", "plus fort", "brighter")):
+        out["brightness"] = min(100, int(current.get("brightness", 100)) + 25)
+    elif any(w in t for w in ("vif", "intense", "bright", "max")):
+        out["brightness"] = 100
+    understood = base or cols or effect or zen or party or any(
+        w in t for w in ("lent", "slow", "rapide", "fast", "sombre", "tamise", "vif", "bright"))
+    if not understood:
+        return ((tr("Je n'ai reconnu ni couleur ni ambiance. Essaie par exemple : « Noël », "
+                    "« fondu lent bleu nuit et violet », « océan calme », « rouge fixe tamisé ».")),
+                None)
+    p = clean_preset(out)
+    if p is None:
+        return tr("Je n'ai pas pu composer cet éclairage."), None
+    eff = tr(dict((k, l) for k, l, _ in EFFECTS)[p["effect"]]).lower()
+    speed = p["speed"]
+    pace = (tr("lent") if speed < 25 else tr("rapide") if speed > 65 else tr("moyen"))
+    cols_txt = f", {len(p['colors'])} {tr('couleurs')}" if len(p["colors"]) > 1 else ""
+    return f"{tr(p['name'])} : {eff}{cols_txt}, {pace}, {p['brightness']} %.", p
+
+
+AI_SYSTEM = (
+    "Tu règles l'éclairage RGB d'un PC dans l'appli Luminescent (OpenRGB). Effets possibles : "
+    "static (1 couleur), breathe (1 couleur qui respire), comet (1 couleur), fade (fondu entre "
+    "2 et 4 couleurs), rainbow et wave (aucune couleur), off. speed et brightness vont de 0 à "
+    "100 (speed 35 = moyen, 10 = très lent). Choisis des couleurs saturées qui rendent bien sur "
+    "des LEDs : le gris et les couleurs très sombres rendent mal, sauf demande explicite. "
+    "Réponds UNIQUEMENT par un objet JSON, sans texte autour : {\"reply\": une phrase courte "
+    "dans la langue de l'utilisateur, \"name\": nom court de l'ambiance, \"effect\": ..., "
+    "\"colors\": [\"#RRGGBB\", ...], \"speed\": entier, \"brightness\": entier}.")
+AI_DEFAULT_MODEL = "claude-haiku-5-5"
+
+
+def ask_claude(key: str, model: str, history: list, current: dict) -> tuple[str, dict | None]:
+    """Une question à Claude (API Anthropic). Renvoie (réponse, préréglage)."""
+    import urllib.error
+    import urllib.request
+    body = {"model": model or AI_DEFAULT_MODEL, "max_tokens": 500,
+            "system": AI_SYSTEM + " État actuel : " + json.dumps(current, ensure_ascii=False),
+            "messages": history[-12:]}
+    req = urllib.request.Request(
+        "https://api.anthropic.com/v1/messages", data=json.dumps(body).encode("utf-8"),
+        headers={"x-api-key": key, "anthropic-version": "2023-06-01",
+                 "content-type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=40) as r:
+            data = json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        if exc.code in (401, 403):
+            raise RuntimeError(tr("clé API refusée")) from None
+        raise RuntimeError(f"HTTP {exc.code}") from None
+    text = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
+    a, b = text.find("{"), text.rfind("}")
+    if a < 0 or b <= a:
+        return text.strip()[:300], None
+    try:
+        obj = json.loads(text[a:b + 1])
+    except ValueError:
+        return text.strip()[:300], None
+    return str(obj.get("reply", "")).strip()[:400], clean_preset(obj)
+
+
+class AiJob(QThread):
+    done = Signal(str, object, str)     # réponse, préréglage, erreur
+
+    def __init__(self, key, model, history, current, text, parent=None):
+        super().__init__(parent)
+        self.args = (key, model, list(history), dict(current), text)
+
+    def run(self):
+        key, model, history, current, text = self.args
+        if key:
+            try:
+                reply, preset = ask_claude(key, model, history, current)
+                self.done.emit(reply, preset, "")
+                return
+            except Exception as exc:
+                err = str(exc)
+                reply, preset = interpret_ambiance(text, current)
+                self.done.emit(reply, preset, err)
+                return
+        reply, preset = interpret_ambiance(text, current)
+        self.done.emit(reply, preset, "")
+
+
+class ColorDots(QWidget):
+    """Petite rangée de pastilles pour montrer les couleurs d'un préréglage."""
+
+    def __init__(self, colors, parent=None):
+        super().__init__(parent)
+        self.colors = [QColor(c) for c in colors]
+        self.setFixedHeight(16)
+        self.setMinimumWidth(18 * max(1, len(self.colors)))
+
+    def paintEvent(self, _):
+        qp = QPainter(self)
+        qp.setRenderHint(QPainter.Antialiasing)
+        for i, c in enumerate(self.colors):
+            qp.setBrush(c)
+            qp.setPen(QPen(QColor(255, 255, 255, 50), 1))
+            qp.drawEllipse(QPointF(8 + i * 18, 8), 6, 6)
+        qp.end()
+
+
+class PresetChip(QAbstractButton):
+    """Préréglage : petite barre dégradée de ses couleurs, puis son nom."""
+
+    def __init__(self, preset: dict, user=False, kind="preset", parent=None):
+        super().__init__(parent)
+        self.preset = preset
+        self.user = user
+        self.kind = kind            # "preset", "save" ou "ai"
+        self.active = False
+        self.setText(tr(preset.get("name", "")) if kind == "preset" else preset.get("name", ""))
+        self.setCursor(Qt.PointingHandCursor)
+        self.setAttribute(Qt.WA_Hover)
+        self.setFont(QFont("Segoe UI Variable Text", 9))
+
+    def sizeHint(self):
+        fm = self.fontMetrics()
+        extra = 46 if self.kind == "preset" else 22
+        return QSize(fm.horizontalAdvance(self.text()) + extra + 12, 32)
+
+    def minimumSizeHint(self):
+        return self.sizeHint()
+
+    def paintEvent(self, _):
+        qp = QPainter(self)
+        qp.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        hover = self.underMouse()
+        if self.kind == "ai":
+            g = QLinearGradient(r.topLeft(), r.topRight())
+            g.setColorAt(0, QColor(143, 227, 218, 40 if hover else 24))
+            g.setColorAt(1, QColor(195, 166, 240, 40 if hover else 24))
+            qp.setBrush(g)
+            qp.setPen(QPen(QColor(143, 227, 218, 170 if hover else 110), 1))
+        elif self.kind == "save":
+            qp.setBrush(QColor(143, 227, 218, 10) if hover else Qt.NoBrush)
+            pen = QPen(QColor(143, 227, 218, 150) if hover else QColor(255, 255, 255, 60), 1)
+            pen.setStyle(Qt.DashLine)
+            qp.setPen(pen)
+        else:
+            qp.setBrush(QColor(143, 227, 218, 16) if (self.active or hover) else QColor(255, 255, 255, 4))
+            qp.setPen(QPen(QColor(143, 227, 218, 200) if self.active else
+                           QColor(143, 227, 218, 110) if hover else QColor(255, 255, 255, 30), 1))
+        qp.drawRoundedRect(r, 8, 8)
+        x = r.left() + 10
+        if self.kind == "preset":
+            cols = self.preset.get("colors") or ["#8FE3DA"]
+            bar = QRectF(x, r.center().y() - 5, 26, 10)
+            g = QLinearGradient(bar.topLeft(), bar.topRight())
+            for i, c in enumerate(cols):
+                g.setColorAt(i / max(1, len(cols) - 1), QColor(c))
+            qp.setBrush(g)
+            qp.setPen(QPen(QColor(255, 255, 255, 50), 1))
+            qp.drawRoundedRect(bar, 5, 5)
+            x += 34
+        qp.setPen(QColor("#FFFFFF" if (hover or self.active) else "#C9C5DD"))
+        if self.kind == "ai":
+            qp.setPen(QColor(TEAL))
+        qp.setFont(self.font())
+        qp.drawText(QRectF(x, r.top(), r.right() - x - 8, r.height()),
+                    Qt.AlignVCenter | Qt.AlignLeft, self.text())
+        qp.end()
+
+
+class AmbianceDialog(QDialog):
+    """Conversation pour décrire l'éclairage voulu. Avec une clé API Anthropic, c'est
+    Claude qui répond ; sinon un interprète local comprend couleurs, ambiances,
+    effets, vitesse et luminosité. Chaque proposition s'applique tout de suite."""
+
+    def __init__(self, page):
+        super().__init__(page.win)
+        self.page = page
+        self.win = page.win
+        self.history = []
+        self.proposal = None
+        self.job = None
+        self.setWindowTitle(tr("Assistant d'ambiance"))
+        self.setMinimumSize(560, 600)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(22, 20, 22, 18)
+        lay.setSpacing(12)
+        head = QHBoxLayout()
+        col = QVBoxLayout()
+        col.setSpacing(4)
+        col.addWidget(mono_label("✦ " + tr("Assistant d'ambiance"), TEAL, 8.2))
+        t = QLabel(tr("Décris l'éclairage que tu veux"))
+        t.setObjectName("pageTitle")
+        t.setStyleSheet("font-size: 17pt;")
+        col.addWidget(t)
+        head.addLayout(col, 1)
+        self.mode = StatusPill()
+        head.addWidget(self.mode, 0, Qt.AlignTop)
+        lay.addLayout(head)
+
+        self.chat_box = QWidget()
+        self.chat = QVBoxLayout(self.chat_box)
+        self.chat.setContentsMargins(0, 0, 6, 0)
+        self.chat.setSpacing(10)
+        self.chat.addStretch(1)
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QFrame.NoFrame)
+        self.scroll.setWidget(self.chat_box)
+        lay.addWidget(self.scroll, 1)
+
+        row = QHBoxLayout()
+        self.input = QLineEdit()
+        self.input.setPlaceholderText(tr("Ex. : un fondu lent bleu nuit et violet, comme une aurore"))
+        self.input.returnPressed.connect(self.send)
+        self.send_btn = QPushButton(tr("Envoyer"))
+        self.send_btn.setObjectName("primary")
+        self.send_btn.clicked.connect(self.send)
+        row.addWidget(self.input, 1)
+        row.addWidget(self.send_btn)
+        lay.addLayout(row)
+
+        foot = QHBoxLayout()
+        self.save_btn = QPushButton(tr("Enregistrer comme préréglage"))
+        self.save_btn.setEnabled(False)
+        self.save_btn.clicked.connect(self.save)
+        keys = QPushButton(tr("Clé IA…"))
+        keys.setObjectName("linkBtn")
+        keys.setCursor(Qt.PointingHandCursor)
+        keys.clicked.connect(self.set_key)
+        close = QPushButton(tr("Fermer"))
+        close.clicked.connect(self.accept)
+        foot.addWidget(keys)
+        foot.addStretch(1)
+        foot.addWidget(self.save_btn)
+        foot.addWidget(close)
+        lay.addLayout(foot)
+        self._mode_text()
+        self.bubble(tr("Dis-moi l'ambiance voulue : une fête, Noël, « océan calme », "
+                       "« rouge et or qui respire doucement »… Je l'applique tout de suite, "
+                       "et tu peux affiner : « plus lent », « plus sombre », « ajoute du rose »."),
+                    False)
+
+    def _mode_text(self):
+        if self.win.cfg.data.get("ai_key"):
+            self.mode.setText(tr("IA Claude"), "ok")
+        else:
+            self.mode.setText(tr("Hors ligne"), "wait")
+            self.mode.setToolTip(tr("Sans clé API, un interprète local comprend les couleurs, "
+                                    "les ambiances et les vitesses. Ajoute une clé Anthropic "
+                                    "(« Clé IA… ») pour des demandes libres."))
+
+    def bubble(self, text: str, user: bool, colors=None):
+        w = QFrame()
+        w.setStyleSheet(
+            "QFrame { border-radius: 10px; border: 1px solid %s; background: %s; }"
+            % (("rgba(143,227,218,0.45)", "rgba(143,227,218,0.07)") if user
+               else ("rgba(255,255,255,0.09)", "rgba(255,255,255,0.025)")))
+        bl = QVBoxLayout(w)
+        bl.setContentsMargins(12, 9, 12, 10)
+        bl.setSpacing(6)
+        lab = QLabel(text)
+        lab.setWordWrap(True)
+        lab.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        lab.setStyleSheet("border: none; background: transparent;")
+        bl.addWidget(lab)
+        if colors:
+            bl.addWidget(ColorDots(colors))
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        if user:
+            row.addStretch(1)
+            row.addWidget(w, 4)
+        else:
+            row.addWidget(w, 4)
+            row.addStretch(1)
+        self.chat.insertLayout(self.chat.count() - 1, row)
+        QTimer.singleShot(30, lambda: self.scroll.verticalScrollBar().setValue(
+            self.scroll.verticalScrollBar().maximum()))
+
+    def send(self):
+        text = self.input.text().strip()
+        if not text or (self.job is not None and self.job.isRunning()):
+            return
+        self.input.clear()
+        self.bubble(text, True)
+        self.history.append({"role": "user", "content": text})
+        self.send_btn.setEnabled(False)
+        self.mode.setText(tr("Réflexion…"), "wait")
+        cfg = self.win.cfg.data
+        self.job = AiJob(cfg.get("ai_key", ""), cfg.get("ai_model", AI_DEFAULT_MODEL),
+                         self.history, self.page.params(), text, self)
+        self.job.done.connect(self._answer)
+        self.job.start()
+
+    def _answer(self, reply, preset, error):
+        self.send_btn.setEnabled(True)
+        self._mode_text()
+        if error:
+            self.bubble(f"{tr('IA indisponible')} ({error}). {tr('Réponse de l’interprète local')} :",
+                        False)
+        self.history.append({"role": "assistant", "content": json.dumps(
+            {"reply": reply, **(preset or {})}, ensure_ascii=False)})
+        self.bubble(reply or "…", False, preset["colors"] if preset else None)
+        if preset:
+            self.proposal = preset
+            self.save_btn.setEnabled(True)
+            self.page.apply_preset(preset)
+
+    def save(self):
+        if self.proposal:
+            self.page.save_preset(dict(self.proposal))
+
+    def set_key(self):
+        key, ok = QInputDialog.getText(
+            self, tr("Clé IA"),
+            tr("Clé API Anthropic (console.anthropic.com), payante à l'usage. Laisse vide "
+               "pour l'interprète local. Elle reste sur ce PC, dans la config de Luminescent."),
+            QLineEdit.Password, self.win.cfg.data.get("ai_key", ""))
+        if ok:
+            self.win.cfg["ai_key"] = key.strip()
+            self._mode_text()
 
 
 class LangToggle(QFrame):
@@ -3120,15 +3738,19 @@ class GlobalPage(QWidget):
         off_btn = QPushButton(tr("Tout éteindre"))
         off_btn.setObjectName("danger")
         off_btn.clicked.connect(win.all_off)
-        self.run_btn = QPushButton(tr("Appliquer"))
-        self.run_btn.setObjectName("primary")
-        self.run_btn.setToolTip("Ctrl+Entrée")
-        self.run_btn.clicked.connect(self.run)
-        for b in (self.stop_btn, off_btn, self.run_btn):
+        self.live = StatusPill()
+        self.live.setText(tr("Live"), "ok")
+        self.live.setToolTip(tr("Chaque réglage s'applique tout de suite"))
+        self.live.setMinimumHeight(40)
+        for b in (self.stop_btn, off_btn):
             b.setMinimumHeight(40)
         lay.addLayout(page_header(tr("01 — effet global"), tr("Tout l'éclairage"),
                                   tr("Un seul effet, synchronisé sur les appareils choisis."),
-                                  (self.stop_btn, off_btn, self.run_btn)))
+                                  (self.stop_btn, off_btn, self.live)))
+        self._loading = False
+        self._live_timer = QTimer(self)
+        self._live_timer.setSingleShot(True)
+        self._live_timer.timeout.connect(lambda: self.run(quiet=True))
         run_key = QShortcut(QKeySequence("Ctrl+Return"), self)
         run_key.setContext(Qt.WidgetWithChildrenShortcut)
         run_key.activated.connect(self.run)
@@ -3145,6 +3767,13 @@ class GlobalPage(QWidget):
             self.effect.addItem(tr(label), key)
         self.effect.currentIndexChanged.connect(self._effect_changed)
         bl.addWidget(self.effect)
+        bl.addSpacing(4)
+        bl.addWidget(mono_label(tr("Préréglages")))
+        self.presets_box = QWidget()
+        self.presets_flow = FlowLayout(self.presets_box, 8)
+        bl.addWidget(self.presets_box)
+        self._seed_presets()
+        self.rebuild_presets()
 
         row = QHBoxLayout()
         row.setSpacing(34)
@@ -3156,6 +3785,7 @@ class GlobalPage(QWidget):
         for i, c in enumerate(self.DEFAULT_COLORS):
             b = ColorButton(c, size=46)
             b.colorChanged.connect(self._color_changed)
+            b.colorChanged.connect(self.schedule_apply)
             b.clicked.connect(lambda _=False, i=i: self._select_swatch(i))
             b.removeRequested.connect(lambda i=i: self._remove_color(i))
             cell = SwatchCell(b)
@@ -3187,6 +3817,8 @@ class GlobalPage(QWidget):
         scol.setSpacing(18)
         self.speed = LabeledSlider(tr("Vitesse"), 35, TEAL)
         self.bright = LabeledSlider(tr("Luminosité"), 100, LAV)
+        self.speed.valueChanged.connect(self.schedule_apply)
+        self.bright.valueChanged.connect(self.schedule_apply)
         scol.addWidget(self.speed)
         scol.addWidget(self.bright)
         scol.addStretch(1)
@@ -3206,6 +3838,111 @@ class GlobalPage(QWidget):
         lay.addStretch(1)
         self._select_swatch(0)
         self._effect_changed()
+
+    # --- application immédiate ---
+    def schedule_apply(self, *_):
+        """Chaque réglage s'applique tout seul, 300 ms après le dernier geste."""
+        if self._loading or not self.win.backend.devices:
+            return
+        self._live_timer.start(300)
+        self.mark_active_preset()
+
+    # --- préréglages ---
+    def _seed_presets(self):
+        """Au premier lancement : l'ambiance en cours devient « Mon ambiance »."""
+        cfg = self.win.cfg
+        if "fx_presets" in cfg.data:
+            return
+        mine = []
+        last = (cfg.data.get("last_state") or {}).get("global") or {}
+        if last.get("effect") == "fade" and last.get("colors"):
+            p = clean_preset({"name": tr("Mon ambiance"), "effect": "fade",
+                              "colors": ["#%02X%02X%02X" % tuple(c) for c in last["colors"]],
+                              "speed": last.get("speed", 35),
+                              "brightness": last.get("brightness", 100)})
+            if p:
+                mine.append(p)
+        cfg["fx_presets"] = mine
+
+    def rebuild_presets(self):
+        while self.presets_flow.count():
+            it = self.presets_flow.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+        self.preset_chips = []
+        user = self.win.cfg.data.get("fx_presets", [])
+        for p in user + FX_PRESETS:
+            chip = PresetChip(p, user=p in user)
+            chip.clicked.connect(lambda _=False, p=p: self.apply_preset(p))
+            if p in user:
+                chip.setToolTip(tr("Clic droit : supprimer"))
+                chip.setContextMenuPolicy(Qt.CustomContextMenu)
+                chip.customContextMenuRequested.connect(lambda _pos, p=p: self.delete_preset(p))
+            self.presets_flow.addWidget(chip)
+            self.preset_chips.append(chip)
+        save = PresetChip({"name": "+  " + tr("Enregistrer")}, kind="save")
+        save.clicked.connect(self.save_current)
+        ai = PresetChip({"name": "✦  " + tr("Décrire une ambiance")}, kind="ai")
+        ai.clicked.connect(self.open_assistant)
+        self.presets_flow.addWidget(save)
+        self.presets_flow.addWidget(ai)
+        self.presets_box.updateGeometry()
+        self.mark_active_preset()
+
+    def _hex_params(self):
+        p = self.params()
+        return {"effect": p["effect"], "colors": ["#%02X%02X%02X" % tuple(c) for c in p["colors"]],
+                "speed": p["speed"], "brightness": p["brightness"]}
+
+    def mark_active_preset(self):
+        if not hasattr(self, "bright"):
+            return                      # page encore en construction
+        cur = self._hex_params()
+        for chip in getattr(self, "preset_chips", []):
+            pr = chip.preset
+            chip.active = (pr.get("effect") == cur["effect"]
+                           and [c.upper() for c in pr.get("colors", [])] == cur["colors"]
+                           and pr.get("speed") == cur["speed"])
+            chip.update()
+
+    def apply_preset(self, preset: dict):
+        p = clean_preset(preset)
+        if p is None:
+            return
+        self.set_params({"effect": p["effect"], "colors": [hex_to_rgb(c) for c in p["colors"]],
+                         "speed": p["speed"], "brightness": p["brightness"]})
+        self.schedule_apply()
+        self.win.notify(f"{tr('Préréglages')} : {tr(p['name'])}")
+
+    def save_preset(self, preset: dict):
+        p = clean_preset(preset)
+        if p is None:
+            return
+        name, ok = QInputDialog.getText(self, tr("Enregistrer"), tr("Nom du préréglage"),
+                                        QLineEdit.Normal, tr(p["name"]))
+        if not ok or not name.strip():
+            return
+        p["name"] = name.strip()[:40]
+        user = [x for x in self.win.cfg.data.get("fx_presets", []) if x.get("name") != p["name"]]
+        self.win.cfg["fx_presets"] = [p] + user
+        self.rebuild_presets()
+        self.win.notify(f"{tr('Préréglage enregistré')} : {p['name']}")
+
+    def save_current(self):
+        self.save_preset(dict(self._hex_params(), name=tr("Mon ambiance")))
+
+    def delete_preset(self, preset: dict):
+        if QMessageBox.question(self, tr("Préréglages"),
+                                f"{tr('Supprimer ce préréglage ?')}\n\n{preset.get('name', '')}") \
+                != QMessageBox.Yes:
+            return
+        self.win.cfg["fx_presets"] = [x for x in self.win.cfg.data.get("fx_presets", [])
+                                      if x != preset]
+        self.rebuild_presets()
+
+    def open_assistant(self):
+        dlg = AmbianceDialog(self)
+        dlg.exec()
 
     # --- état ---
     def effect_key(self):
@@ -3227,6 +3964,14 @@ class GlobalPage(QWidget):
         }
 
     def set_params(self, p):
+        self._loading = True
+        try:
+            self._set_params(p)
+        finally:
+            self._loading = False
+        self.mark_active_preset()
+
+    def _set_params(self, p):
         i = self.effect.findData(p.get("effect", "static"))
         if i >= 0:
             self.effect.setCurrentIndex(i)
@@ -3257,6 +4002,8 @@ class GlobalPage(QWidget):
         self.speed.setEnabled(not static)
         self._color_changed()
         self.strip.update()
+        if hasattr(self, "_live_timer"):
+            self.schedule_apply()
 
     def _select_swatch(self, i):
         for j, b in enumerate(self.color_buttons):
@@ -3313,6 +4060,7 @@ class GlobalPage(QWidget):
                     meta += " · " + tr("couleur unique")
             row = DeviceRow(dev.name, meta)
             sw = row.switch
+            sw.clicked.connect(lambda _=False, d=dev: self._device_toggled(d))
             if n == 0:
                 sw.setEnabled(False)
             elif is_gpu(dev):
@@ -3351,21 +4099,42 @@ class GlobalPage(QWidget):
         else:
             self.stats.set(3, tr("Par défaut"), tr("animation d'origine"))
 
+    def _device_toggled(self, dev):
+        """Interrupteur d'un appareil : il rejoint l'effet ou s'éteint, sans rien d'autre à faire."""
+        if self.win.writes_blocked():
+            return
+        on = self.target_boxes[dev.name].isChecked()
+        self.run(quiet=True)
+        if not on:
+            try:
+                dev.set_custom_mode()
+                dev.set_color(RGBColor(0, 0, 0))
+            except Exception as exc:
+                self.win.notify(f"{dev.name} : {exc}", error=True)
+
     def selected_devices(self):
         return [d for d in self.win.backend.devices
                 if self.target_boxes.get(d.name) and self.target_boxes[d.name].isChecked()]
 
-    def run(self):
+    def run(self, quiet=False):
         devs = self.selected_devices()
-        if not devs:
-            self.win.notify(tr("Active au moins un appareil."))
-            return
         if self.win.writes_blocked():
+            return
+        if not devs:
+            self.win.engine.stop()
+            if not quiet:
+                self.win.notify(tr("Active au moins un appareil."))
+            self.refresh_tiles()
             return
         self.win.engine.start(devs, self.params(), self.win.cfg["fps"],
                               hw_first=self.win.cfg.data.get("hw_effects", True))
         key = self.effect_key()
         hw = self.win.engine.hw_devices
+        self.live.setText(tr("Live"), "ok")
+        if quiet:
+            self.win.remember_state()
+            self.refresh_tiles()
+            return
         if key in ("static", "off"):
             self.win.notify(tr("Effet appliqué."))
         elif hw and not self.win.engine.running:
@@ -3381,6 +4150,7 @@ class GlobalPage(QWidget):
 
     def stop(self):
         self.win.engine.stop()
+        self.live.setText(tr("En pause"), "wait")
         self.win.notify(tr("Animation arrêtée."))
         self.refresh_tiles()
 
@@ -6900,9 +7670,10 @@ class GlassRoot(QWidget):
                            rnd.random() * 6.28, 0.3 + rnd.random() * 0.9) for _ in range(70)]
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.update)
+        Ambient.get().add(self, lambda w: QRect(0, 44, w.width(), 5))
 
     def set_running(self, on: bool):
-        self.timer.stop()          # fond fixe : rien ne tourne en arrière-plan
+        self.timer.stop()          # fond fixe : seul le reflet du filet bouge
 
     def _glow_rect(self, p):
         from PySide6.QtCore import QRect
@@ -6959,6 +7730,7 @@ class GlassRoot(QWidget):
             qp.setBrush(g)
             qp.drawEllipse(QPointF(self.cursor), self.GLOW_R, self.GLOW_R)
         qp.fillRect(QRectF(0, 46, w, 1), QColor(255, 255, 255, 16))
+        sweep_line(qp, 0, w, 46.5, 10.0, 0.0, 170)
         qp.setClipping(False)
         qp.setBrush(Qt.NoBrush)
         qp.setPen(QPen(QColor(255, 255, 255, 26), 1))
@@ -7109,6 +7881,8 @@ class MainWindow(QMainWindow):
         self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.nav.setObjectName("nav")
         self.nav.setItemDelegate(NavDelegate(self.nav))
+        Ambient.get().add(self.nav.viewport(), lambda w: (
+            self.nav.visualItemRect(self.nav.currentItem()) if self.nav.currentItem() else QRect()))
         self.nav.setMouseTracking(True)
         self.nav.setUniformItemSizes(False)
         self.nav.currentRowChanged.connect(self._nav_changed)
@@ -7216,6 +7990,7 @@ class MainWindow(QMainWindow):
         l'appli ne redessine plus rien."""
         visible = self.isVisible() and not self.isMinimized()
         self.glass.animated = bool(self.cfg.data.get("animations", True))
+        Ambient.get().enabled = self.glass.animated
         self.glass.set_running(visible and self.isActiveWindow())
 
     def hideEvent(self, e):
@@ -7553,9 +8328,48 @@ class MainWindow(QMainWindow):
     def _nav_changed(self, row):
         if 0 <= row < self.stack.count():
             self.stack.setCurrentIndex(row)
+            page = self.stack.currentWidget()
+            if page is not None and Ambient.get().enabled:
+                self._fade_in(page)
             it = self.nav.item(row)
             if it is not None and hasattr(self, "titlebar"):
                 self.titlebar.set_crumb(it.text())
+
+    def _fade_in(self, page):
+        """La page qui s'affiche apparaît en fondu (220 ms)."""
+        from PySide6.QtWidgets import QGraphicsOpacityEffect
+        old = getattr(self, "_fade_anim", None)
+        if old is not None:
+            try:
+                old.stop()
+                self._fade_page.setGraphicsEffect(None)
+            except (RuntimeError, AttributeError):
+                pass
+        self._fade_page = page
+        eff = QGraphicsOpacityEffect(page)
+        eff.setOpacity(0.0)
+        page.setGraphicsEffect(eff)
+
+        def step(v):
+            try:
+                eff.setOpacity(float(v))
+            except RuntimeError:
+                pass
+
+        def done():
+            try:
+                page.setGraphicsEffect(None)
+            except RuntimeError:
+                pass
+        anim = QVariantAnimation(self)
+        anim.setStartValue(0.0)
+        anim.setEndValue(1.0)
+        anim.setDuration(220)
+        anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        anim.valueChanged.connect(step)
+        anim.finished.connect(done)
+        self._fade_anim = anim
+        anim.start()
 
     def engine_release(self, dev):
         """Arrête l'animation si elle pilote cet appareil."""

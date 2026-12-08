@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 2.1.0
+- **Plus besoin d'« Appliquer »** : sur « Tout l'éclairage », chaque réglage s'applique tout seul (effet, couleurs, vitesse, luminosité, préréglage), 300 ms après le dernier geste. Un témoin LIVE remplace le bouton ; « Arrêter » met en pause.
+- **Interrupteurs d'appareils immédiats** : allumé, l'appareil rejoint l'effet ; éteint, il s'éteint.
+- **Préréglages** : Phantum, Noël, Minuit, Aurore boréale, Coucher de soleil, Océan, Braise, Cyberpunk, Sakura, Forêt, Halloween. Ton fondu actuel est enregistré automatiquement comme « Mon ambiance ». « + Enregistrer » garde le réglage en cours ; clic droit sur un préréglage perso pour le supprimer.
+- **Assistant d'ambiance** (« ✦ Décrire une ambiance ») : tu écris ce que tu veux (« Noël », « fondu lent bleu nuit et violet », « plus sombre »…) et l'éclairage change tout de suite. Sans rien configurer, un interprète local comprend couleurs, ambiances, effets, vitesse et luminosité. Avec une clé API Anthropic (bouton « Clé IA… », payante à l'usage), c'est Claude qui répond aux demandes libres.
+- **Animations discrètes** : reflet qui glisse sur le filet des panneaux et sous la barre de titre, repère de navigation qui respire, chiffres qui défilent, fondu au changement de page. Coupées avec l'option « Animations » des Réglages, et à l'arrêt quand la fenêtre n'est pas active.
+
 ## 2.0.0
 - **Nouvelle interface « Signal »** (validée sur maquette) :
   - fond noir avec grille fine et deux lueurs (turquoise, lavande), panneaux à filet fin, une seule couleur d'accent ;
