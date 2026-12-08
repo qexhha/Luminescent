@@ -28,13 +28,18 @@ Panneau de contrôle de l'éclairage RGB du PC et de l'écran LCD de la carte gr
 ### Onglet Son (1.6)
 - **Musique** : titre, pochette, lecture/pause, précédent, suivant, barre de progression et coupure du son de la musique. Pour le titre et la pochette, relance `installer.bat` une fois (modules `winrt`).
 - **Enceintes** : volume de la sortie Voicemeeter des Altec (trouvée automatiquement, sinon A1 ; modifiable dans l'onglet Téléphone). Voicemeeter doit être lancé.
+- **Recherche** (loupe du lecteur) : un style en un appui (Jazz, Lo-fi, Chill…) ou une recherche libre de titre, d'artiste ou de playlist sur YouTube Music ; le résultat se lance dans le navigateur du PC, après mise en pause du titre en cours.
 - **FR / EN** : sélecteur de langue en haut de la page.
 
 ## Mises à jour
 
-1. Dans Luminescent, ouvre **Réglages** et indique ton dépôt GitHub, par exemple `ton-pseudo/luminescent` (le dépôt doit être **public**).
-2. Pour publier une nouvelle version : sur github.com, ouvre le dépôt, **Add file**, puis **Upload files**. Dépose les fichiers modifiés (`luminescent.py` en général), et augmente le numéro dans `VERSION` (par exemple 1.0.0 puis 1.0.1). Valide avec **Commit changes**.
-3. Dans Luminescent, clique sur **Mettre à jour** (ou attends la vérification automatique au lancement). L'ancienne version est sauvegardée dans `.backup`, et les dépendances sont réinstallées si `requirements.txt` a changé.
+**Depuis la 1.6.1, il suffit de télécharger le zip** (`luminescent-x.y.z.zip`) envoyé par Claude. Luminescent repère le fichier dans tes Téléchargements et te propose de l'installer. Après un clic sur **Oui**, il :
+1. sauvegarde la version actuelle dans `.backup/<version>` ;
+2. installe les nouveaux fichiers et, si `requirements.txt` a changé, les modules Python ;
+3. fait le commit et le push sur GitHub (avec Git, ou celui de GitHub Desktop) ;
+4. redémarre.
+
+Si le push échoue (identifiants Git), le commit est prêt : un clic sur **Push** dans GitHub Desktop suffit. Le bouton **Mettre à jour** relance la recherche du zip ; avec un dépôt GitHub indiqué dans Réglages, il vérifie aussi le dépôt.
 
 Pour revenir à une version précédente : copie les fichiers depuis `.backup/<version>`, ou restaure-les depuis l'historique GitHub.
 

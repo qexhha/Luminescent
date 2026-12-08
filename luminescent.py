@@ -1266,6 +1266,161 @@ def pip_install_requirements() -> bool:
     return r.returncode == 0
 
 
+# --- Mise à jour par simple téléchargement du zip --------------------------
+
+UPDATE_DIRS_OK = ("assets/", "outils/")
+
+
+def downloads_dir() -> Path:
+    """Dossier Téléchargements de Windows (même s'il a été déplacé)."""
+    if sys.platform == "win32":
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows"
+                                r"\CurrentVersion\Explorer\User Shell Folders") as k:
+                raw = winreg.QueryValueEx(k, "{374DE290-123F-4565-9164-39C4925E467B}")[0]
+                p = Path(os.path.expandvars(str(raw)))
+                if p.is_dir():
+                    return p
+        except OSError:
+            pass
+    return Path.home() / "Downloads"
+
+
+def _zip_files(zf) -> dict:
+    """Fichiers de l'archive à installer : {chemin dans l'appli: nom dans le zip}."""
+    names = [n for n in zf.namelist() if not n.endswith("/")]
+    root = ""
+    if "luminescent.py" not in names:            # zip d'un dossier : on retire le dossier
+        tops = {n.split("/", 1)[0] for n in names}
+        if len(tops) == 1 and f"{next(iter(tops))}/luminescent.py" in names:
+            root = next(iter(tops)) + "/"
+    files = {}
+    for n in names:
+        rel = n[len(root):] if root and n.startswith(root) else n
+        if (not rel or rel.startswith(("/", "\\")) or ".." in rel.split("/") or ":" in rel
+                or "\\" in rel or rel.startswith((".git/", ".backup/"))):
+            continue
+        if "/" in rel and not rel.startswith(UPDATE_DIRS_OK):
+            continue
+        files[rel] = n
+    return files
+
+
+def zip_update_version(path: Path) -> str:
+    """Version contenue dans un zip de Luminescent, ou "" s'il n'en est pas un."""
+    import zipfile
+    try:
+        with zipfile.ZipFile(path) as zf:
+            files = _zip_files(zf)
+            if "luminescent.py" not in files or "VERSION" not in files:
+                return ""
+            return zf.read(files["VERSION"]).decode("utf-8", "replace").strip()[:20]
+    except (OSError, zipfile.BadZipFile, KeyError):
+        return ""
+
+
+def find_update_zip() -> tuple[Path | None, str]:
+    """Le zip de Luminescent le plus récent des Téléchargements, s'il est plus
+    récent que la version lancée."""
+    best, best_ver = None, APP_VERSION
+    try:
+        cands = [p for p in downloads_dir().glob("luminescent*.zip") if p.is_file()]
+    except OSError:
+        return None, ""
+    for p in sorted(cands, key=lambda x: x.stat().st_mtime, reverse=True)[:12]:
+        ver = zip_update_version(p)
+        if ver and version_tuple(ver) > version_tuple(best_ver):
+            best, best_ver = p, ver
+    return (best, best_ver) if best else (None, "")
+
+
+def install_zip_update(path: Path) -> tuple[str, bool]:
+    """Sauvegarde la version actuelle puis installe les fichiers du zip.
+    Renvoie (nouvelle version, dépendances modifiées ?)."""
+    import shutil
+    import zipfile
+    with zipfile.ZipFile(path) as zf:
+        files = _zip_files(zf)
+        if "luminescent.py" not in files:
+            raise RuntimeError("ce zip ne contient pas Luminescent")
+        old_req = (APP_DIR / "requirements.txt").read_bytes() \
+            if (APP_DIR / "requirements.txt").exists() else b""
+        backup = APP_DIR / ".backup" / APP_VERSION
+        for rel in files:
+            cur = APP_DIR / rel
+            if cur.is_file():
+                (backup / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(cur, backup / rel)
+        for rel, src in files.items():
+            dest = APP_DIR / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(zf.read(src))
+    new_ver = (APP_DIR / "VERSION").read_text("utf-8").strip()
+    new_req = (APP_DIR / "requirements.txt").read_bytes() \
+        if (APP_DIR / "requirements.txt").exists() else b""
+    return new_ver, new_req != old_req
+
+
+def find_git() -> str:
+    """git du système, sinon celui livré avec GitHub Desktop."""
+    import shutil
+    g = shutil.which("git")
+    if g:
+        return g
+    base = Path(os.environ.get("LOCALAPPDATA", "")) / "GitHubDesktop"
+    found = sorted(base.glob("app-*/resources/app/git/cmd/git.exe"), reverse=True)
+    return str(found[0]) if found else ""
+
+
+def git_publish(version: str) -> tuple[bool, str]:
+    """Commit et push de la nouvelle version dans le dépôt de l'appli."""
+    if not (APP_DIR / ".git").exists():
+        return False, "pas de dépôt Git dans le dossier"
+    git = find_git()
+    if not git:
+        return False, "Git introuvable"
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+
+    def run(*args, timeout=30):
+        return subprocess.run([git, *args], cwd=str(APP_DIR), capture_output=True, text=True,
+                              env=env, timeout=timeout, creationflags=NO_WINDOW)
+    try:
+        run("add", "-A")
+        c = run("commit", "-m", f"Luminescent {version}")
+        if c.returncode != 0 and "nothing to commit" not in (c.stdout + c.stderr):
+            return False, "commit refusé : " + (c.stderr or c.stdout).strip()[:160]
+        p = run("push", timeout=90)
+        if p.returncode != 0:
+            LOG.warning("git push : %s", (p.stderr or p.stdout).strip())
+            return False, "commit fait, mais le push a échoué : clique sur Push dans GitHub Desktop"
+        return True, "envoyée sur GitHub"
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return False, f"Git : {exc}"
+
+
+class ZipUpdateJob(QThread):
+    """Installe un zip de mise à jour, ses dépendances et pousse le tout sur GitHub."""
+    done = Signal(str, bool, str, str)     # version, dépendances OK, état Git, erreur
+
+    def __init__(self, path: Path, parent=None):
+        super().__init__(parent)
+        self.path = path
+
+    def run(self):
+        try:
+            ver, req_changed = install_zip_update(self.path)
+        except Exception as exc:
+            LOG.error("Mise à jour par zip : %s", exc)
+            self.done.emit("", False, "", str(exc))
+            return
+        deps_ok = pip_install_requirements() if req_changed else True
+        ok, git_msg = git_publish(ver)
+        LOG.info("Mise à jour %s installée depuis %s (dépendances %s, Git : %s)", ver,
+                 self.path.name, "OK" if deps_ok else "en échec", git_msg)
+        self.done.emit(ver, deps_ok, git_msg, "")
+
+
 STARTUP_LINK = Path(os.environ.get("APPDATA", "")) / "Microsoft" / "Windows" / \
     "Start Menu" / "Programs" / "Startup" / "Luminescent.lnk"
 
@@ -3933,9 +4088,42 @@ input.vgain::-moz-range-thumb{background:var(--teal)}
 .vmute svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .vmute.on{border-color:rgba(243,139,160,.55);background:rgba(243,139,160,.09);color:var(--err)}
 .vm.off .vrow,.vm.off .vticks,.vm.off .vmute,.vm.off .vdb{opacity:.35;pointer-events:none}
+/* --- recherche YouTube Music --- */
+.scrim{position:fixed;inset:0;z-index:6;background:rgba(5,4,10,.6);opacity:0;pointer-events:none;transition:opacity .25s}
+.scrim.on{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:7;max-width:520px;margin:0 auto;max-height:84vh;overflow:auto;
+  padding:10px 16px calc(env(safe-area-inset-bottom) + 20px);border-radius:22px 22px 0 0;
+  background:#141122;border:1px solid rgba(195,166,240,.22);border-bottom:0;
+  box-shadow:0 -20px 60px rgba(0,0,0,.5);transform:translateY(105%);transition:transform .32s cubic-bezier(.2,.9,.3,1)}
+.sheet.on{transform:none}
+.shandle{width:40px;height:4px;border-radius:2px;background:rgba(255,255,255,.2);margin:0 auto 12px}
+.sbar{display:flex;align-items:center;gap:10px;padding:0 6px 0 14px;height:48px;border-radius:14px;
+  border:1px solid rgba(143,227,218,.35);background:rgba(0,0,0,.3);box-shadow:0 0 0 3px rgba(143,227,218,.08)}
+.sbar svg{width:18px;height:18px;flex:none;fill:none;stroke:var(--teal);stroke-width:2;stroke-linecap:round}
+.sbar input{flex:1;min-width:0;border:0;outline:0;background:none;color:var(--text);font-size:16px}
+.sbar input::-webkit-search-cancel-button{display:none}
+.sx{width:36px;height:36px;border:0;border-radius:10px;background:rgba(255,255,255,.06);color:var(--muted);cursor:pointer}
+.slabel{font:600 10px ui-monospace,Consolas,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:16px 2px 8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);border-radius:20px;padding:8px 13px;
+  font-size:13px;font-weight:600;color:#D8D6E6;cursor:pointer;transition:border-color .2s,background .2s,transform .12s}
+.chip:active{transform:scale(.95)}
+.chip.busy{border-color:var(--teal);background:rgba(143,227,218,.12);color:#fff}
+.chip.recent{font-weight:500;color:var(--muted);border-style:dashed}
+.results{display:flex;flex-direction:column;gap:2px}
+.res{display:flex;align-items:center;gap:12px;padding:8px;border-radius:12px;border:0;background:none;text-align:left;cursor:pointer;width:100%}
+.res:active{background:rgba(255,255,255,.06)}
+.res .th{width:50px;height:50px;border-radius:8px;flex:none;background:#2A2440 center/cover;position:relative}
+.res .th.pl::after{content:"♫";position:absolute;right:-4px;bottom:-4px;width:18px;height:18px;border-radius:6px;
+  display:grid;place-items:center;font-size:11px;color:#0F0C1A;background:var(--teal);box-shadow:0 0 0 2px #15122A}
+.res .tx{flex:1;min-width:0}
+.res b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.res small{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.res .kd{font:600 9px ui-monospace,Consolas,monospace;letter-spacing:.1em;color:var(--teal);flex:none}
+.sempty{color:var(--muted);font-size:13px;padding:10px 4px}
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 22px);transform:translateX(-50%) translateY(20px);
   opacity:0;transition:.25s;background:rgba(28,24,50,.96);border:1px solid rgba(195,166,240,.35);
-  padding:11px 16px;border-radius:14px;font-size:14px;z-index:5;max-width:90vw}
+  padding:11px 16px;border-radius:14px;font-size:14px;z-index:9;max-width:90vw}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 .veil{position:fixed;inset:0;z-index:4;display:none;place-items:center;text-align:center;
   background:rgba(7,6,13,.88);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);padding:30px}
@@ -4009,7 +4197,7 @@ input.vgain::-moz-range-thumb{background:var(--teal)}
         <div class="mseek"><input type="range" id="m_seek" min="0" max="100" step="0.5" value="0">
           <div class="mtimes"><span id="m_pos">0:00</span><span id="m_dur">0:00</span></div></div>
         <button class="mic fill" id="m_next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
-        <button class="mic" id="m_mute" aria-label="Mute"><svg viewBox="0 0 24 24" id="m_muteic"></svg></button>
+        <button class="mic" id="m_find" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
       </div>
       <div class="mnote" id="m_note"></div>
     </div>
@@ -4032,6 +4220,19 @@ input.vgain::-moz-range-thumb{background:var(--teal)}
   </section>
 </div>
 
+<div class="sheet" id="sheet">
+  <div class="shandle"></div>
+  <form class="sbar" id="sform">
+    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="q" type="search" autocomplete="off" enterkeyhint="search">
+    <button type="button" class="sx" id="s_close" aria-label="Close">✕</button>
+  </form>
+  <div class="slabel" data-i="styles"></div>
+  <div class="chips" id="chips"></div>
+  <div class="slabel" id="s_rlabel" style="display:none"></div>
+  <div class="results" id="results"></div>
+</div>
+<div class="scrim" id="scrim"></div>
 <div class="veil" id="veil"><div><div class="spin" id="vspin"></div><h2 id="vtitle"></h2><p id="vtext"></p></div></div>
 <div class="toast" id="toast"></div>
 
@@ -4067,7 +4268,9 @@ const I18N = {
   m_nothing: "Rien en lecture", m_hint: "Lance une musique sur le PC",
   m_keys: "Titre et pochette indisponibles : lance installer.bat sur le PC. Les boutons marchent quand même.",
   m_noseek: "Ce lecteur ne permet pas de se déplacer dans le titre.",
-  m_muted: "Musique coupée", m_unmuted: "Son de la musique rétabli",
+  styles: "Styles", recent: "Récents", results: "Résultats", find_ph: "Titre, artiste ou style…",
+  searching: "Recherche…", none: "Aucun résultat", playing: "Lecture : ", launching: "Lancement…",
+  s_down: "Recherche indisponible : relance installer.bat sur le PC.", playlist: "PLAYLIST", song: "TITRE",
   v_name: "Enceintes", v_mute: "Couper les enceintes", v_unmute: "Rétablir le son des enceintes",
   v_off: "Voicemeeter n'est pas lancé sur le PC"},
  en: {tab_pc: "PC", tab_son: "Sound", connecting: "connecting…", online: "online", offline: "offline",
@@ -4095,7 +4298,9 @@ const I18N = {
   m_nothing: "Nothing playing", m_hint: "Play some music on the PC",
   m_keys: "Title and artwork unavailable: run installer.bat on the PC. The buttons still work.",
   m_noseek: "This player doesn't allow seeking.",
-  m_muted: "Music muted", m_unmuted: "Music unmuted",
+  styles: "Styles", recent: "Recent", results: "Results", find_ph: "Song, artist or style…",
+  searching: "Searching…", none: "No results", playing: "Playing: ", launching: "Starting…",
+  s_down: "Search unavailable: run installer.bat on the PC.", playlist: "PLAYLIST", song: "SONG",
   v_name: "Speakers", v_mute: "Mute the speakers", v_unmute: "Unmute the speakers",
   v_off: "Voicemeeter isn't running on the PC"}
 };
@@ -4141,6 +4346,7 @@ function applyLang() {
   $("mac").textContent = mac || t("mac_na");
   $("v_name").textContent = t("v_name");
   renderStatus(); renderMedia(); renderVm();
+  if ($("sheet").classList.contains("on")) renderChips();
 }
 function setLang(l) { lang = l; store.set("lum_lang", l); applyLang(); }
 $("l_fr").onclick = () => setLang("fr"); $("l_en").onclick = () => setLang("en");
@@ -4273,23 +4479,25 @@ function renderMedia() {
   $("m_artist").textContent = has ? (s.artist || "") : t("m_hint");
   $("m_playic").innerHTML = has && s.playing ? ICON_PAUSE : ICON_PLAY;
   $("m_prev").disabled = has && s.can_prev === false; $("m_next").disabled = has && s.can_next === false;
-  $("m_muteic").innerHTML = s.muted ? ICON_MUTED : ICON_VOL;
-  $("m_mute").classList.toggle("on", !!s.muted);
   $("m_seek").disabled = !(has && s.can_seek);
   $("m_dur").textContent = has && s.duration ? mmss(s.duration) : "0:00";
   const p = curPos(); $("m_pos").textContent = mmss(p); paintSeek(p, has ? s.duration : 0);
   note.style.display = s.keys_only ? "block" : "none"; note.textContent = s.keys_only ? t("m_keys") : "";
 }
+function showArt(u) {
+  $("m_art").style.backgroundImage = u ? "url(" + u + ")" : "";
+  if (u) $("mus").style.setProperty("--art", "url(" + u + ")"); else $("mus").style.removeProperty("--art");
+}
 async function loadArt(id) {
-  if (!id) { artId = ""; $("m_art").style.backgroundImage = ""; $("mus").style.removeProperty("--art"); return; }
+  if (!id && M && M.available && M.art_url) { if (artId !== M.art_url) { artId = M.art_url; showArt(M.art_url); } return; }
+  if (!id) { artId = ""; showArt(""); return; }
   if (id === artId) return;
   artId = id;
   try {
     const r = await api("/api/media/art"); if (!r.ok) return;
     const u = URL.createObjectURL(await r.blob());
     if (artUrl) URL.revokeObjectURL(artUrl); artUrl = u;
-    $("m_art").style.backgroundImage = "url(" + u + ")";
-    $("mus").style.setProperty("--art", "url(" + u + ")");
+    showArt(u);
   } catch (e) {}
 }
 async function media() {
@@ -4304,7 +4512,6 @@ async function mcmd(cmd, value) {
     const r = await api("/api/media", {cmd, value});
     const s = await r.json();
     if (!r.ok) { toast(cmd === "seek" ? t("m_noseek") : (s.error || t("refused"))); }
-    else if (cmd === "mute" && s.muted != null) toast(t(s.muted ? "m_muted" : "m_unmuted"));
     if (s.media) { M = s.media; mAt = Date.now(); renderMedia(); loadArt(M.available ? M.art : ""); }
     else setTimeout(media, 350);
   } catch (e) { toast(t("unreachable")); }
@@ -4312,7 +4519,62 @@ async function mcmd(cmd, value) {
 $("m_play").onclick = () => { if (M && M.available) { M.playing = !M.playing; M.position = curPos(); mAt = Date.now(); renderMedia(); } mcmd("toggle"); };
 $("m_prev").onclick = () => mcmd("prev");
 $("m_next").onclick = () => mcmd("next");
-$("m_mute").onclick = () => mcmd("mute");
+/* ---------------- recherche YouTube Music ---------------- */
+const STYLES = [["Jazz", "Jazz", "jazz"], ["Lo-fi", "Lo-fi", "lofi hip hop"], ["Chill", "Chill", "chill"],
+  ["Pop", "Pop", "pop"], ["Rock", "Rock", "rock"], ["Électro", "Electronic", "electro"],
+  ["Rap FR", "French rap", "rap français"], ["Classique", "Classical", "classical"],
+  ["Ambient", "Ambient", "ambient"], ["Soul", "Soul", "soul"]];
+const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+let recents = [];
+try { recents = JSON.parse(store.get("lum_recent", "[]")) || []; } catch (e) { recents = []; }
+function renderChips() {
+  const box = $("chips"); box.innerHTML = "";
+  const add = (label, q, recent) => { const b = document.createElement("button"); b.className = "chip" + (recent ? " recent" : "");
+    b.textContent = label; b.onclick = () => recent ? (($("q").value = q), search(q)) : playStyle(b, q); box.appendChild(b); };
+  STYLES.forEach(st => add(lang === "fr" ? st[0] : st[1], st[2], false));
+  const known = STYLES.flat().map(x => x.toLowerCase());
+  recents.filter(q => known.indexOf(q.toLowerCase()) < 0).slice(0, 5).forEach(q => add(q, q, true));
+  $("q").placeholder = t("find_ph");
+}
+function openSheet() { renderChips(); $("sheet").classList.add("on"); $("scrim").classList.add("on"); setTimeout(() => $("q").focus(), 320); }
+function closeSheet() { $("sheet").classList.remove("on"); $("scrim").classList.remove("on"); $("q").blur(); }
+$("m_find").onclick = openSheet; $("s_close").onclick = closeSheet; $("scrim").onclick = closeSheet;
+async function playStyle(btn, q) {
+  btn.classList.add("busy"); toast(t("launching"));
+  await play({style: q});
+  btn.classList.remove("busy");
+}
+async function play(body) {
+  try {
+    const r = await api("/api/music/play", body); const s = await r.json();
+    if (!r.ok) { toast(r.status === 503 && lang === "en" ? t("s_down") : (s.error || t("refused"))); return; }
+    toast(t("playing") + s.title); closeSheet(); setTimeout(media, 2500); setTimeout(media, 6000);
+  } catch (e) { toast(t("unreachable")); }
+}
+async function search(q) {
+  q = q.trim(); if (!q) return;
+  recents = [q].concat(recents.filter(x => x.toLowerCase() !== q.toLowerCase())).slice(0, 5);
+  store.set("lum_recent", JSON.stringify(recents)); renderChips();
+  const box = $("results"); $("s_rlabel").style.display = "block"; $("s_rlabel").textContent = t("results");
+  box.innerHTML = "<div class='sempty'>" + t("searching") + "</div>";
+  try {
+    const r = await fetch("/api/music/search?q=" + encodeURIComponent(q), {headers: {"X-Token": K}, cache: "no-store"});
+    const s = await r.json();
+    if (!r.ok) { box.innerHTML = "<div class='sempty'>" + esc(lang === "en" ? t("s_down") : (s.error || t("s_down"))) + "</div>"; return; }
+    if (!s.results.length) { box.innerHTML = "<div class='sempty'>" + t("none") + "</div>"; return; }
+    box.innerHTML = "";
+    s.results.forEach(it => {
+      const b = document.createElement("button"); b.className = "res";
+      b.innerHTML = "<span class='th" + (it.kind === "playlist" ? " pl" : "") + "'></span><span class='tx'><b>" + esc(it.title) +
+        "</b><small>" + esc(it.sub) + (it.duration ? " · " + esc(it.duration) : "") + "</small></span><span class='kd'>" +
+        t(it.kind === "playlist" ? "playlist" : "song") + "</span>";
+      if (it.thumb && /^https:/.test(it.thumb)) b.querySelector(".th").style.backgroundImage = "url('" + it.thumb.replace(/'/g, "%27") + "')";
+      b.onclick = () => { toast(t("launching")); play({kind: it.kind, id: it.id}); };
+      box.appendChild(b);
+    });
+  } catch (e) { box.innerHTML = "<div class='sempty'>" + t("unreachable") + "</div>"; }
+}
+$("sform").onsubmit = e => { e.preventDefault(); search($("q").value); $("q").blur(); };
 $("m_seek").oninput = e => { seeking = true; $("m_pos").textContent = mmss(+e.target.value); paintSeek(+e.target.value, +e.target.max); };
 $("m_seek").onchange = e => { const v = +e.target.value; seeking = false;
   if (M) { M.position = v; mAt = Date.now(); } mcmd("seek", v); };
@@ -4421,7 +4683,7 @@ def uptime_seconds() -> int:
 # Musique (contrôles multimédias de Windows) et Voicemeeter, pour le téléphone
 # ---------------------------------------------------------------------------
 
-VK_MEDIA = {"toggle": 0xB3, "next": 0xB0, "prev": 0xB1, "mute": 0xAD}
+VK_MEDIA = {"toggle": 0xB3, "next": 0xB0, "prev": 0xB1}
 
 # Lecteurs connus : mot trouvé dans l'identifiant d'appli Windows → (nom, processus)
 MEDIA_APPS = (("brave", "Brave", "brave"), ("chrome", "Chrome", "chrome"),
@@ -4465,123 +4727,6 @@ def _secs(value) -> float:
         return float(value) / 10_000_000
     except (TypeError, ValueError):
         return 0.0
-
-
-# --- Son par application (API audio de Windows, sans module externe) --------
-
-def _app_volumes(keyword: str, mute: bool | None = None):
-    """Lit (mute=None) ou règle la coupure du son de chaque session audio dont le
-    processus contient `keyword`, sur toutes les sorties actives. Renvoie l'état
-    « coupé » trouvé, ou None si aucune session ne correspond."""
-    if sys.platform != "win32" or not keyword:
-        return None
-    import ctypes
-    import uuid
-    from ctypes import POINTER, byref, c_int, c_uint, c_ulong, c_void_p, wintypes
-
-    class GUID(ctypes.Structure):
-        _fields_ = [("a", c_ulong), ("b", ctypes.c_ushort), ("c", ctypes.c_ushort),
-                    ("d", ctypes.c_ubyte * 8)]
-
-    def guid(text):
-        g = GUID()
-        ctypes.memmove(byref(g), uuid.UUID(text).bytes_le, 16)
-        return g
-
-    def method(ptr, index, *argtypes):
-        vtbl = ctypes.cast(ptr, POINTER(POINTER(c_void_p))).contents
-        return ctypes.WINFUNCTYPE(ctypes.HRESULT, c_void_p, *argtypes)(vtbl[index])
-
-    clsid_enum = guid("BCDE0395-E52F-467C-8E3D-C4579291692E")
-    iid_enum = guid("A95664D2-9614-4F35-A746-DE8DB63617E6")
-    iid_mgr2 = guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F")
-    iid_ctl2 = guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D")
-    iid_vol = guid("87CE5498-68D6-44E5-9215-6DA47EF883D8")
-    ole32 = ctypes.windll.ole32
-    kernel32 = ctypes.windll.kernel32
-    kernel32.OpenProcess.restype = wintypes.HANDLE
-    held = []
-
-    def keep(p):
-        held.append(p)
-        return p
-
-    def proc_name(pid):
-        h = kernel32.OpenProcess(0x1000, False, pid)      # QUERY_LIMITED_INFORMATION
-        if not h:
-            return ""
-        try:
-            buf = ctypes.create_unicode_buffer(520)
-            size = c_ulong(520)
-            if kernel32.QueryFullProcessImageNameW(h, 0, buf, byref(size)):
-                return os.path.basename(buf.value).lower()
-            return ""
-        finally:
-            kernel32.CloseHandle(h)
-
-    init = ole32.CoInitializeEx(None, 0)                    # COINIT_MULTITHREADED
-    found = None
-    try:
-        enum = c_void_p()
-        hr = ole32.CoCreateInstance(byref(clsid_enum), None, 23, byref(iid_enum), byref(enum))
-        if hr != 0 or not enum.value:
-            return None
-        keep(enum)
-        coll = c_void_p()
-        method(enum, 3, c_int, c_ulong, POINTER(c_void_p))(enum, 0, 1, byref(coll))
-        keep(coll)
-        count = c_uint()
-        method(coll, 3, POINTER(c_uint))(coll, byref(count))
-        for i in range(count.value):
-            dev = c_void_p()
-            method(coll, 4, c_uint, POINTER(c_void_p))(coll, i, byref(dev))
-            keep(dev)
-            mgr = c_void_p()
-            try:
-                method(dev, 3, POINTER(GUID), c_ulong, c_void_p, POINTER(c_void_p))(
-                    dev, byref(iid_mgr2), 23, None, byref(mgr))
-            except OSError:
-                continue
-            keep(mgr)
-            senum = c_void_p()
-            method(mgr, 5, POINTER(c_void_p))(mgr, byref(senum))
-            keep(senum)
-            n = c_int()
-            method(senum, 3, POINTER(c_int))(senum, byref(n))
-            for j in range(n.value):
-                ctl = c_void_p()
-                method(senum, 4, c_int, POINTER(c_void_p))(senum, j, byref(ctl))
-                keep(ctl)
-                ctl2 = c_void_p()
-                method(ctl, 0, POINTER(GUID), POINTER(c_void_p))(ctl, byref(iid_ctl2), byref(ctl2))
-                keep(ctl2)
-                pid = c_ulong()
-                method(ctl2, 14, POINTER(c_ulong))(ctl2, byref(pid))
-                if not pid.value or keyword not in proc_name(pid.value):
-                    continue
-                vol = c_void_p()
-                method(ctl, 0, POINTER(GUID), POINTER(c_void_p))(ctl, byref(iid_vol), byref(vol))
-                keep(vol)
-                if mute is None:
-                    state = wintypes.BOOL()
-                    method(vol, 6, POINTER(wintypes.BOOL))(vol, byref(state))
-                    found = bool(state.value) if found is None else (found and bool(state.value))
-                else:
-                    method(vol, 5, wintypes.BOOL, c_void_p)(vol, bool(mute), None)
-                    found = bool(mute)
-        return found
-    except OSError as exc:
-        LOG.warning("Son par appli : %s", exc)
-        return None
-    finally:
-        for p in reversed(held):
-            try:
-                if p.value:
-                    method(p, 2)(p)                          # Release
-            except OSError:
-                pass
-        if init in (0, 1):
-            ole32.CoUninitialize()
 
 
 class MediaSession:
@@ -4727,6 +4872,11 @@ class MediaSession:
             return False
         if cmd == "toggle":
             ok = await session.try_toggle_play_pause_async()
+        elif cmd == "pause":
+            info = session.get_playback_info()
+            if info is None or int(info.playback_status) != 4:
+                return True                      # déjà en pause : rien à faire
+            ok = await session.try_pause_async()
         elif cmd == "next":
             ok = await session.try_skip_next_async()
         elif cmd == "prev":
@@ -4748,23 +4898,17 @@ class MediaSession:
         self._ready.wait(3)
         if not self.ok:
             return {"available": False, "keys_only": True,
-                    "reason": "Infos du titre indisponibles : " + (self.error or "chargement"),
-                    "muted": None}
+                    "reason": "Infos du titre indisponibles : " + (self.error or "chargement")}
         if time.monotonic() - self._fresh > 2.5:          # première demande : on lit tout de suite
             try:
                 asyncio.run_coroutine_threadsafe(self._refresh(), self._loop).result(3)
             except Exception as exc:
                 LOG.debug("Musique : %s", exc)
-        state = dict(self.state)
-        if state.get("available"):
-            state["muted"] = _app_volumes(media_app(state.get("aumid", ""))[1])
-        return state
+        return dict(self.state)
 
     def command(self, cmd: str, value=None) -> tuple[bool, str]:
         import asyncio
-        if cmd == "mute":
-            return self.toggle_mute()
-        if cmd not in ("toggle", "next", "prev", "seek"):
+        if cmd not in ("toggle", "pause", "next", "prev", "seek"):
             return False, "Commande inconnue."
         if self.ok:
             try:
@@ -4778,16 +4922,150 @@ class MediaSession:
         if cmd in VK_MEDIA:
             press_media_key(VK_MEDIA[cmd])
             return True, ""
+        if cmd == "pause":
+            return True, ""
         return False, "Lecteur indisponible."
 
-    def toggle_mute(self) -> tuple[bool, str]:
-        proc = media_app(self.state.get("aumid", ""))[1] if self.state.get("available") else ""
-        current = _app_volumes(proc)
-        if current is None:                                # pas trouvé : son du PC entier
-            press_media_key(VK_MEDIA["mute"])
-            return True, "Son du PC coupé ou rétabli."
-        _app_volumes(proc, not current)
-        return True, "Musique coupée." if not current else "Son de la musique rétabli."
+
+def _yt_id(value) -> str:
+    """Identifiant YouTube sûr (lettres, chiffres, - et _), sinon chaîne vide."""
+    v = str(value or "")
+    return v if 5 <= len(v) <= 80 and all(c.isalnum() or c in "-_" for c in v) else ""
+
+
+class MusicSearch:
+    """Recherche sur YouTube Music (module ytmusicapi, sans compte) et lancement du
+    résultat dans le navigateur par défaut du PC. Sert aussi de pochette de secours."""
+
+    def __init__(self):
+        self._yt = None
+        self.error = ""
+        self.lock = threading.Lock()
+        self._thumbs = {}
+
+    def _client(self):
+        if self._yt is None:
+            try:
+                from ytmusicapi import YTMusic
+            except Exception:
+                self.error = "module ytmusicapi absent : relance installer.bat"
+                return None
+            try:
+                self._yt = YTMusic(language="fr", location="FR")
+            except Exception as exc:
+                self.error = f"YouTube Music injoignable ({exc})"
+                return None
+        return self._yt
+
+    @staticmethod
+    def _thumb(item, size=100) -> str:
+        thumbs = [t for t in (item.get("thumbnails") or []) if t.get("url")]
+        if not thumbs:
+            return ""
+        big = [t for t in thumbs if (t.get("width") or 0) >= size]
+        pick = min(big, key=lambda t: t.get("width") or 0) if big else \
+            max(thumbs, key=lambda t: t.get("width") or 0)
+        return str(pick["url"])
+
+    @staticmethod
+    def _names(value) -> str:
+        if isinstance(value, list):
+            return ", ".join(str(a.get("name", "")) for a in value if isinstance(a, dict))
+        return str(value or "")
+
+    def _search(self, yt, q, kind, limit):
+        try:
+            return (yt.search(q, filter=kind, limit=limit) or [])[:limit]
+        except Exception as exc:
+            LOG.warning("YouTube Music : recherche %s impossible (%s)", kind, exc)
+            return []
+
+    def search(self, q: str, limit: int = 10):
+        """Playlists puis titres, ou None si la recherche est indisponible."""
+        yt = self._client()
+        if yt is None:
+            return None
+        with self.lock:
+            lists = self._search(yt, q, "featured_playlists", 3) or \
+                self._search(yt, q, "playlists", 3)
+            songs = self._search(yt, q, "songs", 7)
+        out = []
+        for it in lists:
+            pid = _yt_id(str(it.get("browseId") or it.get("playlistId") or "").removeprefix("VL"))
+            if pid:
+                count = it.get("itemCount")
+                sub = self._names(it.get("author"))
+                out.append({"kind": "playlist", "id": pid, "title": str(it.get("title", "")),
+                            "sub": f"{sub} · {count}" if count else sub,
+                            "thumb": self._thumb(it)})
+        for it in songs:
+            vid = _yt_id(it.get("videoId"))
+            if vid:
+                out.append({"kind": "song", "id": vid, "title": str(it.get("title", "")),
+                            "sub": self._names(it.get("artists")),
+                            "duration": str(it.get("duration") or ""),
+                            "thumb": self._thumb(it)})
+        return out[:limit]
+
+    def play(self, kind: str, ident: str, style: str = "") -> tuple[bool, str]:
+        """Ouvre un titre, une playlist, ou la meilleure playlist d'un style."""
+        yt = self._client()
+        title = ""
+        if style:
+            if yt is None:
+                return False, self.error
+            found = self.search(style) or []
+            first = next((r for r in found if r["kind"] == "playlist"), None) or \
+                next(iter(found), None)
+            if first is None:
+                return False, f"Rien trouvé pour « {style} »."
+            kind, ident, title = first["kind"], first["id"], first["title"]
+        ident = _yt_id(ident)
+        if not ident or kind not in ("song", "playlist"):
+            return False, "Choix invalide."
+        if kind == "song":
+            url = f"https://music.youtube.com/watch?v={ident}"
+        else:
+            url = f"https://music.youtube.com/watch?list={ident}"
+            if yt is not None:          # premier titre, pour que la lecture démarre seule
+                try:
+                    with self.lock:
+                        tracks = (yt.get_playlist(ident, limit=1) or {}).get("tracks") or []
+                    vid = _yt_id(tracks[0].get("videoId")) if tracks else ""
+                    if vid:
+                        url = f"https://music.youtube.com/watch?v={vid}&list={ident}"
+                except Exception as exc:
+                    LOG.debug("YouTube Music : playlist %s (%s)", ident, exc)
+        try:
+            if sys.platform == "win32":
+                os.startfile(url)
+            else:
+                import webbrowser
+                webbrowser.open(url)
+        except OSError as exc:
+            return False, f"Impossible d'ouvrir le navigateur ({exc})."
+        return True, title or ident
+
+    def thumb_for(self, title: str, artist: str) -> str:
+        """Pochette trouvée sur YouTube Music pour un titre (en arrière-plan, mise en cache)."""
+        key = (title, artist)
+        if key in self._thumbs:
+            return self._thumbs[key]
+        if len(self._thumbs) > 200:
+            self._thumbs.clear()
+        self._thumbs[key] = ""
+
+        def work():
+            yt = self._client()
+            if yt is None:
+                return
+            with self.lock:
+                found = self._search(yt, f"{title} {artist}".strip(), "songs", 1)
+            if found:
+                self._thumbs[key] = self._thumb(found[0], 400)
+
+        threading.Thread(target=work, daemon=True, name="luminescent-cover").start()
+        return ""
 
 
 class Voicemeeter:
@@ -4988,6 +5266,7 @@ class RemoteServer:
         self._media = None
         self._media_lock = threading.Lock()
         self.vm = Voicemeeter()
+        self.music = MusicSearch()
 
     @property
     def media(self) -> MediaSession:
@@ -4995,6 +5274,13 @@ class RemoteServer:
             if self._media is None:
                 self._media = MediaSession()
             return self._media
+
+    def media_state(self) -> dict:
+        """État du lecteur ; pochette de secours trouvée sur YouTube Music si besoin."""
+        state = self.media.snapshot()
+        if state.get("available") and not state.get("art") and state.get("title"):
+            state["art_url"] = self.music.thumb_for(state["title"], state.get("artist", ""))
+        return state
 
     def vm_bus(self):
         v = self.win.cfg.data.get("vm_bus")
@@ -5173,7 +5459,15 @@ class RemoteServer:
                 if url.path == "/api/status":
                     return self._json(200, server.status())
                 if url.path == "/api/media":
-                    return self._json(200, server.media.snapshot())
+                    return self._json(200, server.media_state())
+                if url.path == "/api/music/search":
+                    q = (parse_qs(url.query).get("q") or [""])[0].strip()[:80]
+                    if not q:
+                        return self._json(400, {"error": "Recherche vide."})
+                    found = server.music.search(q)
+                    if found is None:
+                        return self._json(503, {"error": server.music.error})
+                    return self._json(200, {"results": found})
                 if url.path == "/api/media/art":
                     art = server.media.art
                     return self._send(200, art, "image/jpeg") if art else self._send(404, "")
@@ -5187,7 +5481,7 @@ class RemoteServer:
                 if not self._authorized(self.headers.get("X-Token", "")):
                     return self._json(403, {"error": "Code d'accès invalide."})
                 path = urlparse(self.path).path
-                if path not in ("/api/action", "/api/media", "/api/audio"):
+                if path not in ("/api/action", "/api/media", "/api/audio", "/api/music/play"):
                     return self._json(404, {"error": "Inconnu."})
                 try:
                     n = min(int(self.headers.get("Content-Length", 0)), 4096)
@@ -5201,9 +5495,16 @@ class RemoteServer:
                     ok, msg = server.media.command(cmd, body.get("value"))
                     if not ok:
                         return self._json(409 if cmd == "seek" else 400, {"error": msg})
-                    state = server.media.snapshot()
-                    return self._json(200, {"ok": True, "message": msg, "media": state,
-                                            "muted": state.get("muted")})
+                    return self._json(200, {"ok": True, "message": msg,
+                                            "media": server.media_state()})
+                if path == "/api/music/play":
+                    server.media.command("pause")       # coupe le titre en cours d'abord
+                    ok, msg = server.music.play(str(body.get("kind", "")), str(body.get("id", "")),
+                                                str(body.get("style", ""))[:60])
+                    if not ok:
+                        return self._json(503, {"error": msg})
+                    LOG.info("Téléphone : lecture YouTube Music « %s »", msg)
+                    return self._json(200, {"ok": True, "title": msg})
                 if path == "/api/audio":
                     ok, msg = server.vm.command(str(body.get("cmd", "")), body.get("value"),
                                                 server.vm_bus())
@@ -5827,6 +6128,7 @@ class MainWindow(QMainWindow):
         self.update_job = None
         if self.cfg["update_repo"] and self.cfg["update_check"]:
             QTimer.singleShot(3000, lambda: self.check_update(silent=True))
+        self._watch_downloads()
 
     def showEvent(self, e):
         super().showEvent(e)
@@ -6253,15 +6555,87 @@ class MainWindow(QMainWindow):
         self.lcd_page.job = job
         job.start()
 
+    # --- mise à jour par zip téléchargé ---
+    def _watch_downloads(self):
+        from PySide6.QtCore import QFileSystemWatcher
+        self._zip_declined = set()
+        self._zip_job = None
+        self._zip_asking = False
+        self._zip_timer = QTimer(self)
+        self._zip_timer.setSingleShot(True)
+        self._zip_timer.timeout.connect(self._zip_poll)
+        folder = downloads_dir()
+        if folder.is_dir():
+            self._dl_watch = QFileSystemWatcher([str(folder)], self)
+            self._dl_watch.directoryChanged.connect(lambda _p: self._zip_timer.start(1500))
+        QTimer.singleShot(2500, self._zip_poll)
+
+    def _zip_poll(self, manual=False) -> bool:
+        """Propose le zip de Luminescent le plus récent des Téléchargements."""
+        if self._zip_asking or (self._zip_job is not None and self._zip_job.isRunning()):
+            return True
+        path, ver = find_update_zip()
+        if path is None or (ver in self._zip_declined and not manual):
+            return False
+        self._zip_asking = True
+        try:
+            if not self.isVisible():
+                self.showNormal()
+            self.raise_()
+            self.activateWindow()
+            r = QMessageBox.question(
+                self, "Mise à jour",
+                f"Luminescent {ver} est dans tes Téléchargements ({path.name}).\n\n"
+                "L'installer maintenant ? Luminescent sauvegarde la version actuelle, installe "
+                "les modules s'il en faut, envoie la version sur GitHub puis redémarre.")
+        finally:
+            self._zip_asking = False
+        if r != QMessageBox.Yes:
+            self._zip_declined.add(ver)
+            return True
+        if self.lcd_page.job is not None and self.lcd_page.job.isRunning():
+            self.notify("Attends la fin de l'envoi vers l'écran, puis clique sur Mettre à jour.",
+                        error=True)
+            return True
+        self._zip_job = ZipUpdateJob(path, self)
+        self._zip_job.done.connect(self._zip_done)
+        self._zip_job.start()
+        self.notify(f"Installation de la version {ver}…")
+        return True
+
+    def _zip_done(self, ver, deps_ok, git_msg, error):
+        if error:
+            QMessageBox.warning(self, "Mise à jour", f"Échec de la mise à jour : {error}\n\n"
+                                "La version actuelle n'a pas bougé ou est sauvegardée "
+                                "dans le dossier .backup.")
+            return
+        note = f"Version {ver} installée, {git_msg}."
+        if not deps_ok:
+            note += " Modules non installés : relance installer.bat."
+        self.notify(note + " Redémarrage…", error=not deps_ok)
+        QTimer.singleShot(2500, self._restart_app)
+
+    def _restart_app(self):
+        self.engine.stop()
+        self.stop_stats()
+        self.remote.stop()
+        self.backend.disconnect()
+        subprocess.Popen([sys.executable, str(APP_DIR / "luminescent.py")], cwd=str(APP_DIR))
+        QApplication.quit()
+
     # --- mises à jour ---
     def check_update(self, silent=False):
+        if not silent and self._zip_poll(manual=True):
+            return
         repo = self.cfg["update_repo"]
         if not repo:
             if not silent:
                 QMessageBox.information(
                     self, "Mettre à jour",
-                    "Indique ton dépôt GitHub dans Réglages (par exemple "
-                    "« ton-pseudo/luminescent »), puis réessaie.")
+                    f"Tu as la dernière version ({APP_VERSION}).\n\n"
+                    "Pour mettre à jour, télécharge simplement le zip envoyé par Claude : "
+                    "Luminescent le repère dans tes Téléchargements et te propose de "
+                    "l'installer.")
             return
         if self.update_job is not None and self.update_job.isRunning():
             return

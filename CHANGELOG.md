@@ -1,12 +1,18 @@
 # Historique des versions
 
+## 1.6.1
+- **Mise à jour en un clic** : télécharge le zip, Luminescent le repère dans tes Téléchargements et propose de l'installer. Il sauvegarde la version actuelle, installe les modules si besoin, fait le commit et le push sur GitHub, puis redémarre. Plus besoin d'extraire le zip, de lancer installer.bat ni de passer par GitHub Desktop (sauf si le push est refusé).
+- **Recherche musicale** sur le téléphone : la loupe du lecteur ouvre une recherche YouTube Music. Un appui sur un style (Jazz, Lo-fi, Chill, Rock, Électro…) lance directement une playlist ; la recherche libre liste playlists et titres. Le titre en cours est mis en pause avant. Les 5 dernières recherches restent en raccourci.
+- **Pochette de secours** : si le lecteur ne fournit pas sa pochette, Luminescent la retrouve sur YouTube Music d'après le titre et l'artiste.
+- Le bouton de sourdine du lecteur est retiré : celui des enceintes (Voicemeeter) suffit.
+
 ## 1.6.0
 - **Onglet Son sur le téléphone**, en plus de l'onglet PC :
   - **Musique** : le titre en cours (Brave, Spotify…) avec sa pochette, lecture/pause, titre précédent et suivant, barre de progression qu'on peut faire glisser, et coupure du son de la musique seule. Même source que le mini-lecteur de Brave : les contrôles multimédias de Windows.
   - **Enceintes (Voicemeeter)** : volume de la sortie Altec en dB, avec curseur, boutons −2/+2 dB et coupure. La sortie est trouvée toute seule (l'appareil nommé « Altec », sinon A1) ; elle peut être choisie dans l'onglet Téléphone de l'appli.
 - **Français / anglais** sur la page du téléphone : un sélecteur FR/EN en haut, retenu par le téléphone.
 - **Molette** : elle fait défiler la page au lieu de modifier le curseur, la liste ou le champ numérique survolé. Pour régler à la molette, clique d'abord sur le réglage.
-- Nouveaux modules (titre et pochette de la musique) : relance `installer.bat` une fois. Sans eux, les boutons de la musique marchent quand même.
+- Nouveaux modules (titre et pochette de la musique) : relance `installer.bat` une fois (inutile depuis la 1.6.1, qui les installe toute seule). Sans eux, les boutons de la musique marchent quand même.
 
 ## 1.5.2
 - **Redémarrer vers le BIOS** depuis le téléphone (double appui). À activer une fois dans l'onglet Téléphone : une tâche Windows est créée, avec une seule invite administrateur.
