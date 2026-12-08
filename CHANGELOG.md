@@ -1,5 +1,8 @@
 # Historique des versions
 
+## 2.3.1
+- **Onglet « Rig » sur le téléphone** : état de chaque ruban, allumer / éteindre, modes (Fixe, Respiration, Arc-en-ciel, Effets ruban), couleurs rapides + sélecteur, luminosité, vitesse, numéro d'effet, bouton « Reconnecter ». Les réglages du téléphone et ceux du PC restent synchronisés.
+
 ## 2.3.0
 - **Rubans du rig** (Lotus Lantern / BLEDOM, Bluetooth) : nouvelle page « Rubans du rig » pour piloter les deux rubans comme un groupe :
   - allumer / éteindre, couleur, luminosité, vitesse ;

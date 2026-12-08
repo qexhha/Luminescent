@@ -5951,12 +5951,30 @@ h1{font:600 17px/1 var(--disp);letter-spacing:.01em;margin:0}
 .lang button{border:0;background:none;padding:4px 7px;border-radius:6px;color:var(--muted);
   font:600 10px var(--mono);letter-spacing:.1em;cursor:pointer}
 .lang button.on{background:rgba(143,227,218,.16);color:var(--teal);box-shadow:inset 0 0 0 1px rgba(143,227,218,.45)}
-.tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;margin:18px 0 6px;padding:4px;border-radius:10px;
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:18px 0 6px;padding:4px;border-radius:10px;
   border:1px solid var(--line);background:rgba(9,9,14,.6)}
 .tabs button{border:1px solid transparent;background:none;padding:10px;border-radius:7px;font:600 11px var(--mono);
   letter-spacing:.14em;text-transform:uppercase;color:var(--muted);cursor:pointer;display:flex;align-items:center;
   justify-content:center;gap:8px;transition:.2s}
 .tabs button svg{width:15px;height:15px}
+@media(max-width:420px){.tabs button{padding:10px 4px;letter-spacing:.06em;gap:5px;font-size:10px}}
+.rstrip{display:flex;align-items:center;gap:10px;padding:6px 0;font:500 13px var(--mono)}
+.rstrip i{width:9px;height:9px;border-radius:50%;background:#6F6A88;flex:none}
+.rstrip.ok i{background:#7BE0A0;box-shadow:0 0 8px #7BE0A0}
+.rstrip.connecting i,.rstrip.lost i,.rstrip.busy i{background:#F3C27B}
+.rstrip small{margin-left:auto;color:var(--muted);font-size:11px;text-align:right}
+.rmodes{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:14px 0 4px}
+.rmodes button{padding:11px 6px;border-radius:9px;border:1px solid var(--line);background:rgba(255,255,255,.02);
+  color:var(--muted);font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+.rmodes button.on{color:#fff;border-color:rgba(143,227,218,.65);background:rgba(143,227,218,.12)}
+.rsec{margin-top:16px;position:relative}
+.rsec>span{font:600 10px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.rsec>b{position:absolute;right:0;top:0;font:500 11px var(--mono);color:var(--teal)}
+.rcols{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+.rcols button,.rcols label{width:38px;height:38px;border-radius:50%;border:2px solid rgba(255,255,255,.18);padding:0;cursor:pointer;position:relative;overflow:hidden}
+.rcols button.on{border-color:#fff;box-shadow:0 0 0 3px rgba(143,227,218,.35)}
+.rcols label{background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red)}
+.rcols input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
 .tabs button.on{color:#fff;border-color:transparent;
   background:linear-gradient(#0E1418,#0E1418) padding-box,conic-gradient(from var(--a),var(--teal),var(--peri) 30%,var(--lav) 55%,rgba(143,227,218,.15) 75%,var(--teal)) border-box;
   animation:rot 4s linear infinite;box-shadow:0 0 22px rgba(143,227,218,.14)}
@@ -6208,6 +6226,7 @@ input.vgain::-webkit-slider-runnable-track{background:
   <nav class="tabs">
     <button id="t_pc" data-tab="pc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.6a8 8 0 1 0 11.4 0"/></svg><span data-i="tab_pc"></span></button>
     <button id="t_scr" data-tab="scr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span data-i="tab_scr"></span></button>
+    <button id="t_rig" data-tab="rig"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/></svg><span data-i="tab_rig"></span></button>
     <button id="t_son" data-tab="son"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg><span data-i="tab_son"></span></button>
   </nav>
 
@@ -6242,6 +6261,24 @@ input.vgain::-webkit-slider-runnable-track{background:
   </div>
 
   <div class="wol card" id="wol"></div>
+  </section>
+
+  <section class="page" id="p_rig">
+    <div class="kick"><span class="lbl">01 — <span data-i="k_rig"></span></span><span class="lbl" id="r_count"></span></div>
+    <div class="card" id="r_card" style="margin-top:0">
+      <div id="r_strips"></div>
+      <button class="vmute" id="r_power"></button>
+      <div class="rmodes" id="r_modes"></div>
+      <div class="rsec" id="r_colors_s"><span data-i="r_color"></span>
+        <div class="rcols" id="r_colors"></div></div>
+      <div class="rsec"><span data-i="r_bright"></span><b id="r_bv">100%</b>
+        <input type="range" id="r_bright" min="0" max="100" step="1" value="100"></div>
+      <div class="rsec" id="r_speed_s"><span data-i="r_speed"></span><b id="r_sv">50%</b>
+        <input type="range" id="r_speed" min="0" max="100" step="1" value="50"></div>
+      <div class="rsec" id="r_fx_s"><span data-i="r_fx"></span><b id="r_fv">1</b>
+        <input type="range" id="r_fx" min="1" max="22" step="1" value="1"></div>
+      <button class="vmute" id="r_retry" data-i="r_retry" style="display:none"></button>
+    </div>
   </section>
 
   <section class="page" id="p_son">
@@ -6332,7 +6369,13 @@ const $ = id => document.getElementById(id);
 const store = {get(k, d) { try { return localStorage.getItem(k) || d; } catch (e) { return d; } },
                set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }};
 const I18N = {
- fr: {tab_pc: "PC", tab_son: "Son", tab_scr: "Écran", k_screen: "écran", k_pad: "pavé tactile", z_fit: "tout",
+ fr: {
+  tab_rig: "Rig", k_rig: "rubans du rig", r_on: "Rubans allumés", r_color: "couleur", r_bright: "luminosité", r_speed: "vitesse",
+  r_fx: "effet", r_none: "Aucun ruban configuré.", r_retry: "Reconnecter les rubans", r_retrying: "Reconnexion…",
+  rs_idle: "en attente", rs_connecting: "connexion…", rs_ok: "connecté", rs_busy: "occupé (ferme Lotus Lantern)",
+  rs_lost: "hors de portée", rs_disabled: "désactivé", rm_static: "Fixe", rm_breathe: "Respiration",
+  rm_rainbow: "Arc-en-ciel", rm_builtin: "Effets ruban",
+  tab_pc: "PC", tab_son: "Son", tab_scr: "Écran", k_screen: "écran", k_pad: "pavé tactile", z_fit: "tout",
   v_hint: "pincer : zoom · glisser : se déplacer<br>toucher : clic · appui long : clic droit",
   pad_hint: "1 doigt : souris · toucher : clic<br>2 doigts : défiler · clic droit<br>appui long : glisser",
   click_l: "clic", click_r: "clic droit", kbd: "clavier",
@@ -6368,7 +6411,13 @@ const I18N = {
   s_down: "Recherche indisponible : relance installer.bat sur le PC.", playlist: "PLAYLIST", song: "TITRE",
   v_name: "Enceintes", v_mute: "Couper les enceintes", v_unmute: "Rétablir le son des enceintes",
   v_off: "Voicemeeter n'est pas lancé sur le PC"},
- en: {tab_pc: "PC", tab_son: "Sound", tab_scr: "Screen", k_screen: "screen", k_pad: "touchpad", z_fit: "fit",
+ en: {
+  tab_rig: "Rig", k_rig: "rig strips", r_on: "Strips on", r_color: "colour", r_bright: "brightness", r_speed: "speed",
+  r_fx: "effect", r_none: "No strip set up.", r_retry: "Reconnect strips", r_retrying: "Reconnecting…",
+  rs_idle: "waiting", rs_connecting: "connecting…", rs_ok: "connected", rs_busy: "busy (close Lotus Lantern)",
+  rs_lost: "out of range", rs_disabled: "disabled", rm_static: "Solid", rm_breathe: "Breathe",
+  rm_rainbow: "Rainbow", rm_builtin: "Strip effects",
+  tab_pc: "PC", tab_son: "Sound", tab_scr: "Screen", k_screen: "screen", k_pad: "touchpad", z_fit: "fit",
   v_hint: "pinch: zoom · drag: move around<br>tap: click · long press: right click",
   pad_hint: "1 finger: mouse · tap: click<br>2 fingers: scroll · right click<br>long press: drag",
   click_l: "click", click_r: "right click", kbd: "keyboard",
@@ -6446,12 +6495,14 @@ $("l_fr").onclick = () => setLang("fr"); $("l_en").onclick = () => setLang("en")
 
 function setTab(name) {
   tab = name; store.set("lum_tab", name);
-  for (const n of ["pc", "son", "scr"]) {
+  for (const n of ["pc", "rig", "son", "scr"]) {
     $("t_" + n).classList.toggle("on", name === n); $("p_" + n).classList.toggle("on", name === n);
   }
   if (name === "son") { media(); audio(); }
+  if (name === "rig") rigLoad();
   if (name === "scr") shotLoop();
 }
+$("t_rig").onclick = () => setTab("rig");
 $("t_pc").onclick = () => setTab("pc"); $("t_son").onclick = () => setTab("son"); $("t_scr").onclick = () => setTab("scr");
 
 function renderStatus() {
@@ -6715,6 +6766,62 @@ $("v_gain").onchange = e => { clearTimeout(vTimer); vDrag = false; vcmd("gain", 
 $("v_minus").onclick = () => { if (V && V.gain != null) paintGain(V.gain = Math.max(-60, V.gain - 2)); vcmd("step", -2); };
 $("v_plus").onclick = () => { if (V && V.gain != null) paintGain(V.gain = Math.min(12, V.gain + 2)); vcmd("step", 2); };
 $("v_mute").onclick = () => { if (V && V.available) { V.mute = !V.mute; renderVm(); } vHold = Date.now() + 1500; vcmd("mute"); };
+
+/* ---------------- rubans du rig ---------------- */
+let R = null, rHold = 0, rTimer = 0;
+const R_MODES = ["static", "breathe", "rainbow", "builtin"];
+const R_COLORS = [[255,255,255],[255,40,40],[255,120,0],[255,210,0],[40,220,80],[0,220,220],[40,90,255],[91,45,209],[220,40,200]];
+const hex = c => "#" + c.map(v => v.toString(16).padStart(2, "0")).join("");
+function renderRig() {
+  const s = R; if (!s) return;
+  const L = s.look;
+  $("r_count").textContent = s.strips.filter(x => x.state === "ok").length + "/" + s.strips.length;
+  $("r_strips").innerHTML = s.strips.map(x => "<div class='rstrip " + x.state + "'><i></i><span>" + x.name +
+    "</span><small>" + t("rs_" + x.state) + "</small></div>").join("") || "<small>" + t("r_none") + "</small>";
+  $("r_retry").style.display = s.strips.some(x => x.enabled && x.state !== "ok") ? "" : "none";
+  const pw = $("r_power"); pw.classList.toggle("on", L.power);
+  pw.innerHTML = "<span class='grow'>" + t("r_on") + "</span><span class='sw" + (L.power ? " on" : "") +
+    "'><em>" + (L.power ? "ON" : "OFF") + "</em><i></i></span>";
+  $("r_modes").innerHTML = R_MODES.map(m => "<button data-m='" + m + "' class='" + (L.mode === m ? "on" : "") + "'>" + t("rm_" + m) + "</button>").join("");
+  $("r_colors_s").style.display = (L.mode === "static" || L.mode === "breathe") ? "" : "none";
+  $("r_speed_s").style.display = L.mode === "static" ? "none" : "";
+  $("r_fx_s").style.display = L.mode === "builtin" ? "" : "none";
+  const cur = hex(L.color);
+  $("r_colors").innerHTML = R_COLORS.map(c => "<button data-c='" + c.join(",") + "' style='background:" + hex(c) + "' class='" +
+    (hex(c) === cur ? "on" : "") + "'></button>").join("") +
+    "<label><input type='color' id='r_pick' value='" + cur + "'></label>";
+  const sl = (id, v, label, suffix) => { if (!rDragging) { $(id).value = v; $(id).style.setProperty("--p", ((v - $(id).min) / ($(id).max - $(id).min) * 100) + "%"); } };
+  sl("r_bright", L.brightness); sl("r_speed", L.speed); sl("r_fx", L.builtin);
+  $("r_bv").textContent = $("r_bright").value + "%"; $("r_sv").textContent = $("r_speed").value + "%"; $("r_fv").textContent = $("r_fx").value;
+}
+let rDragging = false;
+async function rigLoad() {
+  try { const r = await api("/api/rig"); if (!r.ok || Date.now() < rHold) return; R = await r.json(); renderRig(); } catch (e) {}
+}
+async function rigSend(look) {
+  if (!R) return;
+  Object.assign(R.look, look); rHold = Date.now() + 1500; renderRig();
+  try {
+    const r = await api("/api/rig", {cmd: "set", look}); const s = await r.json();
+    if (!r.ok) toast(s.error || t("refused"));
+    if (s.rig) { R = s.rig; if (!rDragging) renderRig(); }
+  } catch (e) { toast(t("unreachable")); }
+}
+$("r_power").onclick = () => R && rigSend({power: !R.look.power});
+$("r_modes").onclick = e => { const b = e.target.closest("button"); if (b) rigSend({mode: b.dataset.m}); };
+$("r_colors").onclick = e => { const b = e.target.closest("button"); if (b) rigSend({color: b.dataset.c.split(",").map(Number)}); };
+$("r_colors").addEventListener("input", e => { if (e.target.id !== "r_pick") return;
+  const v = e.target.value; clearTimeout(rTimer);
+  rTimer = setTimeout(() => rigSend({color: [1, 3, 5].map(i => parseInt(v.slice(i, i + 2), 16))}), 150); });
+for (const [id, key] of [["r_bright", "brightness"], ["r_speed", "speed"], ["r_fx", "builtin"]]) {
+  $(id).oninput = e => { rDragging = true; rHold = Date.now() + 1500;
+    const v = +e.target.value; e.target.style.setProperty("--p", ((v - e.target.min) / (e.target.max - e.target.min) * 100) + "%");
+    $({r_bright: "r_bv", r_speed: "r_sv", r_fx: "r_fv"}[id]).textContent = v + (id === "r_fx" ? "" : "%");
+    clearTimeout(rTimer); rTimer = setTimeout(() => rigSend({[key]: v}), 120); };
+  $(id).onchange = e => { clearTimeout(rTimer); rDragging = false; rigSend({[key]: +e.target.value}); };
+}
+$("r_retry").onclick = async () => { try { await api("/api/rig", {cmd: "reconnect"}); toast(t("r_retrying")); } catch (e) {} setTimeout(rigLoad, 2500); };
+setInterval(() => { if (tab === "rig" && !document.hidden && !rDragging) rigLoad(); }, 3000);
 
 /* ---------------- écran et contrôle à distance ---------------- */
 /* L'aperçu est une fenêtre sur l'écran du PC : pincer pour zoomer, glisser pour se déplacer.
@@ -7876,6 +7983,7 @@ class ScreenFeed:
 class RemoteBridge(QObject):
     """Fait passer les ordres reçus par le serveur au fil principal de l'appli."""
     action = Signal(str, bool)
+    rig = Signal()
 
 
 class RemoteServer:
@@ -7887,6 +7995,7 @@ class RemoteServer:
         self.win = win
         self.bridge = RemoteBridge()
         self.bridge.action.connect(win.remote_action)
+        self.bridge.rig.connect(win.rig_synced)
         self.httpd = None
         self.thread = None
         self.mac = ""
@@ -7915,6 +8024,43 @@ class RemoteServer:
         if state.get("available") and not state.get("art") and state.get("title"):
             state["art_url"] = self.music.thumb_for(state["title"], state.get("artist", ""))
         return state
+
+    def rig_state(self) -> dict:
+        rig = self.win.rig
+        return {"available": bool(rig.available),
+                "strips": [{"addr": x.addr, "name": x.name, "state": x.state,
+                            "enabled": x.enabled} for x in rig.strips],
+                "look": rig.look.to_dict()}
+
+    def rig_command(self, body: dict) -> tuple[bool, str]:
+        rig = self.win.rig
+        if not rig.available:
+            return False, "Bluetooth indisponible (module bleak manquant)."
+        cmd = str(body.get("cmd", "set"))
+        if cmd == "reconnect":
+            rig.reconnect()
+            return True, ""
+        if cmd != "set" or not isinstance(body.get("look"), dict):
+            return False, "Requête illisible."
+        raw = body["look"]
+        try:
+            kw = {}
+            if "power" in raw:
+                kw["power"] = bool(raw["power"])
+            if raw.get("mode") in rubans.MODES:
+                kw["mode"] = raw["mode"]
+            if isinstance(raw.get("color"), (list, tuple)) and len(raw["color"]) == 3:
+                kw["color"] = tuple(int(v) for v in raw["color"])
+            for k in ("brightness", "speed", "builtin"):
+                if k in raw:
+                    kw[k] = int(raw[k])
+        except (TypeError, ValueError):
+            return False, "Valeurs invalides."
+        if "power" in kw:
+            self.win.rig_user_power = kw["power"]
+        rig.set_look(**kw)
+        self.bridge.rig.emit()
+        return True, ""
 
     def control_on(self) -> bool:
         return bool(self.win.cfg.data.get("remote_control"))
@@ -8181,6 +8327,8 @@ class RemoteServer:
                     return self._send(200, art, "image/jpeg") if art else self._send(404, "")
                 if url.path == "/api/audio":
                     return self._json(200, server.vm.status(server.vm_bus()))
+                if url.path == "/api/rig":
+                    return self._json(200, server.rig_state())
                 if url.path == "/api/screen":
                     if not server.control_on():
                         return self._json(403, {"error": "Contrôle à distance désactivé."})
@@ -8216,7 +8364,7 @@ class RemoteServer:
                     return self._json(403, {"error": "Code d'accès invalide."})
                 path = urlparse(self.path).path
                 if path not in ("/api/action", "/api/media", "/api/audio", "/api/music/play",
-                                "/api/input"):
+                                "/api/input", "/api/rig"):
                     return self._json(404, {"error": "Inconnu."})
                 try:
                     n = min(int(self.headers.get("Content-Length", 0)), 16384)
@@ -8232,6 +8380,11 @@ class RemoteServer:
                     if not isinstance(events, list):
                         return self._json(400, {"error": "Requête illisible."})
                     return self._json(200, {"ok": True, "done": server.handle_input(events)})
+                if path == "/api/rig":
+                    ok, msg = server.rig_command(body)
+                    if not ok:
+                        return self._json(409, {"error": msg, "rig": server.rig_state()})
+                    return self._json(200, {"ok": True, "rig": server.rig_state()})
                 if path == "/api/media":
                     cmd = str(body.get("cmd", ""))
                     ok, msg = server.media.command(cmd, body.get("value"))
@@ -9629,6 +9782,11 @@ class MainWindow(QMainWindow):
         if sys.platform == "win32":
             import ctypes
             ctypes.windll.powrprof.SetSuspendState(False, False, False)
+
+    def rig_synced(self):
+        """Un réglage vient du téléphone : met la page à jour et l'enregistre."""
+        self.rig_page.sync()
+        self.rig_page.save_timer.start(500)
 
     def save_rig(self):
         self.cfg.data["rig_leds"] = self.rig.strips_config()
