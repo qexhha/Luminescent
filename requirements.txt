@@ -11,3 +11,5 @@ winrt-Windows.Media.Control>=2.0; sys_platform == "win32"
 winrt-Windows.Storage.Streams>=2.0; sys_platform == "win32"
 # Recherche YouTube Music depuis le téléphone (sans compte)
 ytmusicapi>=1.8
+# Rubans LED Bluetooth Lotus Lantern / BLEDOM (page « Rubans du rig »)
+bleak>=0.22

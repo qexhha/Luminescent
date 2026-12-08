@@ -1,5 +1,14 @@
 # Historique des versions
 
+## 2.3.0
+- **Rubans du rig** (Lotus Lantern / BLEDOM, Bluetooth) : nouvelle page « Rubans du rig » pour piloter les deux rubans comme un groupe :
+  - allumer / éteindre, couleur, luminosité, vitesse ;
+  - modes Fixe, Respiration, Arc-en-ciel (calculés par l'appli, donc luminosité réglable) et Effets du ruban (les 22 effets du contrôleur) ;
+  - recherche Bluetooth pour ajouter un ruban, activer / retirer chaque ruban ;
+  - reconnexion automatique ; un ruban n'accepte qu'une connexion à la fois : ferme Lotus Lantern sur le téléphone.
+  - « Tout éteindre », l'arrêt ou la veille de Windows éteignent aussi les rubans, le réveil les rallume.
+- Nouveau fichier `rubans.py` et dépendance `bleak` (installée par la mise à jour).
+
 ## 2.2.1
 - **Écran du téléphone enfin lisible** : l'aperçu est maintenant une fenêtre zoomable sur l'écran du PC.
   - pincer pour zoomer (jusqu'à 250 % de la taille réelle), glisser un doigt pour se déplacer ; boutons − / + et « tout » pour voir l'écran entier puis revenir au zoom précédent ;

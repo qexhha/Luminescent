@@ -107,6 +107,12 @@ def _make_logger():
 
 
 LOG = _make_logger()
+
+try:
+    import rubans
+except Exception as _exc:            # fichier absent : le reste de l'appli fonctionne
+    rubans = None
+    LOG.warning("Module rubans indisponible : %s", _exc)
 DEFAULT_OPENRGB = r"C:\Program Files\OpenRGB\OpenRGB.exe"
 SDK_HOST, SDK_PORT = "127.0.0.1", 6742
 
@@ -1252,6 +1258,9 @@ class Config:
             "update_repo": "",
             "update_branch": "main",
             "update_check": True,
+            "rig_leds": [{"addr": "BE:68:73:00:0D:50", "name": "BLEDOM F6", "enabled": True},
+                         {"addr": "BE:68:73:00:07:E7", "name": "BLEDOM 87", "enabled": True}],
+            "rig_look": {},
         }
         try:
             src = CONFIG_FILE if CONFIG_FILE.exists() else _OLD_CONFIG
@@ -4586,6 +4595,260 @@ class DragPreview(QLabel):
         self.movable = on
         self.setCursor(Qt.OpenHandCursor if on else Qt.ArrowCursor)
         self.setToolTip("Glisse pour déplacer, molette pour redimensionner" if on else "")
+
+
+class RigPage(QWidget):
+    """Rubans LED Bluetooth du rig (Lotus Lantern / BLEDOM) : un seul réglage pour le groupe."""
+    changed = Signal()                  # venu du fil Bluetooth
+    scanned = Signal(list, str)
+
+    STATES = {"idle": ("en attente", MUTED), "connecting": ("connexion…", TEAL),
+              "ok": ("connecté", "#7BE0A0"), "busy": ("occupé : ferme Lotus Lantern sur le "
+              "téléphone", "#F3C27B"), "lost": ("hors de portée, nouvel essai…", "#F3C27B"),
+              "disabled": ("désactivé", MUTED)}
+
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        self.rig = win.rig
+        self.rows = {}
+        self._building = False
+        self.save_timer = QTimer(self)
+        self.save_timer.setSingleShot(True)
+        self.save_timer.timeout.connect(self._save)
+        self.changed.connect(self.refresh)
+        self.scanned.connect(self._scan_done)
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(30, 26, 30, 30)
+        lay.setSpacing(18)
+        lay.addLayout(page_header(
+            tr("03 — rig"), tr("Rubans du rig"),
+            tr("Les rubans Lotus Lantern (Bluetooth) du groupe « rig » : un seul réglage "
+               "pour tous. Ferme l'appli Lotus Lantern sur le téléphone, un ruban n'accepte "
+               "qu'une connexion à la fois.")))
+
+        if not self.rig.available:
+            warn = QLabel("Le module bleak manque (Bluetooth). Relance installer.bat pour "
+                          "l'ajouter.")
+            warn.setStyleSheet("color: #F38BA0;")
+            warn.setWordWrap(True)
+            lay.addWidget(warn)
+
+        # --- rubans ---
+        sbox, self.strip_lay = section("Rubans")
+        lay.addWidget(sbox)
+
+        # --- réglage commun ---
+        cbox, cl = section("Réglage du groupe")
+        row = QHBoxLayout()
+        row.addWidget(mono_label(tr("Allumés")))
+        self.power = ToggleSwitch()
+        self.power.clicked.connect(self._power)
+        row.addWidget(self.power)
+        row.addStretch(1)
+        cl.addLayout(row)
+
+        self.mode = ChipGroup()
+        for label, data in ((tr("Fixe"), "static"), (tr("Respiration"), "breathe"),
+                            (tr("Arc-en-ciel"), "rainbow"), (tr("Effets du ruban"), "builtin")):
+            self.mode.addItem(label, data)
+        self.mode.currentIndexChanged.connect(self._mode)
+        cl.addWidget(self.mode)
+
+        crow = QHBoxLayout()
+        crow.addWidget(mono_label(tr("Couleur")))
+        self.color = ColorButton("#5B2DD1")
+        self.color.colorChanged.connect(self._color)
+        crow.addWidget(self.color)
+        crow.addSpacing(24)
+        self.builtin_label = mono_label(tr("Effet n°"))
+        crow.addWidget(self.builtin_label)
+        self.builtin = QSpinBox()
+        self.builtin.setRange(1, 22)
+        self.builtin.valueChanged.connect(self._builtin)
+        crow.addWidget(self.builtin)
+        crow.addStretch(1)
+        cl.addLayout(crow)
+
+        self.bright = LabeledSlider(tr("Luminosité"), 100, TEAL)
+        self.bright.valueChanged.connect(self._bright)
+        cl.addWidget(self.bright)
+        self.speed = LabeledSlider(tr("Vitesse"), 50, TEAL)
+        self.speed.valueChanged.connect(self._speed)
+        cl.addWidget(self.speed)
+        lay.addWidget(cbox)
+
+        # --- recherche ---
+        fbox, fl = section("Ajouter un ruban",
+                           "Allume le ruban, ferme Lotus Lantern sur le téléphone, puis cherche.")
+        frow = QHBoxLayout()
+        self.find_btn = QPushButton(tr("Rechercher les rubans à proximité"))
+        self.find_btn.clicked.connect(self._scan)
+        self.find_btn.setEnabled(self.rig.available)
+        self.find_label = QLabel("")
+        self.find_label.setObjectName("hint")
+        self.find_label.setWordWrap(True)
+        frow.addWidget(self.find_btn)
+        frow.addWidget(self.find_label, 1)
+        fl.addLayout(frow)
+        self.found_lay = QVBoxLayout()
+        fl.addLayout(self.found_lay)
+        lay.addWidget(fbox)
+        lay.addStretch(1)
+
+        self.sync()
+        self.refresh()
+
+    # --- affichage ---
+    def sync(self):
+        """Recopie le réglage du contrôleur dans les contrôles, sans le renvoyer."""
+        lk = self.rig.look
+        self._building = True
+        try:
+            self.power.setChecked(lk.power)
+            self.mode.setCurrentIndex(max(0, self.mode.findData(lk.mode)))
+            self.color.setColor(QColor(*lk.color))
+            self.builtin.setValue(lk.builtin)
+            self.bright.setValue(lk.brightness)
+            self.speed.setValue(lk.speed)
+        finally:
+            self._building = False
+        self._visibility()
+
+    def _visibility(self):
+        m = self.rig.look.mode
+        self.color.setVisible(m != "rainbow" and m != "builtin")
+        self.builtin.setVisible(m == "builtin")
+        self.builtin_label.setVisible(m == "builtin")
+        self.speed.setVisible(m != "static")
+
+    def refresh(self):
+        want = [s.addr for s in self.rig.strips]
+        if want != list(self.rows):
+            while self.strip_lay.count() > 1:      # le premier élément est l'en-tête
+                it = self.strip_lay.takeAt(1)
+                w = it.widget()
+                if w is not None:
+                    w.deleteLater()
+                elif it.layout() is not None:
+                    while it.layout().count():
+                        c = it.layout().takeAt(0).widget()
+                        if c is not None:
+                            c.deleteLater()
+                    it.layout().deleteLater()
+            self.rows = {}
+            for s in self.rig.strips:
+                self._add_row(s)
+            if not self.rig.strips:
+                self.empty = QLabel(tr("Aucun ruban : utilise la recherche ci-dessous."))
+                self.empty.setObjectName("hint")
+                self.strip_lay.addWidget(self.empty)
+        for s in self.rig.strips:
+            r = self.rows.get(s.addr)
+            if r is None:
+                continue
+            text, col = self.STATES.get(s.state, (s.state, MUTED))
+            if s.state in ("lost", "busy") and s.msg and "occupé" not in text:
+                text = f"{text} ({s.msg})" if len(s.msg) < 50 else text
+            r["state"].setText(text)
+            r["state"].setStyleSheet(f"color: {col}; background: transparent;")
+            r["sw"].blockSignals(True)
+            r["sw"].setChecked(s.enabled)
+            r["sw"].blockSignals(False)
+
+    def _add_row(self, s):
+        row = QHBoxLayout()
+        sw = ToggleSwitch()
+        sw.setChecked(s.enabled)
+        sw.clicked.connect(lambda _=False, a=s.addr, w=sw: self._enable(a, w.isChecked()))
+        name = QLabel(f"{s.name}")
+        name.setStyleSheet("color: white; background: transparent;")
+        addr = mono_label(s.addr, MUTED, 7.6, upper=False)
+        state = QLabel("")
+        rm = QPushButton(tr("Retirer"))
+        rm.clicked.connect(lambda _=False, a=s.addr: self._remove(a))
+        row.addWidget(sw)
+        row.addWidget(name)
+        row.addWidget(addr)
+        row.addStretch(1)
+        row.addWidget(state)
+        row.addWidget(rm)
+        holder = QWidget()
+        holder.setLayout(row)
+        row.setContentsMargins(0, 0, 0, 0)
+        self.strip_lay.addWidget(holder)
+        self.rows[s.addr] = {"state": state, "sw": sw}
+
+    # --- actions ---
+    def _push(self, **kw):
+        if self._building:
+            return
+        self.rig.set_look(**kw)
+        self.save_timer.start(500)
+
+    def _power(self):
+        self.win.rig_user_power = self.power.isChecked()
+        self._push(power=self.power.isChecked())
+
+    def _mode(self, _i):
+        data = self.mode.currentData()
+        if data:
+            self._push(mode=data)
+            self._visibility()
+
+    def _color(self, c):
+        self._push(color=(c.red(), c.green(), c.blue()))
+
+    def _builtin(self, v):
+        self._push(builtin=int(v))
+
+    def _bright(self, v):
+        self._push(brightness=int(v))
+
+    def _speed(self, v):
+        self._push(speed=int(v))
+
+    def _enable(self, addr, on):
+        self.rig.set_enabled(addr, on)
+        self.save_timer.start(500)
+
+    def _remove(self, addr):
+        self.rig.remove_strip(addr)
+        self.refresh()
+        self.save_timer.start(500)
+
+    def _save(self):
+        self.win.save_rig()
+
+    def _scan(self):
+        self.find_btn.setEnabled(False)
+        self.find_label.setText(tr("Recherche en cours (6 s)…"))
+        self.rig.scan(6.0, lambda res, err: self.scanned.emit(res, err))
+
+    def _scan_done(self, res, err):
+        self.find_btn.setEnabled(self.rig.available)
+        while self.found_lay.count():
+            w = self.found_lay.takeAt(0).widget()
+            if w is not None:
+                w.deleteLater()
+        if err:
+            self.find_label.setText(f"Recherche impossible : {err}. Le Bluetooth de Windows "
+                                    "est-il activé ?")
+            return
+        new = [(n, a) for n, a in res if self.rig.find(a) is None]
+        self.find_label.setText(tr("Aucun nouveau ruban trouvé.") if not new
+                                else tr("Rubans trouvés :"))
+        for name, addr in new:
+            b = QPushButton(f"Ajouter {name}  ·  {addr}")
+            b.clicked.connect(lambda _=False, n=name, a=addr: self._add(n, a))
+            self.found_lay.addWidget(b)
+
+    def _add(self, name, addr):
+        self.rig.add_strip(addr, name)
+        self.refresh()
+        self.save_timer.start(300)
+        self.find_label.setText(tr("Ruban ajouté."))
 
 
 class LcdPage(QWidget):
@@ -8608,6 +8871,12 @@ class MainWindow(QMainWindow):
         self.global_scroll = scroll_page(self.global_page)
         self.lcd_page = LcdPage(self)
         self.lcd_scroll = scroll_page(self.lcd_page)
+        self.rig = rubans.RigController(
+            self.cfg["rig_leds"], rubans.Look.from_dict(self.cfg.data.get("rig_look")),
+            on_change=lambda: self.rig_page.changed.emit(), log=LOG.info)
+        self.rig_user_power = self.rig.look.power
+        self.rig_page = RigPage(self)
+        self.rig_scroll = scroll_page(self.rig_page)
 
         footer = QFrame()
         footer.setObjectName("footer")
@@ -8623,6 +8892,7 @@ class MainWindow(QMainWindow):
 
         self.empty_page = self._make_empty_page()
         self.reload_ui()
+        self.rig.start()
 
         self.poll = QTimer(self)
         self.poll.timeout.connect(self._poll_hardware)
@@ -8915,7 +9185,7 @@ class MainWindow(QMainWindow):
                            if self.nav.currentItem() else None)
         devices = self.backend.devices
         self.device_signature = self._signature() if self.backend.client else None
-        persistent = (self.global_scroll, self.empty_page, self.lcd_scroll)
+        persistent = (self.global_scroll, self.empty_page, self.lcd_scroll, self.rig_scroll)
 
         while self.stack.count():
             w = self.stack.widget(0)
@@ -8950,6 +9220,10 @@ class MainWindow(QMainWindow):
         self.global_page.refresh_tiles()
         row = add(self.lcd_scroll, tr("Écran LCD"), "__lcd__", num="02")
         if current == "__lcd__":
+            select_row = row
+        row = add(self.rig_scroll, tr("Rubans du rig"), "__rig__", num="03",
+                  meta=tr("Bluetooth"))
+        if current == "__rig__":
             select_row = row
 
         for i, d in enumerate(devices):
@@ -9297,6 +9571,7 @@ class MainWindow(QMainWindow):
             return
         try:
             apply_state(self, state)
+            self.rig_power(True)
             self.lights_are_off = False
             LOG.info("Éclairage rallumé (%s)", reason)
         except Exception as exc:
@@ -9355,8 +9630,24 @@ class MainWindow(QMainWindow):
             import ctypes
             ctypes.windll.powrprof.SetSuspendState(False, False, False)
 
+    def save_rig(self):
+        self.cfg.data["rig_leds"] = self.rig.strips_config()
+        look = self.rig.look.to_dict()
+        look["power"] = getattr(self, "rig_user_power", True)    # pas l'extinction automatique
+        self.cfg.data["rig_look"] = look
+        self.cfg.save()
+
+    def rig_power(self, on: bool):
+        """Allume ou éteint les rubans sans toucher à leur réglage enregistré."""
+        try:
+            self.rig.set_look(power=on)
+            self.rig_page.sync()
+        except Exception as exc:
+            LOG.warning("Rubans : %s", exc)
+
     def all_off(self):
         self.lights_are_off = True
+        self.rig_power(False)
         self.engine.stop()
         for d in self.backend.devices:
             try:
@@ -9378,6 +9669,8 @@ class MainWindow(QMainWindow):
             return
         LOG.info("Extinction des LEDs (%s)", reason)
         self.lights_are_off = True
+        self.rig_power(False)
+        time.sleep(0.5)                 # laisse partir la trame Bluetooth avant la veille
         self.engine.stop()
         self.stop_stats()
         self.poll.stop()
@@ -9394,6 +9687,9 @@ class MainWindow(QMainWindow):
         LOG.info("Réveil de Windows : remise en place de l'éclairage")
         self.lights_suspended = False
         self._profile_at = -1e9
+        if getattr(self, "rig_user_power", True):
+            self.rig_power(True)
+        self.rig.reconnect()
         if self.backend.client is not None:
             self.poll.start(15000)
         if self.backend.client is None or not self.backend.server_up():
@@ -9501,6 +9797,8 @@ class MainWindow(QMainWindow):
             return
         self.engine.stop()
         self.stop_stats()
+        self.save_rig()
+        self.rig.stop()
         if getattr(self, "remote", None) is not None:
             self.remote.stop()
         self.backend.disconnect()
