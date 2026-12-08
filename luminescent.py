@@ -5886,20 +5886,36 @@ input.vgain::-webkit-slider-runnable-track{background:
 @keyframes spin{to{transform:rotate(360deg)}}
 /* --- écran et contrôle --- */
 .scr{padding:0;overflow:hidden;position:relative}
-.view{position:relative;background:#000;min-height:120px;touch-action:none;user-select:none;-webkit-user-select:none}
-.view img{display:block;width:100%;height:auto;-webkit-user-drag:none;pointer-events:none}
-.view .cur{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;pointer-events:none;
-  border:2px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,.6),0 0 12px var(--teal);display:none}
-.view .off{position:absolute;inset:0;display:none;place-items:center;text-align:center;padding:20px;color:var(--muted);
+.view{position:relative;background:#000;height:clamp(260px,56vh,660px);overflow:hidden;touch-action:none;
+  user-select:none;-webkit-user-select:none}
+.view img{position:absolute;left:0;top:0;display:block;max-width:none;transform-origin:0 0;will-change:transform;
+  -webkit-user-drag:none;pointer-events:none}
+.view .cur{position:absolute;left:0;top:0;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;pointer-events:none;
+  border:2px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,.6),0 0 12px var(--teal);display:none;will-change:transform}
+.view .off{position:absolute;inset:0;z-index:3;display:none;place-items:center;text-align:center;padding:20px;color:var(--muted);
   font-size:13px;line-height:1.5;background:rgba(9,9,14,.92)}
 .view.blocked .off{display:grid}
-.view.fs{position:fixed;inset:0;z-index:8;display:grid;place-items:center;background:#000}
-.view.fs img{max-width:100vw;max-height:100vh;width:auto;height:auto;object-fit:contain}
+.view.fs{position:fixed;inset:0;z-index:8;height:auto;max-height:none;min-height:0;border-radius:0}
+.zbar{position:absolute;z-index:2;top:10px;right:10px;display:flex;gap:6px}
+.view.fs .zbar{top:calc(env(safe-area-inset-top) + 10px);right:calc(env(safe-area-inset-right) + 12px)}
+.zbar button{min-width:38px;height:38px;padding:0 9px;border-radius:10px;border:1px solid rgba(143,227,218,.42);
+  background:rgba(9,9,14,.74);color:var(--teal);font:600 15px var(--mono);cursor:pointer;
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.zbar #z_l{min-width:58px;font-size:11px;letter-spacing:.08em;color:#E9E6F5}
+.zbar button:active{background:rgba(143,227,218,.18)}
+.vhint{position:absolute;z-index:2;left:10px;right:10px;bottom:10px;padding:8px 10px;border-radius:9px;
+  background:rgba(9,9,14,.78);color:#C9C5DD;font:500 10px var(--mono);letter-spacing:.06em;line-height:1.6;
+  text-align:center;pointer-events:none;transition:opacity .5s}
+.vhint.gone{opacity:0}
+.tapfx{position:absolute;z-index:1;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;
+  border:2px solid var(--teal);pointer-events:none;animation:tapfx .45s ease-out forwards}
+@keyframes tapfx{from{transform:scale(.35);opacity:1}to{transform:scale(1.35);opacity:0}}
 .fsbar{position:fixed;z-index:9;right:12px;bottom:calc(env(safe-area-inset-bottom) + 12px);display:none;gap:8px}
 .fsbar.on{display:flex}
+.fsbar button.on{background:rgba(143,227,218,.2);border-color:var(--teal)}
 .fsbar button{width:44px;height:44px;border-radius:10px;border:1px solid rgba(143,227,218,.45);background:rgba(9,9,14,.75);
   color:var(--teal);font:600 15px var(--mono);cursor:pointer;backdrop-filter:blur(6px)}
-.pad{height:210px;border-radius:12px;border:1px dashed rgba(143,227,218,.28);touch-action:none;position:relative;
+.pad{height:170px;border-radius:12px;border:1px dashed rgba(143,227,218,.28);touch-action:none;position:relative;
   background:radial-gradient(60% 70% at 50% 50%,rgba(143,227,218,.06),transparent 70%),
    linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px);
   background-size:auto,16px 16px,16px 16px;display:grid;place-items:center;user-select:none;-webkit-user-select:none}
@@ -6008,6 +6024,8 @@ input.vgain::-webkit-slider-runnable-track{background:
   <section class="page" id="p_scr">
     <div class="kick"><span class="lbl">01 — <span data-i="k_screen"></span></span><span class="lbl" id="k_fps"></span></div>
     <div class="card scr"><div class="view" id="view"><img id="shot" alt=""><i class="cur" id="cur"></i>
+      <div class="zbar"><button id="z_out" aria-label="Zoom -">−</button><button id="z_l"></button><button id="z_in" aria-label="Zoom +">+</button></div>
+      <div class="vhint" id="vhint"></div>
       <div class="off" id="scr_off"></div></div></div>
     <div class="kick"><span class="lbl">02 — <span data-i="k_pad"></span></span></div>
     <div class="pad" id="pad"><span id="pad_hint"></span></div>
@@ -6025,7 +6043,7 @@ input.vgain::-webkit-slider-runnable-track{background:
     </div>
   </section>
 </div>
-<div class="fsbar" id="fsbar"><button id="fs_kb">⌨</button><button id="fs_r">R</button><button id="fs_x">✕</button></div>
+<div class="fsbar" id="fsbar"><button id="fs_pad" aria-label="Touchpad"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 7v4"/></svg></button><button id="fs_kb">⌨</button><button id="fs_r">R</button><button id="fs_x">✕</button></div>
 <input id="kb" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send">
 
 <div class="sheet" id="sheet">
@@ -6051,7 +6069,8 @@ const $ = id => document.getElementById(id);
 const store = {get(k, d) { try { return localStorage.getItem(k) || d; } catch (e) { return d; } },
                set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }};
 const I18N = {
- fr: {tab_pc: "PC", tab_son: "Son", tab_scr: "Écran", k_screen: "écran", k_pad: "pavé tactile",
+ fr: {tab_pc: "PC", tab_son: "Son", tab_scr: "Écran", k_screen: "écran", k_pad: "pavé tactile", z_fit: "tout",
+  v_hint: "pincer : zoom · glisser : se déplacer<br>toucher : clic · appui long : clic droit",
   pad_hint: "1 doigt : souris · toucher : clic<br>2 doigts : défiler · clic droit<br>appui long : glisser",
   click_l: "clic", click_r: "clic droit", kbd: "clavier",
   scr_off: "Écran et contrôle à distance désactivés. Active-les dans Luminescent, onglet Téléphone.",
@@ -6086,7 +6105,8 @@ const I18N = {
   s_down: "Recherche indisponible : relance installer.bat sur le PC.", playlist: "PLAYLIST", song: "TITRE",
   v_name: "Enceintes", v_mute: "Couper les enceintes", v_unmute: "Rétablir le son des enceintes",
   v_off: "Voicemeeter n'est pas lancé sur le PC"},
- en: {tab_pc: "PC", tab_son: "Sound", tab_scr: "Screen", k_screen: "screen", k_pad: "touchpad",
+ en: {tab_pc: "PC", tab_son: "Sound", tab_scr: "Screen", k_screen: "screen", k_pad: "touchpad", z_fit: "fit",
+  v_hint: "pinch: zoom · drag: move around<br>tap: click · long press: right click",
   pad_hint: "1 finger: mouse · tap: click<br>2 fingers: scroll · right click<br>long press: drag",
   click_l: "click", click_r: "right click", kbd: "keyboard",
   scr_off: "Screen and remote control are off. Turn them on in Luminescent, Phone tab.",
@@ -6154,7 +6174,7 @@ function applyLang() {
   $("wol").innerHTML = t("wol").replace("MAC", "<span id='mac' class='mac' title='tap'></span>");
   $("mac").textContent = mac || t("mac_na");
   $("v_name").textContent = t("v_name");
-  $("pad_hint").innerHTML = t("pad_hint"); $("scr_off").textContent = t("scr_off");
+  $("pad_hint").innerHTML = t("pad_hint"); $("vhint").innerHTML = t("v_hint"); if (typeof layout === "function") layout(); $("scr_off").textContent = t("scr_off");
   renderStatus(); renderMedia(); renderVm();
   if ($("sheet").classList.contains("on")) renderChips();
 }
@@ -6434,28 +6454,144 @@ $("v_plus").onclick = () => { if (V && V.gain != null) paintGain(V.gain = Math.m
 $("v_mute").onclick = () => { if (V && V.available) { V.mute = !V.mute; renderVm(); } vHold = Date.now() + 1500; vcmd("mute"); };
 
 /* ---------------- écran et contrôle à distance ---------------- */
-let shotBusy = false, shotW = 960, shotUrl = "", fsMode = false, frames = 0, fpsAt = Date.now();
+/* L'aperçu est une fenêtre sur l'écran du PC : pincer pour zoomer, glisser pour se déplacer.
+   Le PC n'envoie que la zone visible, à pleine netteté. */
+let shotBusy = false, shotW = 1280, shotUrl = "", fsMode = false, fsPad = false, frames = 0, fpsAt = Date.now();
+let S = null, shown = null, curPx = null, padAt = 0, zPrev = 0, tw = null;
+const cam = {cx: 0, cy: 0, z: 1};
+const SMAX = 2.5;                  /* zoom maxi : 1 pixel du PC = 2,5 pixels du téléphone */
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+const viewEl = $("view"), shotEl = $("shot");
+function vsize() { return {w: viewEl.clientWidth, h: viewEl.clientHeight}; }
+function zKey() { return fsMode ? "lum_zfs" : "lum_z"; }
+function fitS() { const v = vsize(); return Math.min(v.w / S.w, v.h / S.h); }
+function zmax() { return S && viewEl.clientWidth ? Math.max(4, SMAX / fitS()) : 8; }
+function zDefault() {               /* texte lisible : environ 70 % de la taille réelle */
+  return S && viewEl.clientWidth ? Math.max(1, Math.min(zmax(), (fsMode ? 0.6 : 0.7) / fitS())) : 3;
+}
+function loadZ() { const v = parseFloat(store.get(zKey(), "")); return v >= 1 && v <= zmax() ? v : zDefault(); }
+function saveZ() { store.set(zKey(), String(Math.round(cam.z * 100) / 100)); }
+function scale() { return fitS() * cam.z; }
+function clampCam() {
+  if (!S || !viewEl.clientWidth) return;
+  cam.z = Math.max(1, Math.min(zmax(), cam.z || 1));
+  const v = vsize(), s = scale(), vw = v.w / s, vh = v.h / s;
+  cam.cx = vw >= S.w ? S.w / 2 : Math.max(vw / 2, Math.min(S.w - vw / 2, cam.cx));
+  cam.cy = vh >= S.h ? S.h / 2 : Math.max(vh / 2, Math.min(S.h - vh / 2, cam.cy));
+}
+function visible() {               /* zone de l'écran du PC visible dans l'aperçu (pixels du PC) */
+  const v = vsize(), s = scale();
+  return {x: cam.cx - v.w / s / 2, y: cam.cy - v.h / s / 2, w: v.w / s, h: v.h / s, s: s};
+}
+function toScreen(clientX, clientY) {
+  const r = viewEl.getBoundingClientRect(), vis = visible();
+  return {x: vis.x + (clientX - r.left) / vis.s, y: vis.y + (clientY - r.top) / vis.s};
+}
+function layout() {
+  if (!S || !viewEl.clientWidth) { $("z_l").textContent = t("z_fit"); return; }
+  $("z_l").textContent = cam.z < 1.05 ? t("z_fit") : Math.round(scale() * 100) + " %";
+  const vis = visible(), c = $("cur");
+  if (shown) {
+    shotEl.style.width = (shown.w * vis.s) + "px"; shotEl.style.height = (shown.h * vis.s) + "px";
+    shotEl.style.transform = "translate(" + ((shown.x - vis.x) * vis.s) + "px," + ((shown.y - vis.y) * vis.s) + "px)";
+  }
+  if (curPx) {
+    c.style.display = "block";
+    c.style.transform = "translate(" + ((curPx.x - vis.x) * vis.s) + "px," + ((curPx.y - vis.y) * vis.s) + "px)";
+  } else c.style.display = "none";
+}
+function zoomAt(clientX, clientY, f) {
+  if (!S) return;
+  const p = toScreen(clientX, clientY), r = viewEl.getBoundingClientRect(), v = vsize();
+  cam.z = Math.max(1, Math.min(zmax(), cam.z * f));
+  const s = scale();
+  cam.cx = p.x + (v.w / 2 - (clientX - r.left)) / s;
+  cam.cy = p.y + (v.h / 2 - (clientY - r.top)) / s;
+  clampCam(); layout();
+}
+function zoomBy(f) {
+  if (!S) return;
+  tw = null;
+  const r = viewEl.getBoundingClientRect();
+  let x = r.left + r.width / 2, y = r.top + r.height / 2;
+  if (curPx && f > 1) {             /* on zoome vers le curseur s'il est dans l'aperçu */
+    const vis = visible(), cx = r.left + (curPx.x - vis.x) * vis.s, cy = r.top + (curPx.y - vis.y) * vis.s;
+    if (cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) { x = cx; y = cy; }
+  }
+  zoomAt(x, y, f); saveZ(); hideHint();
+}
+function panBy(dx, dy) { if (!S) return; const s = scale(); cam.cx -= dx / s; cam.cy -= dy / s; clampCam(); layout(); }
+function glideTo(x, y) {
+  tw = {x: x, y: y};
+  if (glideTo.on) return;
+  glideTo.on = true;
+  const step = () => {
+    if (!tw) { glideTo.on = false; return; }
+    const ox = cam.cx, oy = cam.cy;
+    cam.cx += (tw.x - cam.cx) * 0.3; cam.cy += (tw.y - cam.cy) * 0.3; clampCam(); layout();
+    if (Math.abs(cam.cx - ox) < 0.4 && Math.abs(cam.cy - oy) < 0.4) { tw = null; glideTo.on = false; return; }
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+function follow() {                /* le pavé tactile emmène l'aperçu avec le curseur */
+  if (!curPx || !S || cam.z < 1.02 || Date.now() - padAt > 1500) return;
+  const vis = visible(), m = 0.2;
+  let x = cam.cx, y = cam.cy;
+  if (curPx.x < vis.x + vis.w * m) x -= vis.x + vis.w * m - curPx.x;
+  else if (curPx.x > vis.x + vis.w * (1 - m)) x += curPx.x - (vis.x + vis.w * (1 - m));
+  if (curPx.y < vis.y + vis.h * m) y -= vis.y + vis.h * m - curPx.y;
+  else if (curPx.y > vis.y + vis.h * (1 - m)) y += curPx.y - (vis.y + vis.h * (1 - m));
+  if (x !== cam.cx || y !== cam.cy) glideTo(x, y);
+}
+function hideHint() { $("vhint").classList.add("gone"); store.set("lum_vhint", "1"); }
+if (store.get("lum_vhint", "")) $("vhint").classList.add("gone");
+$("z_in").onclick = () => zoomBy(1.5);
+$("z_out").onclick = () => zoomBy(1 / 1.5);
+$("z_l").onclick = () => {          /* écran entier, puis retour au zoom précédent autour du curseur */
+  if (!S) return;
+  tw = null;
+  if (cam.z > 1.05) { zPrev = cam.z; cam.z = 1; }
+  else { cam.z = zPrev || zDefault(); if (curPx) { cam.cx = curPx.x; cam.cy = curPx.y; } }
+  clampCam(); layout(); saveZ();
+};
+if (window.ResizeObserver) new ResizeObserver(() => { clampCam(); layout(); }).observe(viewEl);
+
 async function shotLoop() {
   if (shotBusy) return;
   shotBusy = true;
   while (tab === "scr" && !document.hidden) {
     const t0 = performance.now();
     try {
-      const want = fsMode ? Math.min(1920, Math.round(Math.max(screen.width, screen.height) * (devicePixelRatio || 1))) : 960;
-      const r = await fetch("/api/screen?w=" + Math.min(want, shotW), {headers: {"X-Token": K}, cache: "no-store"});
-      if (!r.ok) { $("view").classList.add("blocked"); await sleep(3000); continue; }
-      $("view").classList.remove("blocked");
-      const cur = (r.headers.get("X-Cursor") || "").split(",").map(Number);
-      const blob = await r.blob();
-      const u = URL.createObjectURL(blob);
-      const img = $("shot");
-      img.onload = () => { if (shotUrl && shotUrl !== u) URL.revokeObjectURL(shotUrl); shotUrl = u; };
-      img.src = u;
-      const c = $("cur");
-      if (cur.length === 2 && !isNaN(cur[0])) {
-        c.style.display = "block"; c.style.left = (cur[0] * 100) + "%"; c.style.top = (cur[1] * 100) + "%";
-      } else c.style.display = "none";
+      const v = vsize(), dpr = Math.min(3, devicePixelRatio || 1);
+      let q = "/api/screen?w=";
+      if (S && v.w) {
+        clampCam();
+        const vis = visible();
+        const x = Math.max(0, Math.floor(vis.x)), y = Math.max(0, Math.floor(vis.y));
+        const cw = Math.min(S.w - x, Math.ceil(vis.w) + 1), ch = Math.min(S.h - y, Math.ceil(vis.h) + 1);
+        const ow = Math.min(cw, Math.round(cw * vis.s * dpr), shotW);
+        q += Math.max(160, ow) + "&x=" + x + "&y=" + y + "&cw=" + cw + "&ch=" + ch;
+      } else q += Math.min(shotW, Math.round(Math.max(320, v.w) * dpr));
+      const r = await fetch(q, {headers: {"X-Token": K}, cache: "no-store"});
+      if (!r.ok) { viewEl.classList.add("blocked"); await sleep(3000); continue; }
+      viewEl.classList.remove("blocked");
+      const num = h => (r.headers.get(h) || "").split(",").map(Number);
+      const sz = num("X-Screen"), vv = num("X-View"), cur = num("X-Cursor");
+      const u = URL.createObjectURL(await r.blob());
+      const im = new Image(); im.src = u;
+      try { await im.decode(); } catch (e) {}
+      shotEl.src = u;                /* image déjà décodée : l'échange et le placement arrivent ensemble */
+      if (shotUrl) URL.revokeObjectURL(shotUrl);
+      shotUrl = u;
+      if (sz.length === 2 && sz[0] > 0) {
+        const first = !S;
+        S = {w: sz[0], h: sz[1]};
+        shown = vv.length === 4 && vv[2] > 0 ? {x: vv[0], y: vv[1], w: vv[2], h: vv[3]} : {x: 0, y: 0, w: S.w, h: S.h};
+        curPx = cur.length === 2 && !isNaN(cur[0]) ? {x: cur[0] * S.w, y: cur[1] * S.h} : null;
+        if (first) { cam.z = loadZ(); cam.cx = curPx ? curPx.x : S.w / 2; cam.cy = curPx ? curPx.y : S.h / 2; clampCam(); }
+        follow(); layout();
+      }
       frames++;
       if (Date.now() - fpsAt > 2000) { $("k_fps").textContent = Math.round(frames * 1000 / (Date.now() - fpsAt)) + " fps"; frames = 0; fpsAt = Date.now(); }
     } catch (e) { await sleep(1000); }
@@ -6489,9 +6625,10 @@ setInterval(async () => {
 }, 25);
 const vib = () => { if (navigator.vibrate) navigator.vibrate(12); };
 
-function bindPad(el) {
+function bindPad(el, when) {
   let last = null, moved = false, t0 = 0, maxF = 0, hold = null, dragging = false, sumX = 0, sumY = 0;
   el.addEventListener("touchstart", e => {
+    if ((when && !when()) || e.target.closest("button")) return;
     e.preventDefault();
     if (e.touches.length === 1) { maxF = 1; moved = false; t0 = Date.now(); sumX = sumY = 0; }
     maxF = Math.max(maxF, e.touches.length);
@@ -6503,7 +6640,9 @@ function bindPad(el) {
     }, 450);
   }, {passive: false});
   el.addEventListener("touchmove", e => {
+    if (when && !when()) return;
     e.preventDefault();
+    padAt = Date.now();
     const p = e.touches[0]; if (!last) { last = {x: p.clientX, y: p.clientY}; return; }
     const dx = p.clientX - last.x, dy = p.clientY - last.y; last = {x: p.clientX, y: p.clientY};
     sumX += Math.abs(dx); sumY += Math.abs(dy);
@@ -6513,6 +6652,7 @@ function bindPad(el) {
     mdx += dx * k; mdy += dy * k;
   }, {passive: false});
   el.addEventListener("touchend", e => {
+    if (when && !when()) return;
     e.preventDefault();
     clearTimeout(hold);
     if (e.touches.length) { last = {x: e.touches[0].clientX, y: e.touches[0].clientY}; return; }
@@ -6524,43 +6664,90 @@ function bindPad(el) {
 }
 bindPad($("pad"));
 
-/* toucher l'aperçu : le curseur va à cet endroit et clique (appui long : clic droit) */
+/* gestes sur l'aperçu : toucher = clic à cet endroit, appui long = clic droit,
+   glisser = se déplacer, pincer = zoomer (en plein écran, le bouton souris en fait un pavé tactile) */
+function padMode() { return fsMode && fsPad; }
+function ripple(clientX, clientY) {
+  const r = viewEl.getBoundingClientRect(), d = document.createElement("i");
+  d.className = "tapfx"; d.style.left = (clientX - r.left) + "px"; d.style.top = (clientY - r.top) + "px";
+  viewEl.appendChild(d); setTimeout(() => d.remove(), 500);
+}
+function clickAt(clientX, clientY, button) {
+  if (!S) return;
+  const p = toScreen(clientX, clientY);
+  if (p.x < 0 || p.y < 0 || p.x > S.w || p.y > S.h) return;
+  curPx = p; layout(); ripple(clientX, clientY);
+  queue({type: "abs", x: p.x / S.w, y: p.y / S.h, click: button});
+}
 (function () {
-  const v = $("view"); let t0 = 0, pt = null, longT = null, fired = false;
-  v.addEventListener("touchstart", e => {
-    if (fsMode) return;
+  let g = null;
+  const two = ts => ({d: Math.hypot(ts[0].clientX - ts[1].clientX, ts[0].clientY - ts[1].clientY) || 1,
+    mx: (ts[0].clientX + ts[1].clientX) / 2, my: (ts[0].clientY + ts[1].clientY) / 2});
+  const one = (p, moved) => ({n: 1, x0: p.clientX, y0: p.clientY, lx: p.clientX, ly: p.clientY, moved: moved, done: moved});
+  viewEl.addEventListener("touchstart", e => {
+    if (padMode() || e.target.closest("button")) return;
+    e.preventDefault(); tw = null; hideHint();
+    if (e.touches.length === 1) {
+      g = one(e.touches[0], false);
+      const mine = g;
+      g.long = setTimeout(() => { if (g === mine && !g.moved) { g.done = true; vib(); clickAt(g.x0, g.y0, "right"); } }, 500);
+    } else {
+      if (g) clearTimeout(g.long);
+      g = Object.assign({n: 2}, two(e.touches));
+    }
+  }, {passive: false});
+  viewEl.addEventListener("touchmove", e => {
+    if (padMode() || !g) return;
     e.preventDefault();
-    const r = $("shot").getBoundingClientRect(), p = e.touches[0];
-    pt = {x: (p.clientX - r.left) / r.width, y: (p.clientY - r.top) / r.height}; t0 = Date.now(); fired = false;
-    longT = setTimeout(() => { fired = true; vib(); queue({type: "abs", x: pt.x, y: pt.y, click: "right"}); }, 500);
+    if (g.n === 1) {
+      const p = e.touches[0];
+      if (!g.moved && Math.hypot(p.clientX - g.x0, p.clientY - g.y0) > 8) { g.moved = true; clearTimeout(g.long); }
+      if (g.moved) panBy(p.clientX - g.lx, p.clientY - g.ly);
+      g.lx = p.clientX; g.ly = p.clientY;
+    } else if (e.touches.length >= 2) {
+      const m = two(e.touches);
+      zoomAt(m.mx, m.my, m.d / g.d);
+      panBy(m.mx - g.mx, m.my - g.my);
+      g.d = m.d; g.mx = m.mx; g.my = m.my;
+    }
   }, {passive: false});
-  v.addEventListener("touchend", e => {
-    if (fsMode) return;
-    e.preventDefault(); clearTimeout(longT);
-    if (!fired && pt && pt.x >= 0 && pt.x <= 1 && pt.y >= 0 && pt.y <= 1) queue({type: "abs", x: pt.x, y: pt.y, click: "left"});
-  }, {passive: false});
-  v.addEventListener("touchmove", e => { if (!fsMode) { e.preventDefault(); clearTimeout(longT); } }, {passive: false});
+  const end = e => {
+    if (padMode() || !g) return;
+    e.preventDefault();
+    if (g.n === 1) {
+      clearTimeout(g.long);
+      if (!g.moved && !g.done && !e.touches.length) clickAt(g.x0, g.y0, "left");
+    }
+    if (!e.touches.length) { if (g.n === 2) saveZ(); g = null; }
+    else if (g.n === 2 && e.touches.length === 1) { saveZ(); g = one(e.touches[0], true); }
+  };
+  viewEl.addEventListener("touchend", end, {passive: false});
+  viewEl.addEventListener("touchcancel", end, {passive: false});
 })();
 
 document.querySelectorAll("[data-btn]").forEach(b => b.onclick = () => { vib(); queue({type: "button", button: b.dataset.btn, action: "click"}); });
 
-/* plein écran : l'image remplit l'écran du téléphone et devient le pavé tactile */
+/* plein écran : l'aperçu remplit le téléphone, avec son propre zoom */
+bindPad(viewEl, padMode);
 function setFs(on) {
+  if (S) saveZ();
   fsMode = on;
-  const v = $("view");
-  v.classList.toggle("fs", on); $("fsbar").classList.toggle("on", on);
+  viewEl.classList.toggle("fs", on); $("fsbar").classList.toggle("on", on);
+  if (S) cam.z = loadZ();
   if (on) {
-    bindPad.once || (bindPad(v), bindPad.once = true);
     (document.documentElement.requestFullscreen ? document.documentElement.requestFullscreen() : Promise.resolve())
       .then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock("landscape").catch(() => {}))
       .catch(() => {});
   } else if (document.fullscreenElement) {
     document.exitFullscreen().catch(() => {});
   }
+  clampCam(); layout();
+  setTimeout(() => { clampCam(); layout(); }, 350);
 }
 $("fs_btn").onclick = () => setFs(true);
 $("fs_x").onclick = () => setFs(false);
 $("fs_r").onclick = () => { vib(); queue({type: "button", button: "right", action: "click"}); };
+$("fs_pad").onclick = () => { fsPad = !fsPad; $("fs_pad").classList.toggle("on", fsPad); vib(); };
 document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && fsMode) setFs(false); });
 
 /* clavier du téléphone : chaque lettre part tout de suite, l'autocorrection est suivie */
@@ -7384,7 +7571,7 @@ class ScreenFeed:
 
     def __init__(self):
         self.lock = threading.Lock()
-        self.last = (0.0, 0, b"", (0, 0))     # instant, largeur demandée, JPEG, taille réelle
+        self.last = (0.0, None)                # instant, capture entière de l'écran
 
     def cursor(self):
         if sys.platform != "win32":
@@ -7394,25 +7581,33 @@ class ScreenFeed:
         pt = wintypes.POINT()
         return (pt.x, pt.y) if ctypes.windll.user32.GetCursorPos(ctypes.byref(pt)) else None
 
-    def frame(self, width: int = 1280, quality: int = 60):
-        """(JPEG, (largeur, hauteur) réelles de l'écran)."""
-        width = max(320, min(int(width), 2560))
+    def frame(self, width: int = 1280, region=None, quality: int = 65):
+        """(JPEG, (largeur, hauteur) de l'écran, (x, y, l, h) de la zone envoyée).
+        region = (x, y, l, h) en pixels de l'écran : seule cette zone est envoyée,
+        sans être réduite plus que nécessaire (zoom net sur le téléphone)."""
+        import io
+        width = max(160, min(int(width), 2560))
         with self.lock:
-            at, w, data, size = self.last
-            if data and w == width and time.monotonic() - at < 0.07:
-                return data, size
-            import io
-            from PIL import ImageGrab
-            shot = ImageGrab.grab()
-            size = shot.size
-            if shot.width > width:
-                h = max(1, round(shot.height * width / shot.width))
-                shot = shot.resize((width, h), Image.Resampling.BILINEAR, reducing_gap=2.0)
-            out = io.BytesIO()
-            shot.convert("RGB").save(out, "JPEG", quality=int(quality), optimize=False)
-            data = out.getvalue()
-            self.last = (time.monotonic(), width, data, size)
-            return data, size
+            at, shot = self.last
+            if shot is None or time.monotonic() - at > 0.07:
+                from PIL import ImageGrab
+                shot = ImageGrab.grab()
+                if shot.mode != "RGB":
+                    shot = shot.convert("RGB")
+                self.last = (time.monotonic(), shot)
+        sw, sh = shot.size
+        x, y, w, h = 0, 0, sw, sh
+        if region:
+            rx, ry, rw, rh = (int(round(float(v))) for v in region)
+            w, h = max(16, min(rw, sw)), max(16, min(rh, sh))
+            x, y = max(0, min(rx, sw - w)), max(0, min(ry, sh - h))
+        img = shot if (x, y, w, h) == (0, 0, sw, sh) else shot.crop((x, y, x + w, y + h))
+        if img.width > width:
+            img = img.resize((width, max(1, round(img.height * width / img.width))),
+                             Image.Resampling.BILINEAR, reducing_gap=2.0)
+        out = io.BytesIO()
+        img.save(out, "JPEG", quality=int(quality))
+        return out.getvalue(), (sw, sh), (x, y, w, h)
 
 
 class RemoteBridge(QObject):
@@ -7727,8 +7922,14 @@ class RemoteServer:
                     if not server.control_on():
                         return self._json(403, {"error": "Contrôle à distance désactivé."})
                     try:
-                        width = int((parse_qs(url.query).get("w") or ["960"])[0])
-                        data, (sw, sh) = server.screen.frame(width)
+                        q = parse_qs(url.query)
+                        width = int(float((q.get("w") or ["960"])[0]))
+                        region = None
+                        if all(k in q for k in ("x", "y", "cw", "ch")):
+                            region = tuple(float(q[k][0]) for k in ("x", "y", "cw", "ch"))
+                        data, (sw, sh), view = server.screen.frame(width, region)
+                    except ValueError:
+                        return self._json(400, {"error": "Zone invalide."})
                     except Exception as exc:
                         return self._json(500, {"error": f"Capture impossible : {exc}"})
                     cur = server.screen.cursor()
@@ -7736,6 +7937,8 @@ class RemoteServer:
                     self.send_header("Content-Type", "image/jpeg")
                     self.send_header("Content-Length", str(len(data)))
                     self.send_header("Cache-Control", "no-store")
+                    self.send_header("X-Screen", f"{sw},{sh}")
+                    self.send_header("X-View", ",".join(str(int(v)) for v in view))
                     if cur and sw and sh:
                         self.send_header("X-Cursor", f"{cur[0] / sw:.4f},{cur[1] / sh:.4f}")
                     self.end_headers()

@@ -31,6 +31,13 @@ Panneau de contrôle de l'éclairage RGB du PC et de l'écran LCD de la carte gr
 - **Recherche** (loupe du lecteur) : un style en un appui (Jazz, Lo-fi, Chill…) ou une recherche libre de titre, d'artiste ou de playlist sur YouTube Music ; le résultat se lance dans le navigateur du PC, après mise en pause du titre en cours.
 - **FR / EN** : sélecteur de langue en haut de la page.
 
+### Onglet Écran (2.2)
+À activer dans l'onglet **Téléphone** de l'appli : **Écran et contrôle à distance** (désactivé par défaut).
+- **Aperçu** : pincer pour zoomer, glisser pour se déplacer, toucher pour cliquer, appui long pour un clic droit. « tout » montre l'écran entier.
+- **Pavé tactile** : un doigt déplace la souris, deux doigts font défiler ; l'aperçu suit le curseur.
+- **Clavier** : bouton Clavier, puis tape normalement ; barre de touches pour Ctrl, Alt, Win, flèches…
+- **Plein écran** : bouton ⛶, téléphone à l'horizontale ; le bouton souris bascule l'aperçu en pavé tactile.
+
 ### Depuis l'extérieur (2.0)
 La télécommande ne répond qu'au réseau local. Pour l'utiliser dehors, installe **Tailscale** (gratuit) sur le PC et sur le téléphone, avec le même compte : ouvre alors la télécommande avec l'adresse Tailscale du PC (100.x.y.z). Rien n'est ouvert sur la box. N'ouvre jamais le port de la télécommande sur la box.
 

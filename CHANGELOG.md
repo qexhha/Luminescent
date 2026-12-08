@@ -1,5 +1,14 @@
 # Historique des versions
 
+## 2.2.1
+- **Écran du téléphone enfin lisible** : l'aperçu est maintenant une fenêtre zoomable sur l'écran du PC.
+  - pincer pour zoomer (jusqu'à 250 % de la taille réelle), glisser un doigt pour se déplacer ; boutons − / + et « tout » pour voir l'écran entier puis revenir au zoom précédent ;
+  - à l'ouverture, zoom lisible (environ 70 %) centré sur le curseur ; le zoom choisi est retenu, séparément en portrait et en plein écran ;
+  - le PC n'envoie que la zone visible, à pleine résolution : le texte reste net même zoomé ;
+  - avec le pavé tactile, l'aperçu suit le curseur quand il approche du bord ;
+  - aperçu plus grand en portrait (plus de la moitié de l'écran du téléphone), pavé tactile un peu plus bas ;
+  - en plein écran, le bouton souris transforme l'aperçu en pavé tactile (déplacer, défiler à deux doigts) ; sinon toucher = clic, appui long = clic droit, glisser = se déplacer.
+
 ## 2.2.0
 - **Onglet Écran sur le téléphone** (à activer dans l'onglet Téléphone de l'appli : « Écran et contrôle à distance », désactivé par défaut) :
   - aperçu en direct de l'écran du PC (environ 8 à 12 images/s sur le Wi-Fi, image plus légère quand le réseau ralentit), avec la position du curseur ;
