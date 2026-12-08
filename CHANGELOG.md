@@ -1,5 +1,14 @@
 # Historique des versions
 
+## 2.2.0
+- **Onglet Écran sur le téléphone** (à activer dans l'onglet Téléphone de l'appli : « Écran et contrôle à distance », désactivé par défaut) :
+  - aperçu en direct de l'écran du PC (environ 8 à 12 images/s sur le Wi-Fi, image plus légère quand le réseau ralentit), avec la position du curseur ;
+  - toucher l'aperçu : le curseur va à cet endroit et clique ; appui long : clic droit ;
+  - pavé tactile : un doigt déplace la souris (avec accélération), toucher = clic, deux doigts = défilement, toucher à deux doigts = clic droit, appui long puis glisser = glisser-déposer ;
+  - clavier du téléphone : les lettres partent au fil de la frappe, l'autocorrection est suivie ; barre de touches (Ctrl, Alt, Win, Échap, Tab, flèches, Effacer, Entrée) ; Ctrl ou Alt puis une lettre pour un raccourci ;
+  - plein écran en paysage : l'image remplit le téléphone et sert de pavé tactile.
+- Limites de Windows : pas de contrôle des fenêtres lancées en administrateur (sauf si Luminescent l'est aussi) ni de l'écran de verrouillage ; les vidéos protégées et certains jeux en plein écran exclusif apparaissent en noir.
+
 ## 2.1.0
 - **Plus besoin d'« Appliquer »** : sur « Tout l'éclairage », chaque réglage s'applique tout seul (effet, couleurs, vitesse, luminosité, préréglage), 300 ms après le dernier geste. Un témoin LIVE remplace le bouton ; « Arrêter » met en pause.
 - **Interrupteurs d'appareils immédiats** : allumé, l'appareil rejoint l'effet ; éteint, il s'éteint.

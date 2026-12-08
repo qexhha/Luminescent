@@ -5688,7 +5688,7 @@ h1{font:600 17px/1 var(--disp);letter-spacing:.01em;margin:0}
 .lang button{border:0;background:none;padding:4px 7px;border-radius:6px;color:var(--muted);
   font:600 10px var(--mono);letter-spacing:.1em;cursor:pointer}
 .lang button.on{background:rgba(143,227,218,.16);color:var(--teal);box-shadow:inset 0 0 0 1px rgba(143,227,218,.45)}
-.tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:18px 0 6px;padding:4px;border-radius:10px;
+.tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;margin:18px 0 6px;padding:4px;border-radius:10px;
   border:1px solid var(--line);background:rgba(9,9,14,.6)}
 .tabs button{border:1px solid transparent;background:none;padding:10px;border-radius:7px;font:600 11px var(--mono);
   letter-spacing:.14em;text-transform:uppercase;color:var(--muted);cursor:pointer;display:flex;align-items:center;
@@ -5884,6 +5884,36 @@ input.vgain::-webkit-slider-runnable-track{background:
 .spin{width:40px;height:40px;margin:0 auto 18px;border-radius:50%;border:2px solid rgba(255,255,255,.08);
   border-top-color:var(--teal);animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
+/* --- écran et contrôle --- */
+.scr{padding:0;overflow:hidden;position:relative}
+.view{position:relative;background:#000;min-height:120px;touch-action:none;user-select:none;-webkit-user-select:none}
+.view img{display:block;width:100%;height:auto;-webkit-user-drag:none;pointer-events:none}
+.view .cur{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;pointer-events:none;
+  border:2px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,.6),0 0 12px var(--teal);display:none}
+.view .off{position:absolute;inset:0;display:none;place-items:center;text-align:center;padding:20px;color:var(--muted);
+  font-size:13px;line-height:1.5;background:rgba(9,9,14,.92)}
+.view.blocked .off{display:grid}
+.view.fs{position:fixed;inset:0;z-index:8;display:grid;place-items:center;background:#000}
+.view.fs img{max-width:100vw;max-height:100vh;width:auto;height:auto;object-fit:contain}
+.fsbar{position:fixed;z-index:9;right:12px;bottom:calc(env(safe-area-inset-bottom) + 12px);display:none;gap:8px}
+.fsbar.on{display:flex}
+.fsbar button{width:44px;height:44px;border-radius:10px;border:1px solid rgba(143,227,218,.45);background:rgba(9,9,14,.75);
+  color:var(--teal);font:600 15px var(--mono);cursor:pointer;backdrop-filter:blur(6px)}
+.pad{height:210px;border-radius:12px;border:1px dashed rgba(143,227,218,.28);touch-action:none;position:relative;
+  background:radial-gradient(60% 70% at 50% 50%,rgba(143,227,218,.06),transparent 70%),
+   linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px);
+  background-size:auto,16px 16px,16px 16px;display:grid;place-items:center;user-select:none;-webkit-user-select:none}
+.pad span{font:500 10px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:#5E5A75;pointer-events:none;text-align:center;line-height:1.8}
+.pad.active{border-color:rgba(143,227,218,.7);box-shadow:0 0 0 3px rgba(143,227,218,.08),inset 0 0 30px rgba(143,227,218,.08)}
+.keys{display:grid;grid-template-columns:1fr 1fr 1fr 52px;gap:8px;margin-top:10px}
+.keys button,.kbar button{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:12px 6px;color:#C9C5DD;
+  font:600 10px var(--mono);letter-spacing:.12em;text-transform:uppercase;cursor:pointer;transition:border-color .2s,background .2s}
+.keys button:active,.kbar button:active{border-color:var(--teal);background:rgba(143,227,218,.1);color:#fff}
+.keys button.on,.kbar button.on{border-color:rgba(143,227,218,.7);background:rgba(143,227,218,.12);color:var(--teal)}
+.kbar{display:none;flex-wrap:wrap;gap:6px;margin-top:10px}
+.kbar.on{display:flex}
+.kbar button{padding:10px 11px;flex:1 0 auto;min-width:46px}
+#kb{position:fixed;left:-1000px;top:0;width:10px;height:10px;opacity:0;font-size:16px}
 </style>
 </head>
 <body>
@@ -5898,6 +5928,7 @@ input.vgain::-webkit-slider-runnable-track{background:
 
   <nav class="tabs">
     <button id="t_pc" data-tab="pc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.6a8 8 0 1 0 11.4 0"/></svg><span data-i="tab_pc"></span></button>
+    <button id="t_scr" data-tab="scr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span data-i="tab_scr"></span></button>
     <button id="t_son" data-tab="son"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg><span data-i="tab_son"></span></button>
   </nav>
 
@@ -5973,7 +6004,29 @@ input.vgain::-webkit-slider-runnable-track{background:
       <button class="vmute" id="v_mute"></button>
     </div>
   </section>
+
+  <section class="page" id="p_scr">
+    <div class="kick"><span class="lbl">01 — <span data-i="k_screen"></span></span><span class="lbl" id="k_fps"></span></div>
+    <div class="card scr"><div class="view" id="view"><img id="shot" alt=""><i class="cur" id="cur"></i>
+      <div class="off" id="scr_off"></div></div></div>
+    <div class="kick"><span class="lbl">02 — <span data-i="k_pad"></span></span></div>
+    <div class="pad" id="pad"><span id="pad_hint"></span></div>
+    <div class="keys">
+      <button data-btn="left" data-i="click_l"></button>
+      <button data-btn="right" data-i="click_r"></button>
+      <button id="kb_btn" data-i="kbd"></button>
+      <button id="fs_btn" aria-label="Fullscreen">⛶</button>
+    </div>
+    <div class="kbar" id="kbar">
+      <button data-mod="ctrl">ctrl</button><button data-mod="alt">alt</button><button data-mod="win">win</button>
+      <button data-key="esc">esc</button><button data-key="tab">tab</button><button data-key="backspace">⌫</button>
+      <button data-key="enter">⏎</button><button data-key="left">←</button><button data-key="up">↑</button>
+      <button data-key="down">↓</button><button data-key="right">→</button><button data-key="delete">del</button>
+    </div>
+  </section>
 </div>
+<div class="fsbar" id="fsbar"><button id="fs_kb">⌨</button><button id="fs_r">R</button><button id="fs_x">✕</button></div>
+<input id="kb" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send">
 
 <div class="sheet" id="sheet">
   <div class="shandle"></div>
@@ -5998,7 +6051,11 @@ const $ = id => document.getElementById(id);
 const store = {get(k, d) { try { return localStorage.getItem(k) || d; } catch (e) { return d; } },
                set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }};
 const I18N = {
- fr: {tab_pc: "PC", tab_son: "Son", k_power: "alimentation", k_actions: "actions",
+ fr: {tab_pc: "PC", tab_son: "Son", tab_scr: "Écran", k_screen: "écran", k_pad: "pavé tactile",
+  pad_hint: "1 doigt : souris · toucher : clic<br>2 doigts : défiler · clic droit<br>appui long : glisser",
+  click_l: "clic", click_r: "clic droit", kbd: "clavier",
+  scr_off: "Écran et contrôle à distance désactivés. Active-les dans Luminescent, onglet Téléphone.",
+  k_power: "alimentation", k_actions: "actions",
   k_music: "musique", k_speakers: "enceintes", connecting: "connexion…", online: "en ligne", offline: "hors ligne",
   badcode: "code refusé", p_off: "Éteindre le PC", p_again: "Appuie encore pour éteindre",
   force: "Forcer la fermeture des applis", st_up: "Allumé depuis", st_leds: "Éclairage",
@@ -6029,7 +6086,11 @@ const I18N = {
   s_down: "Recherche indisponible : relance installer.bat sur le PC.", playlist: "PLAYLIST", song: "TITRE",
   v_name: "Enceintes", v_mute: "Couper les enceintes", v_unmute: "Rétablir le son des enceintes",
   v_off: "Voicemeeter n'est pas lancé sur le PC"},
- en: {tab_pc: "PC", tab_son: "Sound", k_power: "power", k_actions: "actions",
+ en: {tab_pc: "PC", tab_son: "Sound", tab_scr: "Screen", k_screen: "screen", k_pad: "touchpad",
+  pad_hint: "1 finger: mouse · tap: click<br>2 fingers: scroll · right click<br>long press: drag",
+  click_l: "click", click_r: "right click", kbd: "keyboard",
+  scr_off: "Screen and remote control are off. Turn them on in Luminescent, Phone tab.",
+  k_power: "power", k_actions: "actions",
   k_music: "music", k_speakers: "speakers", connecting: "connecting…", online: "online", offline: "offline",
   badcode: "code rejected", p_off: "Shut down the PC", p_again: "Tap again to shut down",
   force: "Force-close apps", st_up: "Up for", st_leds: "Lighting",
@@ -6093,6 +6154,7 @@ function applyLang() {
   $("wol").innerHTML = t("wol").replace("MAC", "<span id='mac' class='mac' title='tap'></span>");
   $("mac").textContent = mac || t("mac_na");
   $("v_name").textContent = t("v_name");
+  $("pad_hint").innerHTML = t("pad_hint"); $("scr_off").textContent = t("scr_off");
   renderStatus(); renderMedia(); renderVm();
   if ($("sheet").classList.contains("on")) renderChips();
 }
@@ -6101,11 +6163,13 @@ $("l_fr").onclick = () => setLang("fr"); $("l_en").onclick = () => setLang("en")
 
 function setTab(name) {
   tab = name; store.set("lum_tab", name);
-  $("t_pc").classList.toggle("on", name === "pc"); $("t_son").classList.toggle("on", name === "son");
-  $("p_pc").classList.toggle("on", name === "pc"); $("p_son").classList.toggle("on", name === "son");
+  for (const n of ["pc", "son", "scr"]) {
+    $("t_" + n).classList.toggle("on", name === n); $("p_" + n).classList.toggle("on", name === n);
+  }
   if (name === "son") { media(); audio(); }
+  if (name === "scr") shotLoop();
 }
-$("t_pc").onclick = () => setTab("pc"); $("t_son").onclick = () => setTab("son");
+$("t_pc").onclick = () => setTab("pc"); $("t_son").onclick = () => setTab("son"); $("t_scr").onclick = () => setTab("scr");
 
 function renderStatus() {
   const s = last; if (!s) return;
@@ -6369,13 +6433,192 @@ $("v_minus").onclick = () => { if (V && V.gain != null) paintGain(V.gain = Math.
 $("v_plus").onclick = () => { if (V && V.gain != null) paintGain(V.gain = Math.min(12, V.gain + 2)); vcmd("step", 2); };
 $("v_mute").onclick = () => { if (V && V.available) { V.mute = !V.mute; renderVm(); } vHold = Date.now() + 1500; vcmd("mute"); };
 
+/* ---------------- écran et contrôle à distance ---------------- */
+let shotBusy = false, shotW = 960, shotUrl = "", fsMode = false, frames = 0, fpsAt = Date.now();
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function shotLoop() {
+  if (shotBusy) return;
+  shotBusy = true;
+  while (tab === "scr" && !document.hidden) {
+    const t0 = performance.now();
+    try {
+      const want = fsMode ? Math.min(1920, Math.round(Math.max(screen.width, screen.height) * (devicePixelRatio || 1))) : 960;
+      const r = await fetch("/api/screen?w=" + Math.min(want, shotW), {headers: {"X-Token": K}, cache: "no-store"});
+      if (!r.ok) { $("view").classList.add("blocked"); await sleep(3000); continue; }
+      $("view").classList.remove("blocked");
+      const cur = (r.headers.get("X-Cursor") || "").split(",").map(Number);
+      const blob = await r.blob();
+      const u = URL.createObjectURL(blob);
+      const img = $("shot");
+      img.onload = () => { if (shotUrl && shotUrl !== u) URL.revokeObjectURL(shotUrl); shotUrl = u; };
+      img.src = u;
+      const c = $("cur");
+      if (cur.length === 2 && !isNaN(cur[0])) {
+        c.style.display = "block"; c.style.left = (cur[0] * 100) + "%"; c.style.top = (cur[1] * 100) + "%";
+      } else c.style.display = "none";
+      frames++;
+      if (Date.now() - fpsAt > 2000) { $("k_fps").textContent = Math.round(frames * 1000 / (Date.now() - fpsAt)) + " fps"; frames = 0; fpsAt = Date.now(); }
+    } catch (e) { await sleep(1000); }
+    const dt = performance.now() - t0;
+    if (dt > 380) shotW = Math.max(480, Math.round(shotW * 0.8));          // réseau lent : image plus petite
+    else if (dt < 140) shotW = Math.min(1920, Math.round(shotW * 1.1));
+    if (dt < 90) await sleep(90 - dt);
+  }
+  shotBusy = false;
+}
+
+/* gestes envoyés par paquets toutes les 25 ms */
+let evq = [], mdx = 0, mdy = 0, wheel = 0, inflight = false;
+const sens = 1.7;
+function queue(ev) { evq.push(ev); }
+setInterval(async () => {
+  if (inflight) return;
+  const evs = [];
+  const ix = Math.trunc(mdx), iy = Math.trunc(mdy);
+  if (ix || iy) { evs.push({type: "move", dx: ix, dy: iy}); mdx -= ix; mdy -= iy; }
+  const iw = Math.trunc(wheel);
+  if (iw) { evs.push({type: "scroll", dy: iw}); wheel -= iw; }
+  if (evq.length) evs.push(...evq.splice(0));
+  if (!evs.length) return;
+  inflight = true;
+  try {
+    const r = await api("/api/input", {events: evs});
+    if (r.status === 403) $("view").classList.add("blocked");
+  } catch (e) {}
+  inflight = false;
+}, 25);
+const vib = () => { if (navigator.vibrate) navigator.vibrate(12); };
+
+function bindPad(el) {
+  let last = null, moved = false, t0 = 0, maxF = 0, hold = null, dragging = false, sumX = 0, sumY = 0;
+  el.addEventListener("touchstart", e => {
+    e.preventDefault();
+    if (e.touches.length === 1) { maxF = 1; moved = false; t0 = Date.now(); sumX = sumY = 0; }
+    maxF = Math.max(maxF, e.touches.length);
+    const p = e.touches[0]; last = {x: p.clientX, y: p.clientY};
+    el.classList.add("active");
+    clearTimeout(hold);
+    if (e.touches.length === 1) hold = setTimeout(() => {
+      if (!moved) { dragging = true; queue({type: "button", button: "left", action: "down"}); vib(); }
+    }, 450);
+  }, {passive: false});
+  el.addEventListener("touchmove", e => {
+    e.preventDefault();
+    const p = e.touches[0]; if (!last) { last = {x: p.clientX, y: p.clientY}; return; }
+    const dx = p.clientX - last.x, dy = p.clientY - last.y; last = {x: p.clientX, y: p.clientY};
+    sumX += Math.abs(dx); sumY += Math.abs(dy);
+    if (sumX + sumY > 6) { moved = true; clearTimeout(hold); }
+    if (e.touches.length >= 2) { wheel += dy * 4; return; }
+    const k = sens * (1 + Math.min(2.2, Math.hypot(dx, dy) / 14));        // accélération douce
+    mdx += dx * k; mdy += dy * k;
+  }, {passive: false});
+  el.addEventListener("touchend", e => {
+    e.preventDefault();
+    clearTimeout(hold);
+    if (e.touches.length) { last = {x: e.touches[0].clientX, y: e.touches[0].clientY}; return; }
+    el.classList.remove("active");
+    if (dragging) { dragging = false; queue({type: "button", button: "left", action: "up"}); }
+    else if (!moved && Date.now() - t0 < 300) queue({type: "button", button: maxF >= 2 ? "right" : "left", action: "click"});
+    last = null;
+  }, {passive: false});
+}
+bindPad($("pad"));
+
+/* toucher l'aperçu : le curseur va à cet endroit et clique (appui long : clic droit) */
+(function () {
+  const v = $("view"); let t0 = 0, pt = null, longT = null, fired = false;
+  v.addEventListener("touchstart", e => {
+    if (fsMode) return;
+    e.preventDefault();
+    const r = $("shot").getBoundingClientRect(), p = e.touches[0];
+    pt = {x: (p.clientX - r.left) / r.width, y: (p.clientY - r.top) / r.height}; t0 = Date.now(); fired = false;
+    longT = setTimeout(() => { fired = true; vib(); queue({type: "abs", x: pt.x, y: pt.y, click: "right"}); }, 500);
+  }, {passive: false});
+  v.addEventListener("touchend", e => {
+    if (fsMode) return;
+    e.preventDefault(); clearTimeout(longT);
+    if (!fired && pt && pt.x >= 0 && pt.x <= 1 && pt.y >= 0 && pt.y <= 1) queue({type: "abs", x: pt.x, y: pt.y, click: "left"});
+  }, {passive: false});
+  v.addEventListener("touchmove", e => { if (!fsMode) { e.preventDefault(); clearTimeout(longT); } }, {passive: false});
+})();
+
+document.querySelectorAll("[data-btn]").forEach(b => b.onclick = () => { vib(); queue({type: "button", button: b.dataset.btn, action: "click"}); });
+
+/* plein écran : l'image remplit l'écran du téléphone et devient le pavé tactile */
+function setFs(on) {
+  fsMode = on;
+  const v = $("view");
+  v.classList.toggle("fs", on); $("fsbar").classList.toggle("on", on);
+  if (on) {
+    bindPad.once || (bindPad(v), bindPad.once = true);
+    (document.documentElement.requestFullscreen ? document.documentElement.requestFullscreen() : Promise.resolve())
+      .then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock("landscape").catch(() => {}))
+      .catch(() => {});
+  } else if (document.fullscreenElement) {
+    document.exitFullscreen().catch(() => {});
+  }
+}
+$("fs_btn").onclick = () => setFs(true);
+$("fs_x").onclick = () => setFs(false);
+$("fs_r").onclick = () => { vib(); queue({type: "button", button: "right", action: "click"}); };
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && fsMode) setFs(false); });
+
+/* clavier du téléphone : chaque lettre part tout de suite, l'autocorrection est suivie */
+const kb = $("kb"), ZW = String.fromCharCode(0x200b), SENT = ZW + ZW;
+let composing = false, sentComp = "";
+const mods = new Set();
+function resetKb() { kb.value = SENT; try { kb.setSelectionRange(SENT.length, SENT.length); } catch (e) {} sentComp = ""; }
+function typeText(txt) {
+  if (!txt) return;
+  if (mods.size && txt.length === 1 && /[a-z0-9]/i.test(txt)) {
+    queue({type: "key", key: txt.toLowerCase(), mods: [...mods]}); clearMods(); return;
+  }
+  queue({type: "text", text: txt});
+}
+function clearMods() { mods.clear(); document.querySelectorAll("[data-mod]").forEach(b => b.classList.remove("on")); }
+function syncKb(commit) {
+  const v = kb.value;
+  if (!v.startsWith(SENT)) {
+    const lost = SENT.length - (v.split(ZW).length - 1);
+    for (let i = 0; i < lost; i++) queue({type: "key", key: "backspace"});
+    typeText(v.split(ZW).join("").slice(sentComp.length));
+    resetKb(); return;
+  }
+  const cur = v.slice(SENT.length);
+  let p = 0;
+  while (p < cur.length && p < sentComp.length && cur[p] === sentComp[p]) p++;
+  for (let i = 0; i < sentComp.length - p; i++) queue({type: "key", key: "backspace"});
+  typeText(cur.slice(p));
+  sentComp = cur;
+  if (commit) resetKb();
+}
+kb.addEventListener("compositionstart", () => { composing = true; });
+kb.addEventListener("compositionend", () => { composing = false; syncKb(true); });
+kb.addEventListener("input", () => syncKb(!composing));
+kb.addEventListener("keydown", e => {
+  if (e.key === "Enter") { e.preventDefault(); syncKb(true); queue({type: "key", key: "enter", mods: [...mods]}); clearMods(); }
+});
+resetKb();
+function openKb() { $("kbar").classList.add("on"); resetKb(); kb.focus(); }
+$("kb_btn").onclick = openKb; $("fs_kb").onclick = openKb;
+document.querySelectorAll("[data-key]").forEach(b => b.onclick = () => {
+  vib(); queue({type: "key", key: b.dataset.key, mods: [...mods]}); clearMods(); kb.focus();
+});
+document.querySelectorAll("[data-mod]").forEach(b => b.onclick = () => {
+  const m = b.dataset.mod;
+  if (mods.has(m)) mods.delete(m); else mods.add(m);
+  b.classList.toggle("on", mods.has(m));
+  if (m === "win" && mods.size === 1) { queue({type: "key", key: "win"}); clearMods(); }
+  kb.focus();
+});
+
 /* ---------------- démarrage ---------------- */
-applyLang(); setTab(tab === "son" ? "son" : "pc"); setPill("", "connecting");
+applyLang(); setTab(["son", "scr"].indexOf(tab) >= 0 ? tab : "pc"); setPill("", "connecting");
 status();
 setInterval(() => { if (!document.hidden) status(); }, 5000);
 setInterval(() => { if (!document.hidden && tab === "son") media(); }, 2000);
 setInterval(() => { if (!document.hidden && tab === "son" && !vSending && !vDrag) audio(); }, 4000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { status(); if (tab === "son") { media(); audio(); } } });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { status(); if (tab === "son") { media(); audio(); } if (tab === "scr") shotLoop(); } });
 </script>
 </body>
 </html>
@@ -7010,6 +7253,168 @@ class WheelGuard(QObject):
         return False
 
 
+# ---------------------------------------------------------------------------
+# Écran et contrôle à distance : aperçu de l'écran, souris et clavier du téléphone
+# ---------------------------------------------------------------------------
+
+VK_NAMES = {
+    "enter": (0x0D, False), "backspace": (0x08, False), "tab": (0x09, False),
+    "esc": (0x1B, False), "space": (0x20, False), "delete": (0x2E, True),
+    "left": (0x25, True), "up": (0x26, True), "right": (0x27, True), "down": (0x28, True),
+    "home": (0x24, True), "end": (0x23, True), "pageup": (0x21, True), "pagedown": (0x22, True),
+    "win": (0x5B, True), "ctrl": (0x11, False), "alt": (0x12, False), "shift": (0x10, False),
+    "volup": (0xAF, True), "voldown": (0xAE, True), "mute": (0xAD, True),
+}
+VK_NAMES.update({f"f{i}": (0x6F + i, False) for i in range(1, 13)})
+
+
+class InputInjector:
+    """Souris et clavier simulés avec SendInput. Windows refuse ces gestes vers une
+    fenêtre administrateur si Luminescent n'est pas lui-même lancé en administrateur,
+    ainsi que sur l'écran de verrouillage."""
+
+    def __init__(self):
+        self.ok = sys.platform == "win32"
+        if not self.ok:
+            return
+        import ctypes
+        from ctypes import wintypes
+        ulong_ptr = ctypes.c_size_t
+
+        class MOUSEINPUT(ctypes.Structure):
+            _fields_ = [("dx", wintypes.LONG), ("dy", wintypes.LONG),
+                        ("mouseData", wintypes.DWORD), ("dwFlags", wintypes.DWORD),
+                        ("time", wintypes.DWORD), ("dwExtraInfo", ulong_ptr)]
+
+        class KEYBDINPUT(ctypes.Structure):
+            _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD),
+                        ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD),
+                        ("dwExtraInfo", ulong_ptr)]
+
+        class HARDWAREINPUT(ctypes.Structure):
+            _fields_ = [("uMsg", wintypes.DWORD), ("wParamL", wintypes.WORD),
+                        ("wParamH", wintypes.WORD)]
+
+        class _U(ctypes.Union):
+            _fields_ = [("mi", MOUSEINPUT), ("ki", KEYBDINPUT), ("hi", HARDWAREINPUT)]
+
+        class INPUT(ctypes.Structure):
+            _fields_ = [("type", wintypes.DWORD), ("u", _U)]
+
+        self.ctypes = ctypes
+        self.INPUT, self.MOUSEINPUT, self.KEYBDINPUT = INPUT, MOUSEINPUT, KEYBDINPUT
+        self.user32 = ctypes.windll.user32
+        self.user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
+        self.user32.SendInput.restype = wintypes.UINT
+        self.lock = threading.Lock()
+
+    def _send(self, items):
+        if not items:
+            return
+        arr = (self.INPUT * len(items))(*items)
+        with self.lock:
+            self.user32.SendInput(len(items), arr, self.ctypes.sizeof(self.INPUT))
+
+    def _mouse(self, flags, dx=0, dy=0, data=0):
+        i = self.INPUT(type=0)
+        i.u.mi = self.MOUSEINPUT(int(dx), int(dy), int(data) & 0xFFFFFFFF, flags, 0, 0)
+        return i
+
+    def _key(self, vk=0, scan=0, flags=0):
+        i = self.INPUT(type=1)
+        i.u.ki = self.KEYBDINPUT(vk, scan, flags, 0, 0)
+        return i
+
+    BUTTONS = {"left": (0x2, 0x4), "right": (0x8, 0x10), "middle": (0x20, 0x40)}
+
+    def move(self, dx, dy):
+        self._send([self._mouse(0x1, dx, dy)])
+
+    def move_to(self, x, y):
+        self.user32.SetCursorPos(int(x), int(y))
+
+    def button(self, name="left", action="click"):
+        down, up = self.BUTTONS.get(name, self.BUTTONS["left"])
+        seq = {"down": [down], "up": [up], "click": [down, up],
+               "double": [down, up, down, up]}.get(action, [down, up])
+        self._send([self._mouse(f) for f in seq])
+
+    def scroll(self, dy=0, dx=0):
+        items = []
+        if dy:
+            items.append(self._mouse(0x800, data=int(dy)))
+        if dx:
+            items.append(self._mouse(0x1000, data=int(dx)))
+        self._send(items)
+
+    def text(self, s: str):
+        items = []
+        raw = s.replace("\r\n", "\n")
+        for ch in raw:
+            if ch == "\n":
+                items += [self._key(0x0D), self._key(0x0D, flags=0x2)]
+                continue
+            data = ch.encode("utf-16-le")
+            for k in range(0, len(data), 2):
+                unit = int.from_bytes(data[k:k + 2], "little")
+                items += [self._key(0, unit, 0x4), self._key(0, unit, 0x4 | 0x2)]
+        self._send(items)
+
+    def key(self, name: str, mods=()):
+        if name not in VK_NAMES and not (len(name) == 1 and name.isalnum()):
+            return False
+        downs, ups = [], []
+        for m in mods:
+            if m in ("ctrl", "alt", "shift", "win"):
+                vk, ext = VK_NAMES[m]
+                downs.append(self._key(vk, flags=0x1 if ext else 0))
+                ups.insert(0, self._key(vk, flags=(0x1 if ext else 0) | 0x2))
+        if len(name) == 1:
+            vk, ext = ord(name.upper()), False
+        else:
+            vk, ext = VK_NAMES[name]
+        f = 0x1 if ext else 0
+        self._send(downs + [self._key(vk, flags=f), self._key(vk, flags=f | 0x2)] + ups)
+        return True
+
+
+class ScreenFeed:
+    """Captures de l'écran principal en JPEG, réduites pour le téléphone. Une même
+    image sert à plusieurs demandes rapprochées."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.last = (0.0, 0, b"", (0, 0))     # instant, largeur demandée, JPEG, taille réelle
+
+    def cursor(self):
+        if sys.platform != "win32":
+            return None
+        import ctypes
+        from ctypes import wintypes
+        pt = wintypes.POINT()
+        return (pt.x, pt.y) if ctypes.windll.user32.GetCursorPos(ctypes.byref(pt)) else None
+
+    def frame(self, width: int = 1280, quality: int = 60):
+        """(JPEG, (largeur, hauteur) réelles de l'écran)."""
+        width = max(320, min(int(width), 2560))
+        with self.lock:
+            at, w, data, size = self.last
+            if data and w == width and time.monotonic() - at < 0.07:
+                return data, size
+            import io
+            from PIL import ImageGrab
+            shot = ImageGrab.grab()
+            size = shot.size
+            if shot.width > width:
+                h = max(1, round(shot.height * width / shot.width))
+                shot = shot.resize((width, h), Image.Resampling.BILINEAR, reducing_gap=2.0)
+            out = io.BytesIO()
+            shot.convert("RGB").save(out, "JPEG", quality=int(quality), optimize=False)
+            data = out.getvalue()
+            self.last = (time.monotonic(), width, data, size)
+            return data, size
+
+
 class RemoteBridge(QObject):
     """Fait passer les ordres reçus par le serveur au fil principal de l'appli."""
     action = Signal(str, bool)
@@ -7036,6 +7441,8 @@ class RemoteServer:
         self._media_lock = threading.Lock()
         self.vm = Voicemeeter()
         self.music = MusicSearch()
+        self.screen = ScreenFeed()
+        self.inject = None
 
     @property
     def media(self) -> MediaSession:
@@ -7050,6 +7457,51 @@ class RemoteServer:
         if state.get("available") and not state.get("art") and state.get("title"):
             state["art_url"] = self.music.thumb_for(state["title"], state.get("artist", ""))
         return state
+
+    def control_on(self) -> bool:
+        return bool(self.win.cfg.data.get("remote_control"))
+
+    def handle_input(self, events) -> int:
+        """Gestes du téléphone : déplacements, clics, molette, texte et touches."""
+        if self.inject is None:
+            self.inject = InputInjector()
+        inj = self.inject
+        if not inj.ok:
+            return 0
+        done = 0
+        for ev in events[:200]:
+            if not isinstance(ev, dict):
+                continue
+            kind = ev.get("type")
+            try:
+                if kind == "move":
+                    inj.move(max(-4000, min(4000, int(ev.get("dx", 0)))),
+                             max(-4000, min(4000, int(ev.get("dy", 0)))))
+                elif kind == "abs":
+                    import ctypes
+                    w = ctypes.windll.user32.GetSystemMetrics(0)
+                    h = ctypes.windll.user32.GetSystemMetrics(1)
+                    x = min(1.0, max(0.0, float(ev.get("x", 0))))
+                    y = min(1.0, max(0.0, float(ev.get("y", 0))))
+                    inj.move_to(x * (w - 1), y * (h - 1))
+                    if ev.get("click") in ("left", "right"):
+                        inj.button(ev["click"], "click")
+                elif kind == "button":
+                    inj.button(str(ev.get("button", "left")), str(ev.get("action", "click")))
+                elif kind == "scroll":
+                    inj.scroll(max(-2400, min(2400, int(ev.get("dy", 0)))),
+                               max(-2400, min(2400, int(ev.get("dx", 0)))))
+                elif kind == "text":
+                    inj.text(str(ev.get("text", ""))[:500])
+                elif kind == "key":
+                    mods = [m for m in ev.get("mods", []) if m in ("ctrl", "alt", "shift", "win")]
+                    inj.key(str(ev.get("key", "")), mods)
+                else:
+                    continue
+                done += 1
+            except (TypeError, ValueError, OSError) as exc:
+                LOG.debug("Geste ignoré : %s", exc)
+        return done
 
     def vm_bus(self):
         v = self.win.cfg.data.get("vm_bus")
@@ -7161,6 +7613,7 @@ class RemoteServer:
                 "devices": len(getattr(win, "device_signature", None) or ()),
                 "leds_on": not getattr(win, "lights_are_off", False),
                 "locked": bool(getattr(win, "session_locked", False)),
+                "control": bool(win.cfg.data.get("remote_control")),
                 "gpu_temp": temp, "gpu_power": power, "mac": self.mac}
 
     def _handler(self):
@@ -7172,6 +7625,7 @@ class RemoteServer:
 
         class Handler(http.server.BaseHTTPRequestHandler):
             server_version = "Luminescent"
+            protocol_version = "HTTP/1.1"      # connexion gardée ouverte : gestes plus réactifs
 
             def log_message(self, fmt, *args):   # pas de bruit dans la console
                 pass
@@ -7269,6 +7723,24 @@ class RemoteServer:
                     return self._send(200, art, "image/jpeg") if art else self._send(404, "")
                 if url.path == "/api/audio":
                     return self._json(200, server.vm.status(server.vm_bus()))
+                if url.path == "/api/screen":
+                    if not server.control_on():
+                        return self._json(403, {"error": "Contrôle à distance désactivé."})
+                    try:
+                        width = int((parse_qs(url.query).get("w") or ["960"])[0])
+                        data, (sw, sh) = server.screen.frame(width)
+                    except Exception as exc:
+                        return self._json(500, {"error": f"Capture impossible : {exc}"})
+                    cur = server.screen.cursor()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/jpeg")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.send_header("Cache-Control", "no-store")
+                    if cur and sw and sh:
+                        self.send_header("X-Cursor", f"{cur[0] / sw:.4f},{cur[1] / sh:.4f}")
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
                 return self._send(404, "")
 
             def do_POST(self):
@@ -7277,15 +7749,23 @@ class RemoteServer:
                 if not self._authorized(self.headers.get("X-Token", "")):
                     return self._json(403, {"error": "Code d'accès invalide."})
                 path = urlparse(self.path).path
-                if path not in ("/api/action", "/api/media", "/api/audio", "/api/music/play"):
+                if path not in ("/api/action", "/api/media", "/api/audio", "/api/music/play",
+                                "/api/input"):
                     return self._json(404, {"error": "Inconnu."})
                 try:
-                    n = min(int(self.headers.get("Content-Length", 0)), 4096)
+                    n = min(int(self.headers.get("Content-Length", 0)), 16384)
                     body = json.loads(self.rfile.read(n) or b"{}")
                     if not isinstance(body, dict):
                         raise ValueError
                 except Exception:
                     return self._json(400, {"error": "Requête illisible."})
+                if path == "/api/input":
+                    if not server.control_on():
+                        return self._json(403, {"error": "Contrôle à distance désactivé."})
+                    events = body.get("events")
+                    if not isinstance(events, list):
+                        return self._json(400, {"error": "Requête illisible."})
+                    return self._json(200, {"ok": True, "done": server.handle_input(events)})
                 if path == "/api/media":
                     cmd = str(body.get("cmd", ""))
                     ok, msg = server.media.command(cmd, body.get("value"))
@@ -7397,6 +7877,14 @@ class RemoteDialog(QDialog):
         brow.addWidget(regen)
         brow.addStretch(1)
         bl.addLayout(brow)
+        self.control = QCheckBox("Écran et contrôle à distance : voir l'écran, souris et clavier "
+                                 "depuis le téléphone")
+        self.control.setChecked(bool(cfg.get("remote_control")))
+        self.control.setToolTip("Toute personne qui a le QR code pourra voir ton écran et utiliser "
+                                "ta souris et ton clavier. Les fenêtres lancées en administrateur et "
+                                "l'écran de verrouillage restent hors d'atteinte.")
+        self.control.toggled.connect(lambda on: self.win.cfg.__setitem__("remote_control", on))
+        bl.addWidget(self.control)
         self.short_url = QCheckBox("Adresse courte, sans « :8765 » (port 80)")
         self.short_url.setChecked(int(cfg.get("remote_port", REMOTE_DEFAULT_PORT)) == 80)
         self.short_url.setToolTip("Ensuite, reclique sur « Autoriser dans le pare-feu Windows » "
