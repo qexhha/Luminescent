@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 1.6.2
+- **Une seule instance** : relancer Luminescent ramène sa fenêtre au premier plan au lieu d'en ouvrir une deuxième (qui se disputait OpenRGB et l'écran LCD).
+- **Pilotage depuis le terminal** : `q l` (ou `luminescent.py --quit`) ferme Luminescent proprement, comme « Quitter » dans le menu de l'icône ; `l` le lance ou ramène sa fenêtre.
+
 ## 1.6.1
 - **Mise à jour en un clic** : télécharge le zip, Luminescent le repère dans tes Téléchargements et propose de l'installer. Il sauvegarde la version actuelle, installe les modules si besoin, fait le commit et le push sur GitHub, puis redémarre. Plus besoin d'extraire le zip, de lancer installer.bat ni de passer par GitHub Desktop (sauf si le push est refusé).
 - **Recherche musicale** sur le téléphone : la loupe du lecteur ouvre une recherche YouTube Music. Un appui sur un style (Jazz, Lo-fi, Chill, Rock, Électro…) lance directement une playlist ; la recherche libre liste playlists et titres. Le titre en cours est mis en pause avant. Les 5 dernières recherches restent en raccourci.

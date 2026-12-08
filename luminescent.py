@@ -6129,6 +6129,7 @@ class MainWindow(QMainWindow):
         if self.cfg["update_repo"] and self.cfg["update_check"]:
             QTimer.singleShot(3000, lambda: self.check_update(silent=True))
         self._watch_downloads()
+        self._start_ipc()
 
     def showEvent(self, e):
         super().showEvent(e)
@@ -6616,6 +6617,7 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(2500, self._restart_app)
 
     def _restart_app(self):
+        self._close_ipc()
         self.engine.stop()
         self.stop_stats()
         self.remote.stop()
@@ -6678,12 +6680,7 @@ class MainWindow(QMainWindow):
         if QMessageBox.question(self, "Mise à jour installée",
                                 f"Version {new_ver} installée.{extra}\n\n"
                                 "Redémarrer Luminescent maintenant ?") == QMessageBox.Yes:
-            self.engine.stop()
-            self.stop_stats()
-            self.backend.disconnect()
-            subprocess.Popen([sys.executable, str(APP_DIR / "luminescent.py")],
-                             cwd=str(APP_DIR))
-            QApplication.quit()
+            self._restart_app()
 
     # --- actions ---
     def open_profiles(self):
@@ -6881,6 +6878,34 @@ class MainWindow(QMainWindow):
         self.raise_()
         self.activateWindow()
 
+    # --- instance unique : ordres reçus d'un autre lancement ou du terminal ---
+    def _start_ipc(self):
+        from PySide6.QtNetwork import QLocalServer
+        QLocalServer.removeServer(IPC_NAME)
+        self.ipc = QLocalServer(self)
+        if not self.ipc.listen(IPC_NAME):
+            LOG.warning("Canal local indisponible : %s", self.ipc.errorString())
+            return
+        self.ipc.newConnection.connect(self._ipc_connection)
+
+    def _ipc_connection(self):
+        while self.ipc.hasPendingConnections():
+            sock = self.ipc.nextPendingConnection()
+            sock.readyRead.connect(lambda s=sock: self._ipc_read(s))
+            sock.disconnected.connect(sock.deleteLater)
+
+    def _ipc_read(self, sock):
+        msg = bytes(sock.readAll()).decode("utf-8", "ignore").strip().lower()
+        if msg == "quit":
+            LOG.info("Fermeture demandée depuis le terminal")
+            QTimer.singleShot(0, self.quit_app)
+        elif msg == "show":
+            self.restore_from_tray()
+
+    def _close_ipc(self):
+        if getattr(self, "ipc", None) is not None:
+            self.ipc.close()          # le nouveau lancement doit pouvoir prendre la place
+
     def quit_app(self):
         self._quitting = True
         self.close()
@@ -7020,6 +7045,25 @@ def build_qss(accent: str = PERI, accent_text: str = "#0F0C1A") -> str:
     """
 
 
+# Une seule instance : les lancements suivants (et « --quit ») parlent à celle qui tourne
+IPC_NAME = "luminescent-" + "".join(c for c in (os.environ.get("USERNAME") or "user")
+                                    if c.isascii() and c.isalnum())
+
+
+def ipc_send(message: str, timeout_ms: int = 800) -> bool:
+    """Envoie « show » ou « quit » à l'instance déjà lancée. Faux si aucune."""
+    from PySide6.QtNetwork import QLocalSocket
+    sock = QLocalSocket()
+    sock.connectToServer(IPC_NAME)
+    if not sock.waitForConnected(timeout_ms):
+        return False
+    sock.write(message.encode("utf-8"))
+    sock.flush()
+    sock.waitForBytesWritten(timeout_ms)
+    sock.disconnectFromServer()
+    return True
+
+
 def _excepthook(kind, value, tb):
     import traceback
     LOG.error("Erreur non gérée :\n%s", "".join(traceback.format_exception(kind, value, tb)))
@@ -7030,6 +7074,10 @@ def main():
     sys.excepthook = _excepthook
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
+    if "--quit" in sys.argv:                  # luminescent.py --quit : ferme l'instance lancée
+        sys.exit(0 if ipc_send("quit") else 1)
+    if ipc_send("ping" if "--tray" in sys.argv else "show"):
+        sys.exit(0)                           # déjà lancé : la fenêtre revient devant
     if (ASSETS / "luminescent.ico").exists():
         app.setWindowIcon(QIcon(str(ASSETS / "luminescent.ico")))
     if sys.platform == "win32":  # icône propre dans la barre des tâches
