@@ -1,5 +1,24 @@
 # Historique des versions
 
+## 1.5.2
+- **Redémarrer vers le BIOS** depuis le téléphone (double appui). À activer une fois dans l'onglet Téléphone : une tâche Windows est créée, avec une seule invite administrateur.
+- « Forcer la fermeture des applis » coché par défaut.
+- **Verrouillage** : la page indique si le PC est verrouillé. Le déverrouillage reste sur le PC (Windows l'interdit à distance).
+- **Veille** : la page indique « PC en veille » et rappelle de le réveiller avec le raccourci Wake-on-LAN.
+- Le coût du GPU est masqué par défaut : touche le TGP pour l'afficher, touche à nouveau pour le masquer.
+- Le bouton LEDs indique si l'éclairage est allumé ou éteint.
+
+## 1.5.1
+- **Coût du GPU** sur la page du téléphone : énergie consommée par la carte graphique depuis l'allumage (compteur du pilote NVIDIA), convertie en centimes ou en euros, avec la puissance moyenne.
+- Prix de l'électricité réglable dans l'onglet Téléphone (par défaut : tarif réglementé EDF Base ≤ 6 kVA, 0,2001 €/kWh depuis le 1er août 2026).
+- Si le pilote ne fournit pas son compteur, Luminescent additionne lui-même la puissance mesurée (une lecture toutes les 5 s), depuis son lancement.
+
+## 1.5.0
+- **Télécommande depuis le téléphone** (bouton « Téléphone ») : une page à ouvrir sur le téléphone, sur le même réseau, pour éteindre (avec option « forcer »), redémarrer, mettre en veille, verrouiller le PC et allumer ou éteindre les LEDs. Affiche aussi la température et le TGP du GPU. QR code pour l'ouvrir, ajout à l'écran d'accueil comme une appli.
+- Sécurité : code d'accès propre à ton PC, adresses du réseau local uniquement, règle de pare-feu limitée au sous-réseau.
+- Avant chaque arrêt, redémarrage ou veille demandés depuis le téléphone, les LEDs sont éteintes ; elles reviennent au réveil.
+- **Wake-on-LAN** : adresse MAC affichée et bouton « Préparer Windows » (réveil par paquet magique, démarrage rapide désactivé), pour rallumer le PC depuis une appli Wake-on-LAN.
+
 ## 1.4.0
 - **Nouvelle interface**, inspirée des applis de simracing : fond quasi noir avec lueurs d'ambiance et particules scintillantes, **halo lumineux qui suit le curseur**, cartes translucides dont le liseré s'illumine au survol avec un halo sous la souris, pastilles d'icônes, titres en couleur, survols colorés sur les boutons, la navigation et les cases.
 - **Tableau de bord** en haut de « Tout l'éclairage » : matériel, effet en cours, état de l'écran LCD.

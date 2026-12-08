@@ -1,5 +1,6 @@
 PySide6>=6.6
 openrgb-python>=0.3.0
 Pillow>=10.0
+qrcode>=7.4
 # Protocole de l'écran LCD Aorus (c-drew/gigabyte-aorus-lcd-linux, MIT), version testée
 https://github.com/c-drew/gigabyte-aorus-lcd-linux/archive/3aa594f.zip

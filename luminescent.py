@@ -23,6 +23,7 @@ from PySide6.QtCore import QObject, QPointF, QRectF, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPixmap, QRadialGradient
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
+    QDoubleSpinBox,
     QFileDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QInputDialog,
     QLabel, QLayout, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
     QProgressBar,
@@ -909,6 +910,20 @@ class Nvml:
                 "vram": vram,
                 "fps": 0,
                 "power": round(self._uint("nvmlDeviceGetPowerUsage") / 1000)}
+
+    def power_w(self) -> float:
+        return self._uint("nvmlDeviceGetPowerUsage") / 1000
+
+    def energy_wh(self):
+        """Énergie consommée par la carte depuis le chargement du pilote (≈ depuis
+        l'allumage), en Wh. None si le pilote ne la fournit pas."""
+        v = self.C.c_ulonglong(0)
+        try:
+            if self.lib.nvmlDeviceGetTotalEnergyConsumption(self.h, self.C.byref(v)) != 0:
+                return None
+        except AttributeError:
+            return None
+        return v.value / 3.6e6   # mJ → Wh
 
 
 class StatsFeed(QThread):
@@ -3742,6 +3757,795 @@ class SettingsDialog(QDialog):
 
 
 # --------------------------------------------------------------------------
+# Télécommande depuis le téléphone (réseau local)
+# --------------------------------------------------------------------------
+
+REMOTE_DEFAULT_PORT = 8765
+# Tarif réglementé EDF option Base ≤ 6 kVA, en vigueur depuis le 1er août 2026
+DEFAULT_KWH_PRICE = 0.2001
+FIREWALL_RULE = "Luminescent (téléphone)"
+
+REMOTE_PAGE = """<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07060D">
+<link rel="manifest" href="/manifest.webmanifest?k=__TOKEN__">
+<link rel="icon" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<title>Luminescent</title>
+<style>
+:root{--teal:#8FE3DA;--peri:#7F8BEA;--lav:#C3A6F0;--text:#ECE9F8;--muted:#9A95B8;--err:#F38BA0;--ok:#7FE3B8}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:#07060D;color:var(--text);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100%}
+body{min-height:100vh;overflow-x:hidden}
+.bg{position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:
+   radial-gradient(60% 40% at 8% 18%,rgba(143,227,218,.17),transparent 70%),
+   radial-gradient(60% 45% at 96% 88%,rgba(195,166,240,.15),transparent 70%),
+   radial-gradient(55% 35% at 60% -6%,rgba(127,139,234,.14),transparent 70%)}
+.dots{position:fixed;inset:0;z-index:0;pointer-events:none}
+.dots i{position:absolute;width:2px;height:2px;border-radius:50%;background:var(--teal);
+  opacity:.0;animation:tw 6s ease-in-out infinite}
+@keyframes tw{0%,100%{opacity:0}50%{opacity:.7}}
+.wrap{position:relative;z-index:1;max-width:460px;margin:0 auto;
+  padding:calc(env(safe-area-inset-top) + 20px) 18px calc(env(safe-area-inset-bottom) + 28px)}
+header{display:flex;align-items:center;gap:12px}
+header svg{width:22px;height:28px}
+h1{font-size:17px;letter-spacing:2px;font-weight:700;margin:0}
+.ver{color:var(--muted);font:12px ui-monospace,Consolas,monospace}
+.pill{margin-left:auto;display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);
+  padding:6px 11px;border:1px solid rgba(255,255,255,.09);border-radius:20px;background:rgba(255,255,255,.03)}
+.pill b{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.pill.on b{background:var(--ok);box-shadow:0 0 10px var(--ok)}
+.pill.off b{background:var(--err)}
+.power{width:186px;height:186px;border-radius:50%;margin:34px auto 6px;display:grid;place-items:center;
+  position:relative;border:0;color:var(--text);cursor:pointer;
+  background:radial-gradient(circle at 50% 32%,rgba(255,255,255,.08),rgba(255,255,255,.015) 70%);
+  box-shadow:0 0 70px rgba(127,139,234,.22),inset 0 0 40px rgba(143,227,218,.07);transition:box-shadow .3s,transform .15s}
+.power:active{transform:scale(.97)}
+.power::before{content:"";position:absolute;inset:0;border-radius:50%;padding:2px;
+  background:conic-gradient(from 0deg,var(--teal),var(--peri),var(--lav),var(--teal));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;mask-composite:exclude;animation:spin 9s linear infinite;opacity:.85}
+@keyframes spin{to{transform:rotate(360deg)}}
+.power svg{width:64px;height:64px}
+.power.armed{box-shadow:0 0 90px rgba(243,139,160,.45),inset 0 0 40px rgba(243,139,160,.12)}
+.power.armed::before{background:conic-gradient(var(--err),var(--lav),var(--err))}
+.plabel{text-align:center;font-size:14px;color:var(--muted);min-height:20px}
+.force{display:flex;justify-content:center;align-items:center;gap:8px;margin:10px 0 24px;
+  font-size:13px;color:var(--muted)}
+.force input{appearance:none;-webkit-appearance:none;width:20px;height:20px;margin:0;border-radius:6px;
+  border:1px solid rgba(255,255,255,.22);background:rgba(8,6,16,.5);display:grid;place-items:center}
+.force input:checked{border-color:transparent;background:linear-gradient(90deg,var(--teal),var(--peri),var(--lav))}
+.force input:checked::after{content:"";width:5px;height:9px;border:solid #0F0C1A;border-width:0 2px 2px 0;
+  transform:rotate(45deg) translate(-1px,-1px)}
+.card{border:1px solid rgba(255,255,255,.08);border-radius:18px;background:rgba(255,255,255,.035);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);padding:16px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.stat span{display:block;font-size:12px;color:var(--teal);font-weight:600;margin-bottom:3px}
+.stat b{font-size:22px;font-weight:700}
+.stat small{color:var(--muted);font-size:12px;margin-left:3px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.cost{margin-top:12px;display:flex;align-items:center;gap:14px;overflow:hidden;
+  max-height:0;padding-top:0;padding-bottom:0;opacity:0;border-width:0;
+  transition:max-height .35s ease,opacity .3s ease,padding .35s ease,margin .35s ease}
+.cost.open{max-height:140px;padding:16px;opacity:1;border-width:1px}
+.cost:not(.open){margin-top:0}
+.tap{cursor:pointer;border-radius:12px;margin:-6px;padding:6px;transition:background .2s}
+.tap.on{background:rgba(143,227,218,.08)}
+.tap .hint{display:block;color:var(--muted);font-size:11px;font-weight:400;margin:2px 0 0 0}
+.cost .big{font-size:30px;font-weight:700;letter-spacing:-.5px;
+  background:linear-gradient(90deg,var(--teal),var(--peri),var(--lav));
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+.cost span{display:block;font-size:12px;color:var(--teal);font-weight:600;margin-bottom:2px}
+.cost small{display:block;color:var(--muted);font-size:12px;margin-top:3px}
+.act{display:flex;flex-direction:column;align-items:flex-start;gap:12px;text-align:left;
+  border:1px solid rgba(255,255,255,.08);border-radius:18px;padding:15px;cursor:pointer;
+  color:var(--text);background:rgba(255,255,255,.035);font-size:15px;font-weight:600;
+  transition:border-color .2s,background .2s,transform .12s}
+.act:active{transform:scale(.97)}
+.act .ic{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;
+  border:1px solid rgba(143,227,218,.35);
+  background:linear-gradient(rgba(40,34,70,.9),rgba(14,12,26,.9));
+  box-shadow:inset 0 -12px 18px -10px rgba(143,227,218,.45)}
+.act .ic svg{width:19px;height:19px;stroke:var(--teal)}
+.act small{display:block;font-weight:400;font-size:12px;color:var(--muted);margin-top:2px}
+.act.armed{border-color:rgba(243,139,160,.6);background:rgba(243,139,160,.08)}
+.act.wide{grid-column:1 / -1;flex-direction:row;align-items:center}
+.act.locked{border-color:rgba(195,166,240,.45);background:rgba(195,166,240,.07)}
+.act.armed .ic svg{stroke:var(--err)}
+.wol{margin-top:14px;font-size:13px;color:var(--muted);line-height:1.5}
+.wol code{color:var(--text);font:13px ui-monospace,Consolas,monospace}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 22px);transform:translateX(-50%) translateY(20px);
+  opacity:0;transition:.25s;background:rgba(28,24,50,.96);border:1px solid rgba(195,166,240,.35);
+  padding:11px 16px;border-radius:14px;font-size:14px;z-index:5;max-width:90vw}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.veil{position:fixed;inset:0;z-index:4;display:none;place-items:center;text-align:center;
+  background:rgba(7,6,13,.88);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);padding:30px}
+.veil.show{display:grid}
+.veil h2{margin:0 0 8px;font-size:20px}
+.veil p{color:var(--muted);margin:0;line-height:1.5}
+.spin{width:44px;height:44px;margin:0 auto 18px;border-radius:50%;border:3px solid rgba(255,255,255,.1);
+  border-top-color:var(--teal);animation:spin 1s linear infinite}
+</style>
+</head>
+<body>
+<div class="bg"></div><div class="dots" id="dots"></div>
+<div class="wrap">
+  <header>
+    <svg viewBox="24 8 88 112"><defs><linearGradient id="g" x1="32" y1="112" x2="104" y2="16" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#8FE3DA"/><stop offset=".55" stop-color="#7F8BEA"/><stop offset="1" stop-color="#C3A6F0"/></linearGradient></defs><path d="M40 24V88Q40 104 56 104H96" fill="none" stroke="url(#g)" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/><circle cx="92" cy="40" r="10" fill="url(#g)"/></svg>
+    <div><h1>LUMINESCENT</h1><div class="ver" id="host">__HOST__</div></div>
+    <div class="pill" id="pill"><b></b><span id="pilltxt">connexion…</span></div>
+  </header>
+
+  <button class="power" id="power" aria-label="Éteindre le PC">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.6a8 8 0 1 0 11.4 0"/></svg>
+  </button>
+  <div class="plabel" id="plabel">Éteindre le PC</div>
+  <label class="force"><input type="checkbox" id="force" checked> Forcer la fermeture des applis</label>
+
+  <div class="card stats">
+    <div class="stat"><span>GPU</span><b id="s_temp">—</b><small>°C</small></div>
+    <div class="stat tap" id="tgp"><span>TGP</span><b id="s_power">—</b><small>W</small>
+      <small class="hint" id="tgphint">touche pour le coût</small></div>
+    <div class="stat"><span>Allumé depuis</span><b id="s_up" style="font-size:18px">—</b></div>
+    <div class="stat"><span>Éclairage</span><b id="s_leds" style="font-size:18px">—</b></div>
+  </div>
+
+  <div class="card cost" id="cost">
+    <div style="flex:1"><span id="c_title">Coût du GPU depuis l'allumage</span>
+      <div class="big" id="c_cost">—</div>
+      <small id="c_detail">—</small></div>
+  </div>
+
+  <div class="grid">
+    <button class="act" data-a="restart" data-confirm="1"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></span><span>Redémarrer<small>double appui</small></span></button>
+    <button class="act" data-a="bios" data-confirm="1"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg></span><span>Vers le BIOS<small>double appui</small></span></button>
+    <button class="act" data-a="sleep" data-confirm="1"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/></svg></span><span>Veille<small>double appui</small></span></button>
+    <button class="act" data-a="lock" id="lockbtn"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span><span id="locklbl">Verrouiller<small>écran de connexion</small></span></button>
+    <button class="act wide" data-a="lights_toggle" id="ledbtn"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.4 1 2.5h6c0-1.1.4-1.9 1-2.5A6 6 0 0 0 12 3z"/></svg></span><span id="ledlbl">LEDs<small>allumer / éteindre</small></span></button>
+  </div>
+
+  <div class="wol card" style="margin-top:14px">
+    Pour <b style="color:var(--text)">rallumer</b> le PC ou le <b style="color:var(--text)">sortir de veille</b> : ton raccourci Wake-on-LAN, avec l'adresse <code id="mac">__MAC__</code>.
+  </div>
+</div>
+
+<div class="veil" id="veil"><div><div class="spin" id="vspin"></div><h2 id="vtitle"></h2><p id="vtext"></p></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const K = new URLSearchParams(location.search).get("k") || "__TOKEN__";
+const $ = id => document.getElementById(id);
+let ledsOn = null, armTimer = null, armedEl = null, down = false, ending = false;
+
+// particules
+for (let i = 0; i < 26; i++) {
+  const d = document.createElement("i");
+  d.style.left = Math.random()*100 + "%"; d.style.top = Math.random()*100 + "%";
+  d.style.animationDelay = (Math.random()*6) + "s";
+  if (Math.random() < .5) d.style.background = "#C3A6F0";
+  $("dots").appendChild(d);
+}
+
+function toast(t) {
+  const el = $("toast"); el.textContent = t; el.classList.add("show");
+  clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("show"), 2600);
+}
+function veil(title, text, spin) {
+  $("vtitle").textContent = title; $("vtext").textContent = text;
+  $("vspin").style.display = spin ? "block" : "none"; $("veil").classList.add("show");
+}
+function setPill(state, txt) {
+  $("pill").className = "pill " + state; $("pilltxt").textContent = txt;
+}
+function fmtUp(s) {
+  const h = Math.floor(s/3600), m = Math.floor(s%3600/60);
+  return h ? h + " h " + String(m).padStart(2,"0") : m + " min";
+}
+
+async function status() {
+  try {
+    const r = await fetch("/api/status", {headers: {"X-Token": K}, cache: "no-store"});
+    if (r.status === 403) { setPill("off", "code refusé"); return; }
+    const s = await r.json();
+    down = false; setPill("on", "en ligne");
+    $("s_temp").textContent = s.gpu_temp ?? "—";
+    $("s_power").textContent = s.gpu_power ?? "—";
+    $("s_up").textContent = fmtUp(s.uptime);
+    ledsOn = s.leds_on;
+    const locked = !!s.locked;
+    $("lockbtn").classList.toggle("locked", locked);
+    $("locklbl").innerHTML = locked ? "Verrouillé<small>déverrouille sur le PC</small>"
+                                    : "Verrouiller<small>écran de connexion</small>";
+    $("ledlbl").innerHTML = s.leds_on ? "LEDs allumées<small>touche pour éteindre</small>"
+                                      : "LEDs éteintes<small>touche pour rallumer</small>";
+    $("s_leds").textContent = s.devices ? (s.leds_on ? "allumé" : "éteint") : "OpenRGB absent";
+    if (s.mac) $("mac").textContent = s.mac;
+    if (s.gpu_wh != null) {
+      const eur = s.gpu_cost, fr = (n, d) => n.toLocaleString("fr-FR",
+        {minimumFractionDigits: d, maximumFractionDigits: d});
+      $("c_cost").textContent = eur < 1 ? fr(eur * 100, eur < 0.1 ? 2 : 1) + " cts" : fr(eur, 2) + " €";
+      const kwh = s.gpu_wh / 1000, h = Math.max(s.energy_seconds / 3600, 1/60);
+      const avg = s.energy_seconds > 300 ? " · moyenne " + fr(s.gpu_wh / h, 0) + " W" : "";
+      $("c_detail").textContent = (kwh < 1 ? fr(s.gpu_wh, 0) + " Wh" : fr(kwh, 2) + " kWh") +
+        avg + " · " + fr(s.kwh_price, 4) + " €/kWh";
+      $("c_title").textContent = s.energy_since === "allumage" ?
+        "Coût du GPU depuis l'allumage" : "Coût du GPU depuis le lancement de Luminescent";
+    }
+    if (ending) return;
+    $("veil").classList.remove("show");
+  } catch (e) {
+    down = true; setPill("off", "hors ligne");
+    if (ending === "veille") veil("PC en veille", "Pour le réveiller, utilise ton raccourci Wake-on-LAN.", false);
+    else if (ending === "bios") veil("Dans le BIOS", "Le PC est dans le BIOS : la télécommande reviendra au prochain démarrage de Windows.", false);
+    else if (ending) veil("PC éteint", "Pour le rallumer, utilise ton raccourci Wake-on-LAN.", false);
+  }
+}
+
+async function send(action) {
+  try {
+    const r = await fetch("/api/action", {method: "POST",
+      headers: {"X-Token": K, "Content-Type": "application/json"},
+      body: JSON.stringify({action, force: $("force").checked})});
+    const s = await r.json();
+    if (!r.ok) { toast(s.error || "Refusé"); return false; }
+    toast(s.message || "OK");
+    return true;
+  } catch (e) { toast("PC injoignable"); return false; }
+}
+
+function disarm() {
+  if (armedEl) armedEl.classList.remove("armed");
+  $("power").classList.remove("armed"); $("plabel").textContent = "Éteindre le PC";
+  armedEl = null; clearTimeout(armTimer);
+}
+function arm(el, onLabel) {
+  disarm(); armedEl = el; el.classList.add("armed");
+  if (onLabel) onLabel();
+  if (navigator.vibrate) navigator.vibrate(15);
+  armTimer = setTimeout(disarm, 4000);
+}
+
+$("power").onclick = async () => {
+  if (armedEl !== $("power")) {
+    arm($("power"), () => { $("power").classList.add("armed");
+      $("plabel").textContent = "Appuie encore pour éteindre"; });
+    return;
+  }
+  disarm();
+  if (await send("shutdown")) { ending = true;
+    veil("Extinction…", "Les LEDs s'éteignent, puis le PC s'arrête.", true); }
+};
+
+document.querySelectorAll(".act").forEach(b => b.onclick = async () => {
+  let a = b.dataset.a;
+  if (a === "lights_toggle") a = ledsOn ? "lights_off" : "lights_on";
+  if (b.dataset.confirm && armedEl !== b) { arm(b); return; }
+  disarm();
+  const ok = await send(a);
+  if (ok && (a === "restart" || a === "sleep" || a === "bios")) {
+    ending = a === "sleep" ? "veille" : a === "bios" ? "bios" : false;
+    const t = {restart: ["Redémarrage…", "Le PC revient dans un instant."],
+               bios: ["Vers le BIOS…", "Le PC redémarre directement dans le BIOS."],
+               sleep: ["Mise en veille…", "Les LEDs s'éteignent, puis le PC se met en veille."]}[a];
+    veil(t[0], t[1], true);
+    if (a === "restart") setTimeout(() => $("veil").classList.remove("show"), 60000);
+  }
+  setTimeout(status, 1200);
+});
+
+$("tgp").onclick = () => {
+  const open = $("cost").classList.toggle("open");
+  $("tgp").classList.toggle("on", open);
+  $("tgphint").textContent = open ? "touche pour masquer" : "touche pour le coût";
+};
+$("cost").onclick = () => $("tgp").onclick();
+
+status();
+setInterval(() => { if (!document.hidden) status(); }, 5000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) status(); });
+</script>
+</body>
+</html>
+"""
+
+
+BIOS_TASK = r"Luminescent\RebootBIOS"
+
+
+def bios_task_ready() -> bool:
+    """La tâche « redémarrer vers le BIOS » existe-t-elle ? (shutdown /fw exige les
+    droits administrateur : une tâche planifiée créée une fois les lui donne.)"""
+    if sys.platform != "win32":
+        return False
+    try:
+        r = subprocess.run(["schtasks", "/query", "/tn", BIOS_TASK], capture_output=True,
+                           creationflags=NO_WINDOW, timeout=5)
+        return r.returncode == 0
+    except Exception:
+        return False
+
+
+def create_bios_task() -> bool:
+    exe = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "shutdown.exe")
+    params = (f'/create /f /tn "{BIOS_TASK}" /tr "{exe} /r /fw /f /t 0" '
+              f'/sc once /st 00:00 /rl highest')
+    return shell_runas("schtasks", params, 0)
+
+
+def local_ip() -> str:
+    """Adresse du PC sur le réseau local (aucun paquet n'est envoyé)."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("192.168.0.1", 9))
+            return s.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+
+
+def ethernet_mac() -> str:
+    """Adresse MAC de la carte Ethernet connectée (pour le Wake-on-LAN)."""
+    ps = ("Get-NetAdapter -Physical | Where-Object { $_.Status -eq 'Up' -and "
+          "$_.MediaType -eq '802.3' } | Select-Object -First 1 -ExpandProperty MacAddress")
+    out = _run(["powershell", "-NoProfile", "-Command", ps]).strip()
+    return out.replace("-", ":") if out else ""
+
+
+def uptime_seconds() -> int:
+    if sys.platform == "win32":
+        import ctypes
+        f = ctypes.windll.kernel32.GetTickCount64
+        f.restype = ctypes.c_ulonglong
+        return int(f() // 1000)
+    return int(time.monotonic())
+
+
+class RemoteBridge(QObject):
+    """Fait passer les ordres reçus par le serveur au fil principal de l'appli."""
+    action = Signal(str, bool)
+
+
+class RemoteServer:
+    """Petit serveur HTTP sur le réseau local : une page pour le téléphone et deux
+    routes (/api/status, /api/action). Protégé par un code d'accès, et seules les
+    adresses du réseau local sont acceptées."""
+
+    def __init__(self, win):
+        self.win = win
+        self.bridge = RemoteBridge()
+        self.bridge.action.connect(win.remote_action)
+        self.httpd = None
+        self.thread = None
+        self.mac = ""
+        self._nvml = None
+        self._nvml_failed = False
+        self._energy_stop = threading.Event()
+        self._integrated_wh = 0.0       # si le pilote ne fournit pas l'énergie totale
+        self._integrate_since = 0.0
+
+    @property
+    def running(self) -> bool:
+        return self.httpd is not None
+
+    def url(self) -> str:
+        cfg = self.win.cfg.data
+        return (f"http://{local_ip()}:{cfg.get('remote_port', REMOTE_DEFAULT_PORT)}/"
+                f"?k={cfg.get('remote_token', '')}")
+
+    def start(self):
+        import http.server
+        self.stop()
+        cfg = self.win.cfg.data
+        port = int(cfg.get("remote_port", REMOTE_DEFAULT_PORT))
+        handler = self._handler()
+        try:
+            self.httpd = http.server.ThreadingHTTPServer(("0.0.0.0", port), handler)
+        except OSError as exc:
+            self.httpd = None
+            LOG.error("Télécommande : port %s indisponible (%s)", port, exc)
+            return str(exc)
+        self.httpd.daemon_threads = True
+        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True,
+                                       name="luminescent-remote")
+        self.thread.start()
+        threading.Thread(target=self._load_mac, daemon=True).start()
+        self._energy_stop.clear()
+        threading.Thread(target=self._integrate, daemon=True, name="luminescent-energy").start()
+        LOG.info("Télécommande active sur le port %s", port)
+        return ""
+
+    def stop(self):
+        self._energy_stop.set()
+        if self.httpd is not None:
+            try:
+                self.httpd.shutdown()
+                self.httpd.server_close()
+            except Exception:
+                pass
+            self.httpd = None
+            LOG.info("Télécommande arrêtée")
+
+    def _integrate(self):
+        """Secours : additionne la puissance mesurée toutes les 5 s, si le pilote ne
+        donne pas l'énergie totale. Une lecture NVML toutes les 5 s, rien de plus."""
+        self._gpu()
+        if self._nvml is None or self._nvml.energy_wh() is not None:
+            return                        # rien à faire : le pilote compte lui-même
+        self._integrate_since = time.time()
+        last = time.monotonic()
+        while not self._energy_stop.wait(5):
+            now = time.monotonic()
+            try:
+                self._integrated_wh += self._nvml.power_w() * (now - last) / 3600
+            except Exception:
+                pass
+            last = now
+
+    def energy(self):
+        """(Wh consommés, depuis quand en secondes, source) pour la carte graphique."""
+        self._gpu()
+        if self._nvml is None:
+            return None, 0, ""
+        total = self._nvml.energy_wh()
+        if total is not None:
+            return total, uptime_seconds(), "allumage"
+        if self._integrate_since:
+            return self._integrated_wh, time.time() - self._integrate_since, "lancement"
+        return None, 0, ""
+
+    def _load_mac(self):
+        try:
+            self.mac = ethernet_mac()
+        except Exception:
+            self.mac = ""
+
+    def _gpu(self):
+        if self._nvml is None and not self._nvml_failed:
+            try:
+                self._nvml = Nvml()
+            except Exception:
+                self._nvml_failed = True
+        if self._nvml is None:
+            return None, None
+        try:
+            v = self._nvml.sample()
+            return v.get("temp"), v.get("power")
+        except Exception:
+            return None, None
+
+    def status(self) -> dict:
+        win = self.win
+        temp, power = self._gpu()
+        wh, since, source = self.energy()
+        price = float(win.cfg.data.get("kwh_price", DEFAULT_KWH_PRICE))
+        cost = None if wh is None else round(wh / 1000 * price, 4)
+        return {"host": socket.gethostname(), "version": APP_VERSION,
+                "uptime": uptime_seconds(),
+                "gpu_wh": None if wh is None else round(wh, 1),
+                "energy_since": source, "energy_seconds": int(since),
+                "kwh_price": price, "gpu_cost": cost,
+                "devices": len(getattr(win, "device_signature", None) or ()),
+                "leds_on": not getattr(win, "lights_are_off", False),
+                "locked": bool(getattr(win, "session_locked", False)),
+                "gpu_temp": temp, "gpu_power": power, "mac": self.mac}
+
+    def _handler(self):
+        import hmac
+        import http.server
+        import ipaddress
+        from urllib.parse import parse_qs, urlparse
+        server = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            server_version = "Luminescent"
+
+            def log_message(self, fmt, *args):   # pas de bruit dans la console
+                pass
+
+            def _local(self) -> bool:
+                try:
+                    ip = ipaddress.ip_address(self.client_address[0])
+                    return ip.is_private or ip.is_loopback or ip.is_link_local
+                except ValueError:
+                    return False
+
+            def _authorized(self, token: str) -> bool:
+                good = server.win.cfg.data.get("remote_token", "")
+                return bool(good) and hmac.compare_digest(token or "", good)
+
+            def _send(self, code, body, ctype="application/json; charset=utf-8"):
+                data = body if isinstance(body, bytes) else body.encode("utf-8")
+                self.send_response(code)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                self.wfile.write(data)
+
+            def _json(self, code, obj):
+                self._send(code, json.dumps(obj, ensure_ascii=False))
+
+            def do_GET(self):
+                if not self._local():
+                    return self._send(403, "Réseau local uniquement.", "text/plain; charset=utf-8")
+                url = urlparse(self.path)
+                token = (parse_qs(url.query).get("k") or [""])[0] or self.headers.get("X-Token", "")
+                if url.path == "/icon.png":
+                    icon = ASSETS / "luminescent-icon-256.png"
+                    if icon.exists():
+                        return self._send(200, icon.read_bytes(), "image/png")
+                    return self._send(404, "")
+                if not self._authorized(token):
+                    return self._send(403, "<h1 style='font-family:sans-serif'>Code d'accès "
+                                      "invalide</h1><p>Rescanne le QR code affiché dans "
+                                      "Luminescent, onglet Téléphone.</p>",
+                                      "text/html; charset=utf-8")
+                if url.path == "/":
+                    page = (REMOTE_PAGE.replace("__TOKEN__", token)
+                            .replace("__HOST__", socket.gethostname())
+                            .replace("__MAC__", server.mac or "voir Luminescent"))
+                    return self._send(200, page, "text/html; charset=utf-8")
+                if url.path == "/manifest.webmanifest":
+                    return self._json(200, {
+                        "name": "Luminescent", "short_name": "Luminescent",
+                        "start_url": f"/?k={token}", "display": "standalone",
+                        "background_color": "#07060D", "theme_color": "#07060D",
+                        "icons": [{"src": "/icon.png", "sizes": "256x256", "type": "image/png"}]})
+                if url.path == "/api/status":
+                    return self._json(200, server.status())
+                return self._send(404, "")
+
+            def do_POST(self):
+                if not self._local():
+                    return self._json(403, {"error": "Réseau local uniquement."})
+                if not self._authorized(self.headers.get("X-Token", "")):
+                    return self._json(403, {"error": "Code d'accès invalide."})
+                if urlparse(self.path).path != "/api/action":
+                    return self._json(404, {"error": "Inconnu."})
+                try:
+                    n = min(int(self.headers.get("Content-Length", 0)), 4096)
+                    body = json.loads(self.rfile.read(n) or b"{}")
+                except Exception:
+                    return self._json(400, {"error": "Requête illisible."})
+                action = str(body.get("action", ""))
+                messages = {"shutdown": "Extinction du PC…", "restart": "Redémarrage…",
+                            "bios": "Redémarrage vers le BIOS…",
+                            "sleep": "Mise en veille…", "lock": "PC verrouillé.",
+                            "lights_off": "LEDs éteintes.", "lights_on": "LEDs rallumées."}
+                if action not in messages:
+                    return self._json(400, {"error": "Action inconnue."})
+                if action == "bios" and not bios_task_ready():
+                    return self._json(409, {"error": "Active d'abord « Redémarrage vers le "
+                                                     "BIOS » dans Luminescent, onglet Téléphone."})
+                LOG.info("Téléphone (%s) : %s", self.client_address[0], action)
+                server.bridge.action.emit(action, bool(body.get("force")))
+                return self._json(200, {"ok": True, "message": messages[action]})
+
+        return Handler
+
+
+WOL_SCRIPT = r"""
+$ErrorActionPreference = 'SilentlyContinue'
+$a = Get-NetAdapter -Physical | Where-Object { $_.Status -eq 'Up' -and $_.MediaType -eq '802.3' } |
+     Select-Object -First 1
+if ($a) {
+  Enable-NetAdapterPowerManagement -Name $a.Name -WakeOnMagicPacket
+  Set-NetAdapterAdvancedProperty -Name $a.Name -RegistryKeyword '*WakeOnMagicPacket' -RegistryValue 1
+  Set-NetAdapterAdvancedProperty -Name $a.Name -RegistryKeyword 'S5WakeOnLan' -RegistryValue 1
+  Set-NetAdapterAdvancedProperty -Name $a.Name -RegistryKeyword '*ModernStandbyWoLMagicPacket' -RegistryValue 1
+}
+# Démarrage rapide désactivé : le PC s'éteint vraiment, la carte réseau reste à l'écoute
+Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' -Name HiberbootEnabled -Value 0
+"""
+
+
+class RemoteDialog(QDialog):
+    """Onglet « Téléphone » : activation, QR code, pare-feu et Wake-on-LAN."""
+
+    def __init__(self, win):
+        super().__init__(win)
+        self.win = win
+        self.setWindowTitle("Téléphone")
+        self.setMinimumWidth(560)
+        cfg = win.cfg.data
+        lay = QVBoxLayout(self)
+        lay.setSpacing(12)
+
+        box, bl = section("Télécommande",
+                          "Éteins, redémarre, mets en veille, verrouille le PC ou gère les LEDs "
+                          "depuis ton téléphone, connecté au même réseau que le PC. "
+                          "Luminescent doit être lancé (il peut rester réduit près de l'horloge).")
+        self.enable = QCheckBox("Activer la télécommande")
+        self.enable.setChecked(bool(cfg.get("remote_enabled")))
+        self.enable.toggled.connect(self._toggle)
+        bl.addWidget(self.enable)
+        row = QHBoxLayout()
+        self.url = QLineEdit()
+        self.url.setReadOnly(True)
+        self.url.setObjectName("mono")
+        copy = QPushButton("Copier")
+        copy.clicked.connect(lambda: (QApplication.clipboard().setText(self.url.text()),
+                                      self.win.notify("Adresse copiée.")))
+        row.addWidget(self.url, 1)
+        row.addWidget(copy)
+        bl.addLayout(row)
+        qrow = QHBoxLayout()
+        self.qr = QLabel()
+        self.qr.setFixedSize(180, 180)
+        self.qr.setAlignment(Qt.AlignCenter)
+        self.qr.setStyleSheet("background: white; border-radius: 12px;")
+        qrow.addWidget(self.qr)
+        steps = QLabel("1. Scanne le QR code avec l'appareil photo du téléphone.\n"
+                       "2. Dans Chrome : menu ⋮, puis « Ajouter à l'écran d'accueil ».\n"
+                       "3. La télécommande s'ouvre ensuite comme une appli.\n\n"
+                       "Le code d'accès est dans l'adresse : ne la partage pas.")
+        steps.setWordWrap(True)
+        qrow.addWidget(steps, 1)
+        bl.addLayout(qrow)
+        brow = QHBoxLayout()
+        self.bios_btn = QPushButton()
+        self.bios_btn.clicked.connect(self._bios)
+        fw = QPushButton("Autoriser dans le pare-feu Windows")
+        fw.setToolTip("Ajoute une règle limitée au réseau local (une invite administrateur)")
+        fw.clicked.connect(self._firewall)
+        regen = QPushButton("Nouveau code d'accès")
+        regen.setToolTip("Les anciens liens et raccourcis cesseront de fonctionner")
+        regen.clicked.connect(self._regen)
+        brow.addWidget(fw)
+        brow.addWidget(self.bios_btn)
+        brow.addWidget(regen)
+        brow.addStretch(1)
+        bl.addLayout(brow)
+        self.state = QLabel("")
+        self.state.setWordWrap(True)
+        bl.addWidget(self.state)
+        prow = QHBoxLayout()
+        prow.addWidget(QLabel("Prix de l'électricité"))
+        self.price = QDoubleSpinBox()
+        self.price.setDecimals(4)
+        self.price.setRange(0.01, 2.0)
+        self.price.setSingleStep(0.005)
+        self.price.setSuffix(" €/kWh")
+        self.price.setValue(float(cfg.get("kwh_price", DEFAULT_KWH_PRICE)))
+        self.price.valueChanged.connect(lambda v: self.win.cfg.__setitem__("kwh_price",
+                                                                           round(v, 4)))
+        prow.addWidget(self.price)
+        ptip = QLabel("pour le coût du GPU (tarif EDF Base par défaut)")
+        ptip.setObjectName("hint")
+        prow.addWidget(ptip, 1)
+        bl.addLayout(prow)
+        lay.addWidget(box)
+
+        wbox, wl = section("Allumer le PC depuis le téléphone",
+                           "Le PC éteint ne peut pas servir la page : pour l'allumer, il faut "
+                           "le Wake-on-LAN, un signal envoyé à la carte réseau. Le PC doit être "
+                           "branché en Ethernet.")
+        self.mac = QLabel("Adresse MAC : recherche…")
+        self.mac.setObjectName("mono")
+        self.mac.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        wl.addWidget(self.mac)
+        how = QLabel("1. BIOS (Suppr au démarrage) : <b>ErP</b> sur <b>Disabled</b>, et "
+                     "<b>Wake on LAN</b> sur <b>Enabled</b> s'il existe (cherche « Wake » "
+                     "ou « ErP » avec la recherche du BIOS).<br>"
+                     "2. Clique sur « Préparer Windows » ci-dessous.<br>"
+                     "3. Sur le téléphone : une appli <b>Wake On Lan</b> du Play Store, avec "
+                     "l'adresse MAC ci-dessus et l'adresse de diffusion <b>255.255.255.255</b>. "
+                     "Ajoute son widget à l'écran d'accueil.")
+        how.setWordWrap(True)
+        how.setTextFormat(Qt.RichText)
+        wl.addWidget(how)
+        prep = QPushButton("Préparer Windows pour le Wake-on-LAN")
+        prep.setToolTip("Active le réveil par « paquet magique » sur la carte Ethernet et "
+                        "désactive le démarrage rapide (une invite administrateur)")
+        prep.clicked.connect(self._prepare_wol)
+        wl.addWidget(prep, 0, Qt.AlignLeft)
+        lay.addWidget(wbox)
+
+        bb = QDialogButtonBox(QDialogButtonBox.Close)
+        bb.button(QDialogButtonBox.Close).setText("Fermer")
+        bb.rejected.connect(self.reject)
+        lay.addWidget(bb)
+        self._refresh()
+        self._bios_state()
+        QTimer.singleShot(50, self._load_mac)
+
+    def _load_mac(self):
+        mac = self.win.remote.mac or ethernet_mac()
+        self.win.remote.mac = mac
+        self.mac.setText(f"Adresse MAC : {mac}" if mac else
+                         "Adresse MAC : aucune carte Ethernet connectée trouvée")
+
+    def _toggle(self, on):
+        cfg = self.win.cfg
+        if on and not cfg.data.get("remote_token"):
+            import secrets
+            cfg.data["remote_token"] = secrets.token_urlsafe(9)
+        cfg["remote_enabled"] = on
+        err = self.win.apply_remote()
+        if err:
+            self.state.setText(f"Impossible de démarrer : {err}")
+            self.state.setStyleSheet(f"color: {ERR};")
+            return
+        self._refresh()
+
+    def _bios_state(self):
+        ready = bios_task_ready()
+        self.bios_btn.setText("Redémarrage BIOS : activé ✓" if ready
+                              else "Activer le redémarrage vers le BIOS")
+        self.bios_btn.setToolTip("Crée une tâche Windows qui redémarre directement dans le "
+                                 "BIOS (une invite administrateur, une seule fois)")
+
+    def _bios(self):
+        if bios_task_ready():
+            self.win.notify("Le redémarrage vers le BIOS est déjà activé.")
+            return
+        if create_bios_task():
+            QTimer.singleShot(1500, self._bios_state)
+            self.win.notify("Redémarrage vers le BIOS activé.")
+            LOG.info("Tâche de redémarrage vers le BIOS créée")
+        else:
+            self.win.notify("Autorisation refusée : rien n'a été créé.", error=True)
+
+    def _regen(self):
+        import secrets
+        self.win.cfg["remote_token"] = secrets.token_urlsafe(9)
+        self._refresh()
+        self.win.notify("Nouveau code d'accès : rescanne le QR code sur le téléphone.")
+
+    def _firewall(self):
+        port = int(self.win.cfg.data.get("remote_port", REMOTE_DEFAULT_PORT))
+        params = (f'advfirewall firewall add rule name="{FIREWALL_RULE}" dir=in action=allow '
+                  f'protocol=TCP localport={port} remoteip=localsubnet profile=any')
+        subprocess.run(["netsh", "advfirewall", "firewall", "delete", "rule",
+                        f"name={FIREWALL_RULE}"], capture_output=True, creationflags=NO_WINDOW)
+        if shell_runas("netsh", params, 0):
+            self.win.notify("Règle du pare-feu ajoutée (réseau local uniquement).")
+        else:
+            self.win.notify("Autorisation refusée : la règle n'a pas été ajoutée.", error=True)
+
+    def _prepare_wol(self):
+        script = CONFIG_DIR / "preparer_wol.ps1"
+        try:
+            CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+            script.write_text(WOL_SCRIPT, encoding="utf-8-sig")
+        except OSError as exc:
+            self.win.notify(f"Impossible d'écrire le script : {exc}", error=True)
+            return
+        if shell_runas("powershell.exe", f'-NoProfile -ExecutionPolicy Bypass -File "{script}"', 0):
+            self.win.notify("Windows est prêt pour le Wake-on-LAN. Pense au réglage ErP du BIOS.")
+            LOG.info("Préparation du Wake-on-LAN lancée")
+        else:
+            self.win.notify("Autorisation refusée : rien n'a été modifié.", error=True)
+
+    def _refresh(self):
+        on = self.win.remote.running
+        self.url.setText(self.win.remote.url() if on else "")
+        self.qr.clear()
+        if on:
+            try:
+                import qrcode
+                img = qrcode.make(self.url.text(), border=2)
+                img = img.get_image() if hasattr(img, "get_image") else getattr(img, "_img", img)
+                img = img.convert("RGB")
+                self.qr.setPixmap(pil_to_pixmap(img).scaled(
+                    170, 170, Qt.KeepAspectRatio, Qt.FastTransformation))
+            except Exception:
+                self.qr.setText("QR code indisponible :\nrelance installer.bat")
+                self.qr.setStyleSheet("background: rgba(255,255,255,0.06); border-radius: 12px;"
+                                      f" color: {MUTED};")
+            self.state.setText("Télécommande active.")
+            self.state.setStyleSheet(f"color: {OK};")
+        else:
+            self.qr.setText("Désactivée")
+            self.state.setText("")
+
+
+# --------------------------------------------------------------------------
 # Fenêtre « verre » : fond translucide, flou Windows, barre de titre maison
 # --------------------------------------------------------------------------
 
@@ -4017,6 +4821,7 @@ class MainWindow(QMainWindow):
             ("Redétecter le matériel", self.rescan, False),
             ("Profils", self.open_profiles, False),
             ("Réglages", self.open_settings, False),
+            ("Téléphone", self.open_remote, False),
             ("Mettre à jour", self.check_update, False),
             ("Tout éteindre", self.all_off, False),
         ):
@@ -4055,9 +4860,19 @@ class MainWindow(QMainWindow):
         self.cursor_fx = CursorFX(self)
         QApplication.instance().installEventFilter(self.cursor_fx)
         self.winId()   # crée la fenêtre native : indispensable pour recevoir l'arrêt et la veille
+        self.session_locked = False
+        if sys.platform == "win32":
+            try:   # être prévenu du verrouillage et du déverrouillage de la session
+                import ctypes
+                ctypes.windll.wtsapi32.WTSRegisterSessionNotification(int(self.winId()), 0)
+            except Exception as exc:
+                LOG.warning("Suivi du verrouillage indisponible : %s", exc)
         LOG.info("Démarrage de Luminescent %s %s", APP_VERSION, " ".join(sys.argv[1:]))
         QTimer.singleShot(150, self.start_connection)
         self.setup_tray()
+        self.lights_are_off = False
+        self.remote = RemoteServer(self)
+        self.apply_remote()
         QTimer.singleShot(4000, self.lcd_startup)
         self.update_job = None
         if self.cfg["update_repo"] and self.cfg["update_check"]:
@@ -4205,6 +5020,7 @@ class MainWindow(QMainWindow):
     def remember_state(self):
         """Mémorise l'éclairage actuel (2 s après le dernier réglage), pour le
         restaurer au prochain lancement s'il n'y a pas de profil de démarrage."""
+        self.lights_are_off = False
         if not hasattr(self, "_remember_timer"):
             self._remember_timer = QTimer(self)
             self._remember_timer.setSingleShot(True)
@@ -4232,6 +5048,7 @@ class MainWindow(QMainWindow):
                                              if k in only}, _partial=True)
             try:
                 apply_state(self, state)
+                self.lights_are_off = False
                 LOG.info("Dernier éclairage restauré (%s)", reason)
             except Exception as exc:
                 LOG.error("Restauration du dernier éclairage impossible : %s", exc)
@@ -4248,6 +5065,7 @@ class MainWindow(QMainWindow):
                     state = dict(state, devices={k: v for k, v in state.get("devices", {}).items()
                                                  if k in only}, _partial=True)
                 apply_state(self, state)
+                self.lights_are_off = False
                 self.notify(f"Profil « {name} » appliqué ({reason}).")
                 LOG.info("Profil « %s » appliqué (%s)", name, reason)
             except Exception as exc:
@@ -4557,7 +5375,89 @@ class MainWindow(QMainWindow):
             self.global_page.rebuild_targets(self.backend.devices)
             self.notify("Réglages enregistrés. L'effet verre change au prochain lancement.")
 
+    # --- télécommande depuis le téléphone ---
+    def apply_remote(self) -> str:
+        if self.cfg.data.get("remote_enabled") and self.cfg.data.get("remote_token"):
+            if not self.remote.running:
+                return self.remote.start()
+            return ""
+        self.remote.stop()
+        return ""
+
+    def open_remote(self):
+        RemoteDialog(self).exec()
+
+    def restore_lights(self, reason="téléphone"):
+        """Rallume l'éclairage tel qu'il était avant l'extinction."""
+        state = self.cfg.data.get("last_state")
+        name = self.cfg["startup_profile"]
+        if not state and name in self.cfg["profiles"]:
+            state = self.cfg["profiles"][name]
+        if not state:
+            self.notify("Aucun éclairage mémorisé : règle-le une fois dans l'appli.", error=True)
+            return
+        try:
+            apply_state(self, state)
+            self.lights_are_off = False
+            LOG.info("Éclairage rallumé (%s)", reason)
+        except Exception as exc:
+            LOG.error("Rallumage impossible : %s", exc)
+
+    def remote_action(self, action: str, force: bool):
+        if self.writes_blocked():
+            return
+        self.notify(f"Téléphone : {action}")
+        if action in ("shutdown", "restart"):
+            label = "arrêt" if action == "shutdown" else "redémarrage"
+            self.lights_off_now(f"{label} depuis le téléphone")
+            self._session_ending = True
+            cmd = ["shutdown", "/s" if action == "shutdown" else "/r", "/t", "0"]
+            if force:
+                cmd.append("/f")
+            QTimer.singleShot(1200, lambda: self._power_command(cmd))
+        elif action == "bios":
+            self.lights_off_now("redémarrage vers le BIOS depuis le téléphone")
+            self._session_ending = True
+            QTimer.singleShot(1200, lambda: self._power_command(
+                ["schtasks", "/run", "/tn", BIOS_TASK]))
+        elif action == "sleep":
+            self.lights_suspended = True
+            self.lights_off_now("veille depuis le téléphone")
+            QTimer.singleShot(1200, self._suspend)
+        elif action == "lock":
+            if sys.platform == "win32":
+                import ctypes
+                ctypes.windll.user32.LockWorkStation()
+        elif action == "lights_off":
+            self.all_off()
+        elif action == "lights_on":
+            self.restore_lights()
+
+    def _power_command(self, cmd):
+        LOG.info("Commande d'alimentation : %s", " ".join(cmd))
+        r = subprocess.run(cmd, capture_output=True, text=True, creationflags=NO_WINDOW)
+        if r.returncode != 0:
+            LOG.error("Arrêt refusé par Windows : %s", (r.stderr or r.stdout).strip())
+            self._session_ending = False
+            self.notify("Windows a refusé l'arrêt.", error=True)
+            return
+        QTimer.singleShot(120000, self._shutdown_timeout)   # arrêt bloqué par une appli ?
+
+    def _shutdown_timeout(self):
+        if getattr(self, "_session_ending", False):
+            LOG.warning("Le PC tourne toujours 2 min après l'ordre d'arrêt : reprise normale")
+            self._session_ending = False
+            self.restore_lights("arrêt annulé")
+            if self.backend.client is not None:
+                self.poll.start(15000)
+
+    def _suspend(self):
+        if sys.platform == "win32":
+            import ctypes
+            ctypes.windll.powrprof.SetSuspendState(False, False, False)
+
     def all_off(self):
+        self.lights_are_off = True
         self.engine.stop()
         for d in self.backend.devices:
             try:
@@ -4578,6 +5478,7 @@ class MainWindow(QMainWindow):
         if not self.cfg.data.get("off_on_shutdown", True):
             return
         LOG.info("Extinction des LEDs (%s)", reason)
+        self.lights_are_off = True
         self.engine.stop()
         self.stop_stats()
         self.poll.stop()
@@ -4611,7 +5512,12 @@ class MainWindow(QMainWindow):
             try:
                 from ctypes import wintypes
                 msg = wintypes.MSG.from_address(int(message))
-                if msg.message == 0x0011:                     # WM_QUERYENDSESSION
+                if msg.message == 0x02B1:                     # WM_WTSSESSION_CHANGE
+                    if msg.wParam == 7:                       # WTS_SESSION_LOCK
+                        self.session_locked = True
+                    elif msg.wParam == 8:                     # WTS_SESSION_UNLOCK
+                        self.session_locked = False
+                elif msg.message == 0x0011:                   # WM_QUERYENDSESSION
                     if not getattr(self, "_session_ending", False):
                         self._session_ending = True
                         self.lights_off_now("arrêt de Windows")
@@ -4638,6 +5544,7 @@ class MainWindow(QMainWindow):
         menu = QMenu()
         menu.addAction("Ouvrir Luminescent", self.restore_from_tray)
         menu.addAction("Tout éteindre", self.all_off)
+        menu.addAction("Téléphone…", lambda: (self.restore_from_tray(), self.open_remote()))
         menu.addSeparator()
         menu.addAction("Quitter", self.quit_app)
         self.tray.setContextMenu(menu)
@@ -4667,6 +5574,8 @@ class MainWindow(QMainWindow):
             return
         self.engine.stop()
         self.stop_stats()
+        if getattr(self, "remote", None) is not None:
+            self.remote.stop()
         self.backend.disconnect()
         if getattr(self, "tray", None):
             self.tray.hide()

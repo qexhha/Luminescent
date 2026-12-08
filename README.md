@@ -19,6 +19,12 @@ Panneau de contrôle de l'éclairage RGB du PC et de l'écran LCD de la carte gr
 - **Animations Gigabyte** : Faith 1 à 3 et l'horloge Chibi, sans rien envoyer.
 - **Statistiques du GPU** (1.3) : coche les valeurs, choisis l'intervalle de défilement, la couleur et la position, puis « Afficher les statistiques ». Luminescent doit rester ouvert ou réduit près de l'horloge pour que les valeurs bougent. Les FPS ne sont pas disponibles : le pilote NVIDIA ne les fournit pas.
 
+## Télécommande depuis le téléphone (1.5)
+
+1. Bouton **Téléphone**, coche **Activer la télécommande**, puis **Autoriser dans le pare-feu Windows**.
+2. Scanne le QR code avec le téléphone (même Wi-Fi que le PC), puis dans Chrome : menu, **Ajouter à l'écran d'accueil**.
+3. Pour **rallumer** le PC : BIOS avec **ErP sur Disabled**, bouton **Préparer Windows pour le Wake-on-LAN**, puis une appli Wake-on-LAN sur le téléphone avec l'adresse MAC affichée.
+
 ## Mises à jour
 
 1. Dans Luminescent, ouvre **Réglages** et indique ton dépôt GitHub, par exemple `ton-pseudo/luminescent` (le dépôt doit être **public**).
