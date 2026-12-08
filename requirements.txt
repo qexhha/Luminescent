@@ -4,3 +4,8 @@ Pillow>=10.0
 qrcode>=7.4
 # Protocole de l'écran LCD Aorus (c-drew/gigabyte-aorus-lcd-linux, MIT), version testée
 https://github.com/c-drew/gigabyte-aorus-lcd-linux/archive/3aa594f.zip
+# Musique en cours (contrôles multimédias de Windows) pour la télécommande
+winrt-runtime>=2.0; sys_platform == "win32"
+winrt-Windows.Foundation>=2.0; sys_platform == "win32"
+winrt-Windows.Media.Control>=2.0; sys_platform == "win32"
+winrt-Windows.Storage.Streams>=2.0; sys_platform == "win32"

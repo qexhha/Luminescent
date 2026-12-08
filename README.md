@@ -25,6 +25,11 @@ Panneau de contrôle de l'éclairage RGB du PC et de l'écran LCD de la carte gr
 2. Scanne le QR code avec le téléphone (même Wi-Fi que le PC), puis dans Chrome : menu, **Ajouter à l'écran d'accueil**.
 3. Pour **rallumer** le PC : BIOS avec **ErP sur Disabled**, bouton **Préparer Windows pour le Wake-on-LAN**, puis une appli Wake-on-LAN sur le téléphone avec l'adresse MAC affichée.
 
+### Onglet Son (1.6)
+- **Musique** : titre, pochette, lecture/pause, précédent, suivant, barre de progression et coupure du son de la musique. Pour le titre et la pochette, relance `installer.bat` une fois (modules `winrt`).
+- **Enceintes** : volume de la sortie Voicemeeter des Altec (trouvée automatiquement, sinon A1 ; modifiable dans l'onglet Téléphone). Voicemeeter doit être lancé.
+- **FR / EN** : sélecteur de langue en haut de la page.
+
 ## Mises à jour
 
 1. Dans Luminescent, ouvre **Réglages** et indique ton dépôt GitHub, par exemple `ton-pseudo/luminescent` (le dépôt doit être **public**).

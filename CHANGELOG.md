@@ -1,5 +1,13 @@
 # Historique des versions
 
+## 1.6.0
+- **Onglet Son sur le téléphone**, en plus de l'onglet PC :
+  - **Musique** : le titre en cours (Brave, Spotify…) avec sa pochette, lecture/pause, titre précédent et suivant, barre de progression qu'on peut faire glisser, et coupure du son de la musique seule. Même source que le mini-lecteur de Brave : les contrôles multimédias de Windows.
+  - **Enceintes (Voicemeeter)** : volume de la sortie Altec en dB, avec curseur, boutons −2/+2 dB et coupure. La sortie est trouvée toute seule (l'appareil nommé « Altec », sinon A1) ; elle peut être choisie dans l'onglet Téléphone de l'appli.
+- **Français / anglais** sur la page du téléphone : un sélecteur FR/EN en haut, retenu par le téléphone.
+- **Molette** : elle fait défiler la page au lieu de modifier le curseur, la liste ou le champ numérique survolé. Pour régler à la molette, clique d'abord sur le réglage.
+- Nouveaux modules (titre et pochette de la musique) : relance `installer.bat` une fois. Sans eux, les boutons de la musique marchent quand même.
+
 ## 1.5.2
 - **Redémarrer vers le BIOS** depuis le téléphone (double appui). À activer une fois dans l'onglet Téléphone : une tâche Windows est créée, avec une seule invite administrateur.
 - « Forcer la fermeture des applis » coché par défaut.

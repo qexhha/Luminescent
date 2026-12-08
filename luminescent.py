@@ -19,7 +19,7 @@ import time
 from dataclasses import replace as dc_replace
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QPointF, QRectF, Qt, QThread, QTimer, Signal
+from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPixmap, QRadialGradient
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
@@ -3776,11 +3776,12 @@ REMOTE_PAGE = """<!doctype html>
 <link rel="apple-touch-icon" href="/icon.png">
 <title>Luminescent</title>
 <style>
-:root{--teal:#8FE3DA;--peri:#7F8BEA;--lav:#C3A6F0;--text:#ECE9F8;--muted:#9A95B8;--err:#F38BA0;--ok:#7FE3B8}
+:root{--teal:#8FE3DA;--peri:#7F8BEA;--lav:#C3A6F0;--text:#ECE9F8;--muted:#9A95B8;--err:#F38BA0;--ok:#7FE3B8;--yt:#C9C6F5}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:#07060D;color:var(--text);
   font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100%}
 body{min-height:100vh;overflow-x:hidden}
+button{font:inherit;color:inherit}
 .bg{position:fixed;inset:0;z-index:0;pointer-events:none;
   background:
    radial-gradient(60% 40% at 8% 18%,rgba(143,227,218,.17),transparent 70%),
@@ -3792,16 +3793,29 @@ body{min-height:100vh;overflow-x:hidden}
 @keyframes tw{0%,100%{opacity:0}50%{opacity:.7}}
 .wrap{position:relative;z-index:1;max-width:460px;margin:0 auto;
   padding:calc(env(safe-area-inset-top) + 20px) 18px calc(env(safe-area-inset-bottom) + 28px)}
-header{display:flex;align-items:center;gap:12px}
-header svg{width:22px;height:28px}
+header{display:flex;align-items:center;gap:10px}
+header svg{width:22px;height:28px;flex:none}
 h1{font-size:17px;letter-spacing:2px;font-weight:700;margin:0}
 .ver{color:var(--muted);font:12px ui-monospace,Consolas,monospace}
-.pill{margin-left:auto;display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);
+.pill{margin-left:auto;display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);white-space:nowrap;
   padding:6px 11px;border:1px solid rgba(255,255,255,.09);border-radius:20px;background:rgba(255,255,255,.03)}
 .pill b{width:8px;height:8px;border-radius:50%;background:var(--muted)}
 .pill.on b{background:var(--ok);box-shadow:0 0 10px var(--ok)}
 .pill.off b{background:var(--err)}
-.power{width:186px;height:186px;border-radius:50%;margin:34px auto 6px;display:grid;place-items:center;
+.lang{display:flex;padding:2px;border:1px solid rgba(255,255,255,.09);border-radius:9px;background:rgba(0,0,0,.25)}
+.lang button{border:0;background:none;padding:4px 7px;border-radius:7px;color:var(--muted);
+  font:600 11px ui-monospace,Consolas,monospace;letter-spacing:.08em;cursor:pointer}
+.lang button.on{background:rgba(143,227,218,.16);color:var(--teal);box-shadow:inset 0 0 0 1px rgba(143,227,218,.45)}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:20px 0 4px;padding:4px;border-radius:14px;
+  border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.03)}
+.tabs button{border:0;background:none;padding:10px;border-radius:10px;font-size:14px;font-weight:600;
+  color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;transition:.2s}
+.tabs button svg{width:17px;height:17px}
+.tabs button.on{color:var(--text);background:linear-gradient(90deg,rgba(143,227,218,.16),rgba(195,166,240,.16));
+  box-shadow:inset 0 0 0 1px rgba(195,166,240,.35)}
+.page{display:none}.page.on{display:block;animation:fade .25s ease}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.power{width:186px;height:186px;border-radius:50%;margin:30px auto 6px;display:grid;place-items:center;
   position:relative;border:0;color:var(--text);cursor:pointer;
   background:radial-gradient(circle at 50% 32%,rgba(255,255,255,.08),rgba(255,255,255,.015) 70%);
   box-shadow:0 0 70px rgba(127,139,234,.22),inset 0 0 40px rgba(143,227,218,.07);transition:box-shadow .3s,transform .15s}
@@ -3847,11 +3861,11 @@ h1{font-size:17px;letter-spacing:2px;font-weight:700;margin:0}
   color:var(--text);background:rgba(255,255,255,.035);font-size:15px;font-weight:600;
   transition:border-color .2s,background .2s,transform .12s}
 .act:active{transform:scale(.97)}
-.act .ic{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;
+.ic{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;flex:none;
   border:1px solid rgba(143,227,218,.35);
   background:linear-gradient(rgba(40,34,70,.9),rgba(14,12,26,.9));
   box-shadow:inset 0 -12px 18px -10px rgba(143,227,218,.45)}
-.act .ic svg{width:19px;height:19px;stroke:var(--teal)}
+.ic svg{width:19px;height:19px;stroke:var(--teal)}
 .act small{display:block;font-weight:400;font-size:12px;color:var(--muted);margin-top:2px}
 .act.armed{border-color:rgba(243,139,160,.6);background:rgba(243,139,160,.08)}
 .act.wide{grid-column:1 / -1;flex-direction:row;align-items:center}
@@ -3859,6 +3873,66 @@ h1{font-size:17px;letter-spacing:2px;font-weight:700;margin:0}
 .act.armed .ic svg{stroke:var(--err)}
 .wol{margin-top:14px;font-size:13px;color:var(--muted);line-height:1.5}
 .wol code{color:var(--text);font:13px ui-monospace,Consolas,monospace}
+/* --- musique (dans l'esprit du mini-lecteur de Brave) --- */
+.mus{position:relative;overflow:hidden;margin-top:18px;padding:16px;background:rgba(36,35,44,.72)}
+.mus::before{content:"";position:absolute;inset:-40px;background-image:var(--art,none);background-size:cover;
+  background-position:center;filter:blur(40px) saturate(1.4);opacity:.32;transition:opacity .6s;z-index:-1}
+.mtop{display:flex;align-items:center;gap:14px}
+.art{width:84px;height:84px;border-radius:10px;flex:none;background:linear-gradient(135deg,#2A1460,#5B2DD1 55%,#8FE3DA);
+  background-size:cover;background-position:center;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.minfo{flex:1;min-width:0}
+.msrc{display:flex;align-items:center;gap:6px;font-size:12px;color:#BDBACB}
+.msrc i{width:14px;height:14px;border-radius:50%;background:linear-gradient(135deg,var(--teal),var(--lav));display:grid;place-items:center;flex:none}
+.msrc i::after{content:"";border-left:5px solid #15112A;border-top:3px solid transparent;border-bottom:3px solid transparent;margin-left:1px}
+.mtitle{font-size:16px;font-weight:700;margin:6px 0 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.martist{font-size:14px;color:#D8D6E6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mplay{width:58px;height:58px;border-radius:50%;border:0;flex:none;cursor:pointer;display:grid;place-items:center;
+  background:#46437A;color:#E6E3FF;box-shadow:0 6px 20px rgba(0,0,0,.35);transition:transform .12s,background .2s}
+.mplay:active{transform:scale(.93)}
+.mplay svg{width:24px;height:24px;fill:currentColor}
+.mbar{display:flex;align-items:center;gap:6px;margin-top:14px}
+.mic{width:40px;height:40px;border:0;border-radius:50%;background:none;cursor:pointer;display:grid;place-items:center;
+  color:#D8D6E6;flex:none;transition:background .2s}
+.mic:active{background:rgba(255,255,255,.1)}
+.mic svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mic.fill svg{fill:currentColor;stroke:none}
+.mic:disabled{opacity:.35}
+.mic.on{color:var(--err)}
+.mseek{flex:1;min-width:0}
+.mtimes{display:flex;justify-content:space-between;font:11px ui-monospace,Consolas,monospace;color:#AFACC0;margin-top:2px}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:22px;background:transparent;margin:0;--p:0%;--fill:var(--yt)}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;
+  background:linear-gradient(90deg,var(--fill) 0 var(--p),rgba(255,255,255,.18) var(--p))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:5px;height:18px;border-radius:3px;background:var(--fill);margin-top:-7px}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:rgba(255,255,255,.18)}
+input[type=range]::-moz-range-progress{height:4px;border-radius:2px;background:var(--fill)}
+input[type=range]::-moz-range-thumb{width:5px;height:18px;border:0;border-radius:3px;background:var(--fill)}
+input[type=range]:disabled{opacity:.4}
+.mnote{font-size:12px;color:var(--muted);margin-top:8px;display:none;line-height:1.45}
+/* --- Voicemeeter --- */
+.vm{margin-top:14px}
+.vhead{display:flex;align-items:center;gap:10px}
+.vhead .tt{flex:1;min-width:0}
+.vhead b{display:block;font-size:15px}
+.vhead small{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vk{font:600 10px ui-monospace,Consolas,monospace;letter-spacing:.12em;color:var(--teal);
+  border:1px solid rgba(143,227,218,.35);border-radius:6px;padding:3px 6px}
+.vdb{text-align:center;margin:16px 0 6px;font-size:13px;color:var(--muted)}
+.vdb b{font-size:34px;font-weight:700;color:var(--text);letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+.vrow{display:flex;align-items:center;gap:12px}
+.vbtn{width:48px;height:48px;border-radius:14px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);
+  font-size:24px;line-height:1;cursor:pointer;flex:none;transition:transform .12s,border-color .2s}
+.vbtn:active{transform:scale(.94);border-color:var(--teal)}
+input.vgain{flex:1;--fill:var(--teal)}
+input.vgain::-webkit-slider-thumb{background:var(--teal);box-shadow:0 0 10px rgba(143,227,218,.6)}
+input.vgain::-moz-range-thumb{background:var(--teal)}
+.vticks{position:relative;height:14px;font:10px ui-monospace,Consolas,monospace;color:#77728F;margin:2px 62px 0}
+.vticks span{position:absolute;transform:translateX(-50%)}
+.vmute{width:100%;margin-top:14px;padding:12px;border-radius:14px;border:1px solid rgba(255,255,255,.1);
+  background:rgba(255,255,255,.035);font-size:14px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
+.vmute svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.vmute.on{border-color:rgba(243,139,160,.55);background:rgba(243,139,160,.09);color:var(--err)}
+.vm.off .vrow,.vm.off .vticks,.vm.off .vmute,.vm.off .vdb{opacity:.35;pointer-events:none}
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 22px);transform:translateX(-50%) translateY(20px);
   opacity:0;transition:.25s;background:rgba(28,24,50,.96);border:1px solid rgba(195,166,240,.35);
   padding:11px 16px;border-radius:14px;font-size:14px;z-index:5;max-width:90vw}
@@ -3877,41 +3951,85 @@ h1{font-size:17px;letter-spacing:2px;font-weight:700;margin:0}
 <div class="wrap">
   <header>
     <svg viewBox="24 8 88 112"><defs><linearGradient id="g" x1="32" y1="112" x2="104" y2="16" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#8FE3DA"/><stop offset=".55" stop-color="#7F8BEA"/><stop offset="1" stop-color="#C3A6F0"/></linearGradient></defs><path d="M40 24V88Q40 104 56 104H96" fill="none" stroke="url(#g)" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/><circle cx="92" cy="40" r="10" fill="url(#g)"/></svg>
-    <div><h1>LUMINESCENT</h1><div class="ver" id="host">__HOST__</div></div>
-    <div class="pill" id="pill"><b></b><span id="pilltxt">connexion…</span></div>
+    <div style="min-width:0"><h1>LUMINESCENT</h1><div class="ver" id="host">__HOST__</div></div>
+    <div class="pill" id="pill"><b></b><span id="pilltxt"></span></div>
+    <div class="lang"><button id="l_fr">FR</button><button id="l_en">EN</button></div>
   </header>
 
-  <button class="power" id="power" aria-label="Éteindre le PC">
+  <nav class="tabs">
+    <button id="t_pc" data-tab="pc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.6a8 8 0 1 0 11.4 0"/></svg><span data-i="tab_pc"></span></button>
+    <button id="t_son" data-tab="son"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg><span data-i="tab_son"></span></button>
+  </nav>
+
+  <section class="page" id="p_pc">
+  <button class="power" id="power" aria-label="Power">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.6a8 8 0 1 0 11.4 0"/></svg>
   </button>
-  <div class="plabel" id="plabel">Éteindre le PC</div>
-  <label class="force"><input type="checkbox" id="force" checked> Forcer la fermeture des applis</label>
+  <div class="plabel" id="plabel"></div>
+  <label class="force"><input type="checkbox" id="force" checked> <span data-i="force"></span></label>
 
   <div class="card stats">
     <div class="stat"><span>GPU</span><b id="s_temp">—</b><small>°C</small></div>
     <div class="stat tap" id="tgp"><span>TGP</span><b id="s_power">—</b><small>W</small>
-      <small class="hint" id="tgphint">touche pour le coût</small></div>
-    <div class="stat"><span>Allumé depuis</span><b id="s_up" style="font-size:18px">—</b></div>
-    <div class="stat"><span>Éclairage</span><b id="s_leds" style="font-size:18px">—</b></div>
+      <small class="hint" id="tgphint"></small></div>
+    <div class="stat"><span data-i="st_up"></span><b id="s_up" style="font-size:18px">—</b></div>
+    <div class="stat"><span data-i="st_leds"></span><b id="s_leds" style="font-size:18px">—</b></div>
   </div>
 
   <div class="card cost" id="cost">
-    <div style="flex:1"><span id="c_title">Coût du GPU depuis l'allumage</span>
+    <div style="flex:1"><span id="c_title"></span>
       <div class="big" id="c_cost">—</div>
       <small id="c_detail">—</small></div>
   </div>
 
   <div class="grid">
-    <button class="act" data-a="restart" data-confirm="1"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></span><span>Redémarrer<small>double appui</small></span></button>
-    <button class="act" data-a="bios" data-confirm="1"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg></span><span>Vers le BIOS<small>double appui</small></span></button>
-    <button class="act" data-a="sleep" data-confirm="1"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/></svg></span><span>Veille<small>double appui</small></span></button>
-    <button class="act" data-a="lock" id="lockbtn"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span><span id="locklbl">Verrouiller<small>écran de connexion</small></span></button>
-    <button class="act wide" data-a="lights_toggle" id="ledbtn"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.4 1 2.5h6c0-1.1.4-1.9 1-2.5A6 6 0 0 0 12 3z"/></svg></span><span id="ledlbl">LEDs<small>allumer / éteindre</small></span></button>
+    <button class="act" data-a="restart" data-confirm="1"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></span><span><span data-i="a_restart"></span><small data-i="dbl"></small></span></button>
+    <button class="act" data-a="bios" data-confirm="1"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg></span><span><span data-i="a_bios"></span><small data-i="dbl"></small></span></button>
+    <button class="act" data-a="sleep" data-confirm="1"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/></svg></span><span><span data-i="a_sleep"></span><small data-i="dbl"></small></span></button>
+    <button class="act" data-a="lock" id="lockbtn"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span><span id="locklbl"></span></button>
+    <button class="act wide" data-a="lights_toggle" id="ledbtn"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.4 1 2.5h6c0-1.1.4-1.9 1-2.5A6 6 0 0 0 12 3z"/></svg></span><span id="ledlbl"></span></button>
   </div>
 
-  <div class="wol card" style="margin-top:14px">
-    Pour <b style="color:var(--text)">rallumer</b> le PC ou le <b style="color:var(--text)">sortir de veille</b> : ton raccourci Wake-on-LAN, avec l'adresse <code id="mac">__MAC__</code>.
-  </div>
+  <div class="wol card" id="wol"></div>
+  </section>
+
+  <section class="page" id="p_son">
+    <div class="card mus" id="mus">
+      <div class="mtop">
+        <div class="art" id="m_art"></div>
+        <div class="minfo">
+          <div class="msrc"><i></i><span id="m_app">—</span></div>
+          <div class="mtitle" id="m_title">—</div>
+          <div class="martist" id="m_artist">—</div>
+        </div>
+        <button class="mplay" id="m_play" aria-label="Play / pause"><svg viewBox="0 0 24 24" id="m_playic"><path d="M8 5v14l11-7z"/></svg></button>
+      </div>
+      <div class="mbar">
+        <button class="mic fill" id="m_prev" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+        <div class="mseek"><input type="range" id="m_seek" min="0" max="100" step="0.5" value="0">
+          <div class="mtimes"><span id="m_pos">0:00</span><span id="m_dur">0:00</span></div></div>
+        <button class="mic fill" id="m_next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
+        <button class="mic" id="m_mute" aria-label="Mute"><svg viewBox="0 0 24 24" id="m_muteic"></svg></button>
+      </div>
+      <div class="mnote" id="m_note"></div>
+    </div>
+
+    <div class="card vm off" id="vm">
+      <div class="vhead">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2"/><circle cx="12" cy="14" r="4"/><path d="M12 6h.01"/></svg></span>
+        <div class="tt"><b id="v_name"></b><small id="v_dev">—</small></div>
+        <span class="vk" id="v_bus">—</span>
+      </div>
+      <div class="vdb"><b id="v_db">—</b> dB</div>
+      <div class="vrow">
+        <button class="vbtn" id="v_minus" aria-label="-2 dB">−</button>
+        <input type="range" class="vgain" id="v_gain" min="-60" max="12" step="0.5" value="0">
+        <button class="vbtn" id="v_plus" aria-label="+2 dB">+</button>
+      </div>
+      <div class="vticks"><span style="left:0">-60</span><span style="left:41.67%">-30</span><span style="left:83.33%">0</span><span style="left:100%">+12</span></div>
+      <button class="vmute" id="v_mute"></button>
+    </div>
+  </section>
 </div>
 
 <div class="veil" id="veil"><div><div class="spin" id="vspin"></div><h2 id="vtitle"></h2><p id="vtext"></p></div></div>
@@ -3919,10 +4037,74 @@ h1{font-size:17px;letter-spacing:2px;font-weight:700;margin:0}
 
 <script>
 const K = new URLSearchParams(location.search).get("k") || "__TOKEN__";
+const MAC0 = "__MAC__";
 const $ = id => document.getElementById(id);
-let ledsOn = null, armTimer = null, armedEl = null, down = false, ending = false;
+const store = {get(k, d) { try { return localStorage.getItem(k) || d; } catch (e) { return d; } },
+               set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }};
+const I18N = {
+ fr: {tab_pc: "PC", tab_son: "Son", connecting: "connexion…", online: "en ligne", offline: "hors ligne",
+  badcode: "code refusé", p_off: "Éteindre le PC", p_again: "Appuie encore pour éteindre",
+  force: "Forcer la fermeture des applis", st_up: "Allumé depuis", st_leds: "Éclairage",
+  tgp_show: "touche pour le coût", tgp_hide: "touche pour masquer", on: "allumé", off: "éteint",
+  no_rgb: "OpenRGB absent", cost_boot: "Coût du GPU depuis l'allumage",
+  cost_launch: "Coût du GPU depuis le lancement de Luminescent", avg: "moyenne",
+  a_restart: "Redémarrer", a_bios: "Vers le BIOS", a_sleep: "Veille", dbl: "double appui",
+  lock: "Verrouiller", lock_s: "écran de connexion", locked: "Verrouillé", locked_s: "déverrouille sur le PC",
+  leds_on: "LEDs allumées", leds_on_s: "touche pour éteindre", leds_off: "LEDs éteintes", leds_off_s: "touche pour rallumer",
+  wol: "Pour <b>rallumer</b> le PC ou le <b>sortir de veille</b> : ton raccourci Wake-on-LAN, avec l'adresse <code>MAC</code>.",
+  mac_na: "voir Luminescent",
+  shut_t: "Extinction…", shut_p: "Les LEDs s'éteignent, puis le PC s'arrête.",
+  off_t: "PC éteint", off_p: "Pour le rallumer, utilise ton raccourci Wake-on-LAN.",
+  zz_t: "PC en veille", zz_p: "Pour le réveiller, utilise ton raccourci Wake-on-LAN.",
+  inbios_t: "Dans le BIOS", inbios_p: "Le PC est dans le BIOS : la télécommande reviendra au prochain démarrage de Windows.",
+  restart_t: "Redémarrage…", restart_p: "Le PC revient dans un instant.",
+  bios_t: "Vers le BIOS…", bios_p: "Le PC redémarre directement dans le BIOS.",
+  sleep_t: "Mise en veille…", sleep_p: "Les LEDs s'éteignent, puis le PC se met en veille.",
+  unreachable: "PC injoignable", refused: "Refusé",
+  bios_needed: "Active d'abord « Redémarrage vers le BIOS » dans Luminescent, onglet Téléphone.",
+  ok_shutdown: "Extinction du PC…", ok_restart: "Redémarrage…", ok_bios: "Redémarrage vers le BIOS…",
+  ok_sleep: "Mise en veille…", ok_lock: "PC verrouillé.", ok_lights_off: "LEDs éteintes.", ok_lights_on: "LEDs rallumées.",
+  m_nothing: "Rien en lecture", m_hint: "Lance une musique sur le PC",
+  m_keys: "Titre et pochette indisponibles : lance installer.bat sur le PC. Les boutons marchent quand même.",
+  m_noseek: "Ce lecteur ne permet pas de se déplacer dans le titre.",
+  m_muted: "Musique coupée", m_unmuted: "Son de la musique rétabli",
+  v_name: "Enceintes", v_mute: "Couper les enceintes", v_unmute: "Rétablir le son des enceintes",
+  v_off: "Voicemeeter n'est pas lancé sur le PC"},
+ en: {tab_pc: "PC", tab_son: "Sound", connecting: "connecting…", online: "online", offline: "offline",
+  badcode: "code rejected", p_off: "Shut down the PC", p_again: "Tap again to shut down",
+  force: "Force-close apps", st_up: "Up for", st_leds: "Lighting",
+  tgp_show: "tap for cost", tgp_hide: "tap to hide", on: "on", off: "off",
+  no_rgb: "OpenRGB missing", cost_boot: "GPU cost since boot",
+  cost_launch: "GPU cost since Luminescent started", avg: "average",
+  a_restart: "Restart", a_bios: "To BIOS", a_sleep: "Sleep", dbl: "double tap",
+  lock: "Lock", lock_s: "sign-in screen", locked: "Locked", locked_s: "unlock on the PC",
+  leds_on: "LEDs on", leds_on_s: "tap to turn off", leds_off: "LEDs off", leds_off_s: "tap to turn on",
+  wol: "To <b>turn the PC on</b> or <b>wake it</b>: your Wake-on-LAN shortcut, with the address <code>MAC</code>.",
+  mac_na: "see Luminescent",
+  shut_t: "Shutting down…", shut_p: "The LEDs go off, then the PC shuts down.",
+  off_t: "PC is off", off_p: "Use your Wake-on-LAN shortcut to turn it back on.",
+  zz_t: "PC is asleep", zz_p: "Use your Wake-on-LAN shortcut to wake it.",
+  inbios_t: "In the BIOS", inbios_p: "The PC is in the BIOS: the remote comes back when Windows starts.",
+  restart_t: "Restarting…", restart_p: "The PC will be back in a moment.",
+  bios_t: "Going to the BIOS…", bios_p: "The PC restarts straight into the BIOS.",
+  sleep_t: "Going to sleep…", sleep_p: "The LEDs go off, then the PC goes to sleep.",
+  unreachable: "PC unreachable", refused: "Refused",
+  bios_needed: "First turn on “Restart to BIOS” in Luminescent, Phone tab.",
+  ok_shutdown: "Shutting down…", ok_restart: "Restarting…", ok_bios: "Restarting to the BIOS…",
+  ok_sleep: "Going to sleep…", ok_lock: "PC locked.", ok_lights_off: "LEDs off.", ok_lights_on: "LEDs back on.",
+  m_nothing: "Nothing playing", m_hint: "Play some music on the PC",
+  m_keys: "Title and artwork unavailable: run installer.bat on the PC. The buttons still work.",
+  m_noseek: "This player doesn't allow seeking.",
+  m_muted: "Music muted", m_unmuted: "Music unmuted",
+  v_name: "Speakers", v_mute: "Mute the speakers", v_unmute: "Unmute the speakers",
+  v_off: "Voicemeeter isn't running on the PC"}
+};
+let lang = store.get("lum_lang", (navigator.language || "fr").toLowerCase().startsWith("fr") ? "fr" : "en");
+let tab = store.get("lum_tab", "pc");
+const t = k => (I18N[lang] && I18N[lang][k]) || I18N.fr[k] || k;
+let ledsOn = null, locked = false, armTimer = null, armedEl = null, ending = false, last = null, pillKey = "connecting";
+let mac = MAC0;
 
-// particules
 for (let i = 0; i < 26; i++) {
   const d = document.createElement("i");
   d.style.left = Math.random()*100 + "%"; d.style.top = Math.random()*100 + "%";
@@ -3931,94 +4113,116 @@ for (let i = 0; i < 26; i++) {
   $("dots").appendChild(d);
 }
 
-function toast(t) {
-  const el = $("toast"); el.textContent = t; el.classList.add("show");
+function toast(txt) {
+  const el = $("toast"); el.textContent = txt; el.classList.add("show");
   clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("show"), 2600);
 }
-function veil(title, text, spin) {
-  $("vtitle").textContent = title; $("vtext").textContent = text;
+function veil(key, spin) {
+  $("vtitle").textContent = t(key + "_t"); $("vtext").textContent = t(key + "_p");
   $("vspin").style.display = spin ? "block" : "none"; $("veil").classList.add("show");
 }
-function setPill(state, txt) {
-  $("pill").className = "pill " + state; $("pilltxt").textContent = txt;
-}
+function setPill(state, key) { pillKey = key; $("pill").className = "pill " + state; $("pilltxt").textContent = t(key); }
 function fmtUp(s) {
   const h = Math.floor(s/3600), m = Math.floor(s%3600/60);
   return h ? h + " h " + String(m).padStart(2,"0") : m + " min";
 }
+const fr = (n, d) => n.toLocaleString(lang === "fr" ? "fr-FR" : "en-GB", {minimumFractionDigits: d, maximumFractionDigits: d});
+const api = (path, body) => fetch(path, body === undefined ? {headers: {"X-Token": K}, cache: "no-store"} :
+  {method: "POST", headers: {"X-Token": K, "Content-Type": "application/json"}, body: JSON.stringify(body)});
+
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-i]").forEach(e => e.textContent = t(e.dataset.i));
+  $("l_fr").classList.toggle("on", lang === "fr"); $("l_en").classList.toggle("on", lang === "en");
+  $("pilltxt").textContent = t(pillKey);
+  if (!armedEl) $("plabel").textContent = t("p_off");
+  $("tgphint").textContent = t($("cost").classList.contains("open") ? "tgp_hide" : "tgp_show");
+  $("wol").innerHTML = t("wol").replace("MAC", "<span id='mac'></span>");
+  $("mac").textContent = mac || t("mac_na");
+  $("v_name").textContent = t("v_name");
+  renderStatus(); renderMedia(); renderVm();
+}
+function setLang(l) { lang = l; store.set("lum_lang", l); applyLang(); }
+$("l_fr").onclick = () => setLang("fr"); $("l_en").onclick = () => setLang("en");
+
+function setTab(name) {
+  tab = name; store.set("lum_tab", name);
+  $("t_pc").classList.toggle("on", name === "pc"); $("t_son").classList.toggle("on", name === "son");
+  $("p_pc").classList.toggle("on", name === "pc"); $("p_son").classList.toggle("on", name === "son");
+  if (name === "son") { media(); audio(); }
+}
+$("t_pc").onclick = () => setTab("pc"); $("t_son").onclick = () => setTab("son");
+
+function renderStatus() {
+  const s = last; if (!s) return;
+  $("s_temp").textContent = s.gpu_temp ?? "—";
+  $("s_power").textContent = s.gpu_power ?? "—";
+  $("s_up").textContent = fmtUp(s.uptime);
+  $("lockbtn").classList.toggle("locked", locked);
+  $("locklbl").innerHTML = locked ? t("locked") + "<small>" + t("locked_s") + "</small>"
+                                  : t("lock") + "<small>" + t("lock_s") + "</small>";
+  $("ledlbl").innerHTML = s.leds_on ? t("leds_on") + "<small>" + t("leds_on_s") + "</small>"
+                                    : t("leds_off") + "<small>" + t("leds_off_s") + "</small>";
+  $("s_leds").textContent = s.devices ? (s.leds_on ? t("on") : t("off")) : t("no_rgb");
+  if (s.gpu_wh != null) {
+    const eur = s.gpu_cost;
+    $("c_cost").textContent = eur < 1 ? fr(eur * 100, eur < 0.1 ? 2 : 1) + " cts" : fr(eur, 2) + " €";
+    const kwh = s.gpu_wh / 1000, h = Math.max(s.energy_seconds / 3600, 1/60);
+    const avg = s.energy_seconds > 300 ? " · " + t("avg") + " " + fr(s.gpu_wh / h, 0) + " W" : "";
+    $("c_detail").textContent = (kwh < 1 ? fr(s.gpu_wh, 0) + " Wh" : fr(kwh, 2) + " kWh") +
+      avg + " · " + fr(s.kwh_price, 4) + " €/kWh";
+    $("c_title").textContent = t(s.energy_since === "allumage" ? "cost_boot" : "cost_launch");
+  }
+}
 
 async function status() {
   try {
-    const r = await fetch("/api/status", {headers: {"X-Token": K}, cache: "no-store"});
-    if (r.status === 403) { setPill("off", "code refusé"); return; }
-    const s = await r.json();
-    down = false; setPill("on", "en ligne");
-    $("s_temp").textContent = s.gpu_temp ?? "—";
-    $("s_power").textContent = s.gpu_power ?? "—";
-    $("s_up").textContent = fmtUp(s.uptime);
-    ledsOn = s.leds_on;
-    const locked = !!s.locked;
-    $("lockbtn").classList.toggle("locked", locked);
-    $("locklbl").innerHTML = locked ? "Verrouillé<small>déverrouille sur le PC</small>"
-                                    : "Verrouiller<small>écran de connexion</small>";
-    $("ledlbl").innerHTML = s.leds_on ? "LEDs allumées<small>touche pour éteindre</small>"
-                                      : "LEDs éteintes<small>touche pour rallumer</small>";
-    $("s_leds").textContent = s.devices ? (s.leds_on ? "allumé" : "éteint") : "OpenRGB absent";
-    if (s.mac) $("mac").textContent = s.mac;
-    if (s.gpu_wh != null) {
-      const eur = s.gpu_cost, fr = (n, d) => n.toLocaleString("fr-FR",
-        {minimumFractionDigits: d, maximumFractionDigits: d});
-      $("c_cost").textContent = eur < 1 ? fr(eur * 100, eur < 0.1 ? 2 : 1) + " cts" : fr(eur, 2) + " €";
-      const kwh = s.gpu_wh / 1000, h = Math.max(s.energy_seconds / 3600, 1/60);
-      const avg = s.energy_seconds > 300 ? " · moyenne " + fr(s.gpu_wh / h, 0) + " W" : "";
-      $("c_detail").textContent = (kwh < 1 ? fr(s.gpu_wh, 0) + " Wh" : fr(kwh, 2) + " kWh") +
-        avg + " · " + fr(s.kwh_price, 4) + " €/kWh";
-      $("c_title").textContent = s.energy_since === "allumage" ?
-        "Coût du GPU depuis l'allumage" : "Coût du GPU depuis le lancement de Luminescent";
-    }
+    const r = await api("/api/status");
+    if (r.status === 403) { setPill("off", "badcode"); return; }
+    last = await r.json();
+    setPill("on", "online");
+    ledsOn = last.leds_on; locked = !!last.locked;
+    if (last.mac && last.mac !== mac) { mac = last.mac; if ($("mac")) $("mac").textContent = mac; }
+    renderStatus();
     if (ending) return;
     $("veil").classList.remove("show");
   } catch (e) {
-    down = true; setPill("off", "hors ligne");
-    if (ending === "veille") veil("PC en veille", "Pour le réveiller, utilise ton raccourci Wake-on-LAN.", false);
-    else if (ending === "bios") veil("Dans le BIOS", "Le PC est dans le BIOS : la télécommande reviendra au prochain démarrage de Windows.", false);
-    else if (ending) veil("PC éteint", "Pour le rallumer, utilise ton raccourci Wake-on-LAN.", false);
+    setPill("off", "offline");
+    if (ending === "veille") veil("zz", false);
+    else if (ending === "bios") veil("inbios", false);
+    else if (ending) veil("off", false);
   }
 }
 
 async function send(action) {
   try {
-    const r = await fetch("/api/action", {method: "POST",
-      headers: {"X-Token": K, "Content-Type": "application/json"},
-      body: JSON.stringify({action, force: $("force").checked})});
+    const r = await api("/api/action", {action, force: $("force").checked});
     const s = await r.json();
-    if (!r.ok) { toast(s.error || "Refusé"); return false; }
-    toast(s.message || "OK");
+    if (!r.ok) { toast(r.status === 409 ? t("bios_needed") : (s.error || t("refused"))); return false; }
+    toast(t("ok_" + action));
     return true;
-  } catch (e) { toast("PC injoignable"); return false; }
+  } catch (e) { toast(t("unreachable")); return false; }
 }
 
 function disarm() {
   if (armedEl) armedEl.classList.remove("armed");
-  $("power").classList.remove("armed"); $("plabel").textContent = "Éteindre le PC";
+  $("power").classList.remove("armed"); $("plabel").textContent = t("p_off");
   armedEl = null; clearTimeout(armTimer);
 }
-function arm(el, onLabel) {
+function arm(el, onArm) {
   disarm(); armedEl = el; el.classList.add("armed");
-  if (onLabel) onLabel();
+  if (onArm) onArm();
   if (navigator.vibrate) navigator.vibrate(15);
   armTimer = setTimeout(disarm, 4000);
 }
 
 $("power").onclick = async () => {
   if (armedEl !== $("power")) {
-    arm($("power"), () => { $("power").classList.add("armed");
-      $("plabel").textContent = "Appuie encore pour éteindre"; });
+    arm($("power"), () => { $("power").classList.add("armed"); $("plabel").textContent = t("p_again"); });
     return;
   }
   disarm();
-  if (await send("shutdown")) { ending = true;
-    veil("Extinction…", "Les LEDs s'éteignent, puis le PC s'arrête.", true); }
+  if (await send("shutdown")) { ending = true; veil("shut", true); }
 };
 
 document.querySelectorAll(".act").forEach(b => b.onclick = async () => {
@@ -4029,10 +4233,7 @@ document.querySelectorAll(".act").forEach(b => b.onclick = async () => {
   const ok = await send(a);
   if (ok && (a === "restart" || a === "sleep" || a === "bios")) {
     ending = a === "sleep" ? "veille" : a === "bios" ? "bios" : false;
-    const t = {restart: ["Redémarrage…", "Le PC revient dans un instant."],
-               bios: ["Vers le BIOS…", "Le PC redémarre directement dans le BIOS."],
-               sleep: ["Mise en veille…", "Les LEDs s'éteignent, puis le PC se met en veille."]}[a];
-    veil(t[0], t[1], true);
+    veil(a, true);
     if (a === "restart") setTimeout(() => $("veil").classList.remove("show"), 60000);
   }
   setTimeout(status, 1200);
@@ -4041,13 +4242,125 @@ document.querySelectorAll(".act").forEach(b => b.onclick = async () => {
 $("tgp").onclick = () => {
   const open = $("cost").classList.toggle("open");
   $("tgp").classList.toggle("on", open);
-  $("tgphint").textContent = open ? "touche pour masquer" : "touche pour le coût";
+  $("tgphint").textContent = t(open ? "tgp_hide" : "tgp_show");
 };
 $("cost").onclick = () => $("tgp").onclick();
 
+/* ---------------- musique ---------------- */
+let M = null, mAt = 0, seeking = false, artId = "", artUrl = "";
+const ICON_PLAY = '<path d="M8 5v14l11-7z"/>';
+const ICON_PAUSE = '<path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/>';
+const ICON_VOL = '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/>';
+const ICON_MUTED = '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M22 9l-6 6M16 9l6 6"/>';
+const mmss = s => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, "0");
+  return h ? h + ":" + String(m).padStart(2, "0") + ":" + x : m + ":" + x; };
+function curPos() {
+  if (!M || !M.available) return 0;
+  let p = M.position || 0;
+  if (M.playing) p += (Date.now() - mAt) / 1000;
+  return M.duration ? Math.min(p, M.duration) : p;
+}
+function paintSeek(v, max) {
+  const sk = $("m_seek"); sk.max = max || 100; if (!seeking) sk.value = v;
+  sk.style.setProperty("--p", (max ? Math.min(100, sk.value / max * 100) : 0) + "%");
+}
+function renderMedia() {
+  const s = M; const note = $("m_note");
+  if (!s) return;
+  const has = !!s.available;
+  $("m_app").textContent = has ? (s.app || "—") : "—";
+  $("m_title").textContent = has ? (s.title || "—") : t("m_nothing");
+  $("m_artist").textContent = has ? (s.artist || "") : t("m_hint");
+  $("m_playic").innerHTML = has && s.playing ? ICON_PAUSE : ICON_PLAY;
+  $("m_prev").disabled = has && s.can_prev === false; $("m_next").disabled = has && s.can_next === false;
+  $("m_muteic").innerHTML = s.muted ? ICON_MUTED : ICON_VOL;
+  $("m_mute").classList.toggle("on", !!s.muted);
+  $("m_seek").disabled = !(has && s.can_seek);
+  $("m_dur").textContent = has && s.duration ? mmss(s.duration) : "0:00";
+  const p = curPos(); $("m_pos").textContent = mmss(p); paintSeek(p, has ? s.duration : 0);
+  note.style.display = s.keys_only ? "block" : "none"; note.textContent = s.keys_only ? t("m_keys") : "";
+}
+async function loadArt(id) {
+  if (!id) { artId = ""; $("m_art").style.backgroundImage = ""; $("mus").style.removeProperty("--art"); return; }
+  if (id === artId) return;
+  artId = id;
+  try {
+    const r = await api("/api/media/art"); if (!r.ok) return;
+    const u = URL.createObjectURL(await r.blob());
+    if (artUrl) URL.revokeObjectURL(artUrl); artUrl = u;
+    $("m_art").style.backgroundImage = "url(" + u + ")";
+    $("mus").style.setProperty("--art", "url(" + u + ")");
+  } catch (e) {}
+}
+async function media() {
+  try {
+    const r = await api("/api/media"); if (!r.ok) return;
+    M = await r.json(); mAt = Date.now();
+    renderMedia(); loadArt(M.available ? M.art : "");
+  } catch (e) {}
+}
+async function mcmd(cmd, value) {
+  try {
+    const r = await api("/api/media", {cmd, value});
+    const s = await r.json();
+    if (!r.ok) { toast(cmd === "seek" ? t("m_noseek") : (s.error || t("refused"))); }
+    else if (cmd === "mute" && s.muted != null) toast(t(s.muted ? "m_muted" : "m_unmuted"));
+    if (s.media) { M = s.media; mAt = Date.now(); renderMedia(); loadArt(M.available ? M.art : ""); }
+    else setTimeout(media, 350);
+  } catch (e) { toast(t("unreachable")); }
+}
+$("m_play").onclick = () => { if (M && M.available) { M.playing = !M.playing; M.position = curPos(); mAt = Date.now(); renderMedia(); } mcmd("toggle"); };
+$("m_prev").onclick = () => mcmd("prev");
+$("m_next").onclick = () => mcmd("next");
+$("m_mute").onclick = () => mcmd("mute");
+$("m_seek").oninput = e => { seeking = true; $("m_pos").textContent = mmss(+e.target.value); paintSeek(+e.target.value, +e.target.max); };
+$("m_seek").onchange = e => { const v = +e.target.value; seeking = false;
+  if (M) { M.position = v; mAt = Date.now(); } mcmd("seek", v); };
+setInterval(() => { if (tab === "son" && M && M.available && M.playing && !seeking) { const p = curPos(); $("m_pos").textContent = mmss(p); paintSeek(p, M.duration); } }, 500);
+
+/* ---------------- Voicemeeter ---------------- */
+let V = null, vSending = 0, vTimer = null, vDrag = false;
+function paintGain(v) {
+  const g = $("v_gain"); if (!vDrag) g.value = v;
+  g.style.setProperty("--p", ((+g.value + 60) / 72 * 100) + "%");
+  const n = +g.value; $("v_db").textContent = (n > 0 ? "+" : n < 0 ? "−" : "") + fr(Math.abs(n), 1);
+}
+function renderVm() {
+  const s = V; if (!s) return;
+  const ok = !!s.available;
+  $("vm").classList.toggle("off", !ok);
+  $("v_dev").textContent = ok ? (s.device || s.kind) : (lang === "fr" && s.reason ? s.reason : t("v_off"));
+  $("v_bus").textContent = ok ? s.label : "—";
+  if (ok && s.gain != null) paintGain(s.gain);
+  const vm = $("v_mute"); vm.classList.toggle("on", ok && s.mute);
+  vm.innerHTML = "<svg viewBox='0 0 24 24'>" + (ok && s.mute ? ICON_MUTED : ICON_VOL) + "</svg>" + t(ok && s.mute ? "v_unmute" : "v_mute");
+}
+async function audio() {
+  try { const r = await api("/api/audio"); if (!r.ok) return; V = await r.json(); renderVm(); } catch (e) {}
+}
+async function vcmd(cmd, value) {
+  vSending++;
+  try {
+    const r = await api("/api/audio", {cmd, value}); const s = await r.json();
+    if (!r.ok) toast(s.error || t("refused"));
+    if (s.audio) { V = s.audio; if (!vDrag) renderVm(); }
+  } catch (e) { toast(t("unreachable")); }
+  vSending--;
+}
+$("v_gain").oninput = e => { vDrag = true; paintGain(+e.target.value);
+  clearTimeout(vTimer); vTimer = setTimeout(() => vcmd("gain", +e.target.value), 120); };
+$("v_gain").onchange = e => { clearTimeout(vTimer); vDrag = false; vcmd("gain", +e.target.value); };
+$("v_minus").onclick = () => { if (V && V.gain != null) paintGain(V.gain = Math.max(-60, V.gain - 2)); vcmd("step", -2); };
+$("v_plus").onclick = () => { if (V && V.gain != null) paintGain(V.gain = Math.min(12, V.gain + 2)); vcmd("step", 2); };
+$("v_mute").onclick = () => vcmd("mute");
+
+/* ---------------- démarrage ---------------- */
+applyLang(); setTab(tab === "son" ? "son" : "pc"); setPill("", "connecting");
 status();
 setInterval(() => { if (!document.hidden) status(); }, 5000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) status(); });
+setInterval(() => { if (!document.hidden && tab === "son") media(); }, 2000);
+setInterval(() => { if (!document.hidden && tab === "son" && !vSending && !vDrag) audio(); }, 4000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { status(); if (tab === "son") { media(); audio(); } } });
 </script>
 </body>
 </html>
@@ -4104,6 +4417,552 @@ def uptime_seconds() -> int:
     return int(time.monotonic())
 
 
+# ---------------------------------------------------------------------------
+# Musique (contrôles multimédias de Windows) et Voicemeeter, pour le téléphone
+# ---------------------------------------------------------------------------
+
+VK_MEDIA = {"toggle": 0xB3, "next": 0xB0, "prev": 0xB1, "mute": 0xAD}
+
+# Lecteurs connus : mot trouvé dans l'identifiant d'appli Windows → (nom, processus)
+MEDIA_APPS = (("brave", "Brave", "brave"), ("chrome", "Chrome", "chrome"),
+              ("msedge", "Edge", "msedge"), ("edge", "Edge", "msedge"),
+              ("firefox", "Firefox", "firefox"), ("opera", "Opera", "opera"),
+              ("vivaldi", "Vivaldi", "vivaldi"), ("spotify", "Spotify", "spotify"),
+              ("deezer", "Deezer", "deezer"), ("tidal", "Tidal", "tidal"),
+              ("applemusic", "Apple Music", "applemusic"), ("itunes", "iTunes", "itunes"),
+              ("vlc", "VLC", "vlc"), ("foobar", "foobar2000", "foobar2000"),
+              ("musicbee", "MusicBee", "musicbee"), ("aimp", "AIMP", "aimp"),
+              ("zunemusic", "Lecteur multimédia", "media.player"))
+
+
+def media_app(aumid: str) -> tuple[str, str]:
+    """(nom affiché, mot-clé du nom de processus) d'après l'identifiant d'appli."""
+    low = (aumid or "").lower()
+    for key, label, proc in MEDIA_APPS:
+        if key in low:
+            return label, proc
+    base = (aumid or "").replace("!", ".").split(".")[0].strip() or "Lecteur"
+    return base, base.lower()
+
+
+def press_media_key(vk: int):
+    """Touche multimédia du clavier, comprise par tous les lecteurs."""
+    if sys.platform != "win32":
+        return
+    import ctypes
+    user32 = ctypes.windll.user32
+    user32.keybd_event(vk, 0, 0x1, 0)            # KEYEVENTF_EXTENDEDKEY
+    user32.keybd_event(vk, 0, 0x1 | 0x2, 0)      # … puis KEYEVENTF_KEYUP
+
+
+def _secs(value) -> float:
+    """Durée WinRT (timedelta, ou ticks de 100 ns selon la version) en secondes."""
+    if value is None:
+        return 0.0
+    if hasattr(value, "total_seconds"):
+        return float(value.total_seconds())
+    try:
+        return float(value) / 10_000_000
+    except (TypeError, ValueError):
+        return 0.0
+
+
+# --- Son par application (API audio de Windows, sans module externe) --------
+
+def _app_volumes(keyword: str, mute: bool | None = None):
+    """Lit (mute=None) ou règle la coupure du son de chaque session audio dont le
+    processus contient `keyword`, sur toutes les sorties actives. Renvoie l'état
+    « coupé » trouvé, ou None si aucune session ne correspond."""
+    if sys.platform != "win32" or not keyword:
+        return None
+    import ctypes
+    import uuid
+    from ctypes import POINTER, byref, c_int, c_uint, c_ulong, c_void_p, wintypes
+
+    class GUID(ctypes.Structure):
+        _fields_ = [("a", c_ulong), ("b", ctypes.c_ushort), ("c", ctypes.c_ushort),
+                    ("d", ctypes.c_ubyte * 8)]
+
+    def guid(text):
+        g = GUID()
+        ctypes.memmove(byref(g), uuid.UUID(text).bytes_le, 16)
+        return g
+
+    def method(ptr, index, *argtypes):
+        vtbl = ctypes.cast(ptr, POINTER(POINTER(c_void_p))).contents
+        return ctypes.WINFUNCTYPE(ctypes.HRESULT, c_void_p, *argtypes)(vtbl[index])
+
+    clsid_enum = guid("BCDE0395-E52F-467C-8E3D-C4579291692E")
+    iid_enum = guid("A95664D2-9614-4F35-A746-DE8DB63617E6")
+    iid_mgr2 = guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F")
+    iid_ctl2 = guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D")
+    iid_vol = guid("87CE5498-68D6-44E5-9215-6DA47EF883D8")
+    ole32 = ctypes.windll.ole32
+    kernel32 = ctypes.windll.kernel32
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    held = []
+
+    def keep(p):
+        held.append(p)
+        return p
+
+    def proc_name(pid):
+        h = kernel32.OpenProcess(0x1000, False, pid)      # QUERY_LIMITED_INFORMATION
+        if not h:
+            return ""
+        try:
+            buf = ctypes.create_unicode_buffer(520)
+            size = c_ulong(520)
+            if kernel32.QueryFullProcessImageNameW(h, 0, buf, byref(size)):
+                return os.path.basename(buf.value).lower()
+            return ""
+        finally:
+            kernel32.CloseHandle(h)
+
+    init = ole32.CoInitializeEx(None, 0)                    # COINIT_MULTITHREADED
+    found = None
+    try:
+        enum = c_void_p()
+        hr = ole32.CoCreateInstance(byref(clsid_enum), None, 23, byref(iid_enum), byref(enum))
+        if hr != 0 or not enum.value:
+            return None
+        keep(enum)
+        coll = c_void_p()
+        method(enum, 3, c_int, c_ulong, POINTER(c_void_p))(enum, 0, 1, byref(coll))
+        keep(coll)
+        count = c_uint()
+        method(coll, 3, POINTER(c_uint))(coll, byref(count))
+        for i in range(count.value):
+            dev = c_void_p()
+            method(coll, 4, c_uint, POINTER(c_void_p))(coll, i, byref(dev))
+            keep(dev)
+            mgr = c_void_p()
+            try:
+                method(dev, 3, POINTER(GUID), c_ulong, c_void_p, POINTER(c_void_p))(
+                    dev, byref(iid_mgr2), 23, None, byref(mgr))
+            except OSError:
+                continue
+            keep(mgr)
+            senum = c_void_p()
+            method(mgr, 5, POINTER(c_void_p))(mgr, byref(senum))
+            keep(senum)
+            n = c_int()
+            method(senum, 3, POINTER(c_int))(senum, byref(n))
+            for j in range(n.value):
+                ctl = c_void_p()
+                method(senum, 4, c_int, POINTER(c_void_p))(senum, j, byref(ctl))
+                keep(ctl)
+                ctl2 = c_void_p()
+                method(ctl, 0, POINTER(GUID), POINTER(c_void_p))(ctl, byref(iid_ctl2), byref(ctl2))
+                keep(ctl2)
+                pid = c_ulong()
+                method(ctl2, 14, POINTER(c_ulong))(ctl2, byref(pid))
+                if not pid.value or keyword not in proc_name(pid.value):
+                    continue
+                vol = c_void_p()
+                method(ctl, 0, POINTER(GUID), POINTER(c_void_p))(ctl, byref(iid_vol), byref(vol))
+                keep(vol)
+                if mute is None:
+                    state = wintypes.BOOL()
+                    method(vol, 6, POINTER(wintypes.BOOL))(vol, byref(state))
+                    found = bool(state.value) if found is None else (found and bool(state.value))
+                else:
+                    method(vol, 5, wintypes.BOOL, c_void_p)(vol, bool(mute), None)
+                    found = bool(mute)
+        return found
+    except OSError as exc:
+        LOG.warning("Son par appli : %s", exc)
+        return None
+    finally:
+        for p in reversed(held):
+            try:
+                if p.value:
+                    method(p, 2)(p)                          # Release
+            except OSError:
+                pass
+        if init in (0, 1):
+            ole32.CoUninitialize()
+
+
+class MediaSession:
+    """Le lecteur en cours (Brave, Spotify…) vu par les contrôles multimédias de
+    Windows, la même source que le petit lecteur de Brave. Une boucle asyncio
+    tourne dans son propre fil. Sans le module winrt, seules les touches
+    multimédia (lecture, suivant, précédent) restent disponibles."""
+
+    def __init__(self):
+        self.ok = False
+        self.error = ""
+        self.state = {"available": False}
+        self.art = b""
+        self.art_id = ""
+        self._art_key = None
+        self._loop = None
+        self._manager = None
+        self._wanted = 0.0
+        self._fresh = 0.0
+        self._ready = threading.Event()
+        threading.Thread(target=self._run, daemon=True, name="luminescent-media").start()
+
+    # -- fil de la boucle ---------------------------------------------------
+    def _run(self):
+        import asyncio
+        try:   # importé ici : l'appartement COM de ce fil, pas celui de Qt
+            from winrt.windows.media.control import \
+                GlobalSystemMediaTransportControlsSessionManager as Manager
+        except Exception as exc:
+            self.error = "module winrt absent"
+            LOG.info("Musique : %s (%s), touches multimédia seulement", self.error, exc)
+            self._ready.set()
+            return
+        self._loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(self._loop)
+        try:
+            self._manager = self._loop.run_until_complete(Manager.request_async())
+            self.ok = True
+        except Exception as exc:
+            self.error = f"contrôles multimédias indisponibles ({exc})"
+            LOG.warning("Musique : %s", self.error)
+        self._ready.set()
+        if self.ok:
+            self._loop.create_task(self._poll())
+            self._loop.run_forever()
+
+    async def _poll(self):
+        import asyncio
+        while True:
+            if time.monotonic() - self._wanted < 30:      # quelqu'un regarde
+                try:
+                    await self._refresh()
+                except Exception as exc:
+                    LOG.debug("Musique : %s", exc)
+            await asyncio.sleep(1)
+
+    async def _refresh(self):
+        from datetime import datetime, timezone
+        session = self._manager.get_current_session()
+        if session is None:
+            self.state = {"available": False, "reason": "Rien en lecture"}
+            self._fresh = time.monotonic()
+            return
+        aumid = session.source_app_user_model_id or ""
+        info = session.get_playback_info()
+        status = int(info.playback_status) if info is not None else 0
+        ctl = info.controls if info is not None else None
+        tl = session.get_timeline_properties()
+        start, end = _secs(tl.start_time), _secs(tl.end_time)
+        pos = _secs(tl.position) - start
+        duration = max(0.0, end - start)
+        playing = status == 4
+        updated = getattr(tl, "last_updated_time", None)
+        if playing and updated is not None and hasattr(updated, "tzinfo"):
+            try:
+                ref = updated if updated.tzinfo else updated.replace(tzinfo=timezone.utc)
+                age = (datetime.now(timezone.utc) - ref).total_seconds()
+                if 0 < age < 6 * 3600:
+                    pos += age
+            except Exception:
+                pass
+        if duration:
+            pos = min(max(pos, 0.0), duration)
+        props = await session.try_get_media_properties_async()
+        title = (props.title or "") if props else ""
+        artist = (props.artist or props.album_artist or "") if props else ""
+        key = (aumid, title, artist)
+        if key != self._art_key:
+            self._art_key = key
+            self.art = await self._thumbnail(props.thumbnail if props else None)
+            self.art_id = f"{abs(hash(key)) & 0xFFFFFF:06x}" if self.art else ""
+        label, _proc = media_app(aumid)
+        self.state = {
+            "available": True, "app": label, "aumid": aumid,
+            "title": title, "artist": artist,
+            "album": (props.album_title or "") if props else "",
+            "playing": playing, "position": round(pos, 1), "duration": round(duration, 1),
+            "can_seek": bool(ctl and ctl.is_playback_position_enabled and duration > 0),
+            "can_next": bool(ctl is None or ctl.is_next_enabled),
+            "can_prev": bool(ctl is None or ctl.is_previous_enabled),
+            "art": self.art_id,
+        }
+        self._fresh = time.monotonic()
+
+    async def _thumbnail(self, ref) -> bytes:
+        """Pochette en JPEG carré de 320 px, ou b"" si le lecteur n'en donne pas."""
+        if ref is None or Image is None:
+            return b""
+        try:
+            from winrt.windows.storage.streams import Buffer, DataReader, InputStreamOptions
+            stream = await ref.open_read_async()
+            size = int(stream.size)
+            if not 0 < size < 8_000_000:
+                return b""
+            buf = Buffer(size)
+            got = await stream.read_async(buf, size, InputStreamOptions.READ_AHEAD)
+            n = int(got.length)
+            try:
+                raw = bytes(memoryview(got))[:n]
+            except TypeError:
+                reader = DataReader.from_buffer(got)
+                try:
+                    arr = bytearray(n)
+                    reader.read_bytes(arr)
+                    raw = bytes(arr)
+                except TypeError:
+                    raw = bytes(reader.read_bytes(n))
+            import io
+            from PIL import ImageOps
+            im = Image.open(io.BytesIO(raw)).convert("RGB")
+            im = ImageOps.fit(im, (320, 320), method=Image.LANCZOS)
+            out = io.BytesIO()
+            im.save(out, "JPEG", quality=86)
+            return out.getvalue()
+        except Exception as exc:
+            LOG.debug("Musique : pochette illisible (%s)", exc)
+            return b""
+
+    async def _command(self, cmd, value):
+        import asyncio
+        session = self._manager.get_current_session()
+        if session is None:
+            return False
+        if cmd == "toggle":
+            ok = await session.try_toggle_play_pause_async()
+        elif cmd == "next":
+            ok = await session.try_skip_next_async()
+        elif cmd == "prev":
+            ok = await session.try_skip_previous_async()
+        elif cmd == "seek":
+            start = _secs(session.get_timeline_properties().start_time)
+            ticks = int((start + max(0.0, float(value))) * 10_000_000)
+            ok = await session.try_change_playback_position_async(ticks)
+        else:
+            return False
+        await asyncio.sleep(0.3)
+        await self._refresh()
+        return bool(ok)
+
+    # -- appelé par le serveur ---------------------------------------------
+    def snapshot(self) -> dict:
+        import asyncio
+        self._wanted = time.monotonic()
+        self._ready.wait(3)
+        if not self.ok:
+            return {"available": False, "keys_only": True,
+                    "reason": "Infos du titre indisponibles : " + (self.error or "chargement"),
+                    "muted": None}
+        if time.monotonic() - self._fresh > 2.5:          # première demande : on lit tout de suite
+            try:
+                asyncio.run_coroutine_threadsafe(self._refresh(), self._loop).result(3)
+            except Exception as exc:
+                LOG.debug("Musique : %s", exc)
+        state = dict(self.state)
+        if state.get("available"):
+            state["muted"] = _app_volumes(media_app(state.get("aumid", ""))[1])
+        return state
+
+    def command(self, cmd: str, value=None) -> tuple[bool, str]:
+        import asyncio
+        if cmd == "mute":
+            return self.toggle_mute()
+        if cmd not in ("toggle", "next", "prev", "seek"):
+            return False, "Commande inconnue."
+        if self.ok:
+            try:
+                fut = asyncio.run_coroutine_threadsafe(self._command(cmd, value), self._loop)
+                if fut.result(5):
+                    return True, ""
+            except Exception as exc:
+                LOG.debug("Musique : %s", exc)
+            if cmd == "seek":
+                return False, "Ce lecteur ne permet pas de se déplacer dans le titre."
+        if cmd in VK_MEDIA:
+            press_media_key(VK_MEDIA[cmd])
+            return True, ""
+        return False, "Lecteur indisponible."
+
+    def toggle_mute(self) -> tuple[bool, str]:
+        proc = media_app(self.state.get("aumid", ""))[1] if self.state.get("available") else ""
+        current = _app_volumes(proc)
+        if current is None:                                # pas trouvé : son du PC entier
+            press_media_key(VK_MEDIA["mute"])
+            return True, "Son du PC coupé ou rétabli."
+        _app_volumes(proc, not current)
+        return True, "Musique coupée." if not current else "Son de la musique rétabli."
+
+
+class Voicemeeter:
+    """Pilote Voicemeeter par son API officielle (VoicemeeterRemote64.dll, livrée
+    avec Voicemeeter). Sert à monter ou baisser la sortie des enceintes."""
+
+    BUS_NAMES = {1: ["A", "B"], 2: ["A1", "A2", "A3", "B1", "B2"],
+                 3: ["A1", "A2", "A3", "A4", "A5", "B1", "B2", "B3"]}
+    KIND_NAMES = {1: "Voicemeeter", 2: "Voicemeeter Banana", 3: "Voicemeeter Potato"}
+
+    def __init__(self):
+        self.dll = None
+        self.logged = False
+        self.error = ""
+        self.lock = threading.Lock()
+
+    @staticmethod
+    def _dll_path():
+        found = []
+        try:
+            import winreg
+            for base in (r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
+                         r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"):
+                try:
+                    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                                        base + r"\VB:Voicemeeter {17359A74-1236-5467}") as k:
+                        uninstall = str(winreg.QueryValueEx(k, "UninstallString")[0])
+                        found.append(Path(uninstall.strip('"')).parent / "VoicemeeterRemote64.dll")
+                except OSError:
+                    pass
+        except ImportError:
+            pass
+        for env, default in (("ProgramFiles(x86)", r"C:\Program Files (x86)"),
+                             ("ProgramFiles", r"C:\Program Files")):
+            found.append(Path(os.environ.get(env, default)) / "VB" / "Voicemeeter" /
+                         "VoicemeeterRemote64.dll")
+        return next((p for p in found if p.exists()), None)
+
+    def _connect(self) -> bool:
+        if self.logged:
+            return True
+        if sys.platform != "win32":
+            self.error = "Windows uniquement"
+            return False
+        import ctypes
+        if self.dll is None:
+            path = self._dll_path()
+            if path is None:
+                self.error = "Voicemeeter n'est pas installé"
+                return False
+            try:
+                d = ctypes.WinDLL(str(path))
+            except OSError as exc:
+                self.error = f"API Voicemeeter illisible ({exc})"
+                return False
+            for name in ("VBVMR_Login", "VBVMR_Logout", "VBVMR_IsParametersDirty"):
+                getattr(d, name).restype = ctypes.c_long
+            d.VBVMR_GetVoicemeeterType.argtypes = [ctypes.POINTER(ctypes.c_long)]
+            d.VBVMR_GetParameterFloat.argtypes = [ctypes.c_char_p, ctypes.POINTER(ctypes.c_float)]
+            d.VBVMR_GetParameterStringW.argtypes = [ctypes.c_char_p, ctypes.c_wchar_p]
+            d.VBVMR_SetParameterFloat.argtypes = [ctypes.c_char_p, ctypes.c_float]
+            self.dll = d
+        if self.dll.VBVMR_Login() < 0:
+            self.error = "connexion à Voicemeeter refusée"
+            return False
+        self.logged = True
+        for _ in range(5):                       # laisse le temps aux valeurs d'arriver
+            self.dll.VBVMR_IsParametersDirty()
+            time.sleep(0.02)
+        return True
+
+    def close(self):
+        with self.lock:
+            if self.logged and self.dll is not None:
+                try:
+                    self.dll.VBVMR_Logout()
+                except OSError:
+                    pass
+            self.logged = False
+
+    def _kind(self) -> int:
+        import ctypes
+        k = ctypes.c_long(0)
+        return int(k.value) if self.dll.VBVMR_GetVoicemeeterType(ctypes.byref(k)) == 0 else 0
+
+    def _get(self, name: str) -> float | None:
+        import ctypes
+        v = ctypes.c_float()
+        self.dll.VBVMR_IsParametersDirty()
+        if self.dll.VBVMR_GetParameterFloat(name.encode("ascii"), ctypes.byref(v)) != 0:
+            return None
+        return float(v.value)
+
+    def _text(self, name: str) -> str:
+        import ctypes
+        buf = ctypes.create_unicode_buffer(512)
+        if self.dll.VBVMR_GetParameterStringW(name.encode("ascii"), buf) != 0:
+            return ""
+        return buf.value
+
+    def _buses(self, kind: int) -> list[dict]:
+        out = []
+        for i, label in enumerate(self.BUS_NAMES.get(kind, [])):
+            out.append({"index": i, "label": label,
+                        "device": self._text(f"Bus[{i}].device.name")})
+        return out
+
+    def _target(self, kind: int, wanted) -> tuple[int, str, str]:
+        buses = self._buses(kind)
+        if not buses:
+            return 0, "A1", ""
+        if isinstance(wanted, int) and 0 <= wanted < len(buses):
+            b = buses[wanted]
+        else:   # auto : la sortie dont l'appareil s'appelle « Altec », sinon A1
+            b = next((x for x in buses if "altec" in x["device"].lower()), buses[0])
+        return b["index"], b["label"], b["device"]
+
+    def status(self, wanted=None) -> dict:
+        with self.lock:
+            if not self._connect():
+                return {"available": False, "reason": self.error}
+            kind = self._kind()
+            if kind <= 0:
+                return {"available": False, "reason": "Voicemeeter n'est pas lancé"}
+            i, label, device = self._target(kind, wanted)
+            gain = self._get(f"Bus[{i}].Gain")
+            mute = self._get(f"Bus[{i}].Mute")
+            return {"available": True, "kind": self.KIND_NAMES.get(kind, "Voicemeeter"),
+                    "bus": i, "label": label, "device": device,
+                    "gain": None if gain is None else round(gain, 1),
+                    "mute": bool(mute) if mute is not None else False,
+                    "buses": self._buses(kind)}
+
+    def command(self, cmd: str, value=None, wanted=None) -> tuple[bool, str]:
+        with self.lock:
+            if not self._connect():
+                return False, self.error
+            kind = self._kind()
+            if kind <= 0:
+                return False, "Voicemeeter n'est pas lancé."
+            i, _label, _device = self._target(kind, wanted)
+            if cmd == "mute":
+                cur = self._get(f"Bus[{i}].Mute") or 0.0
+                rc = self.dll.VBVMR_SetParameterFloat(f"Bus[{i}].Mute".encode(), 0.0 if cur else 1.0)
+            elif cmd in ("gain", "step"):
+                try:
+                    v = float(value)
+                except (TypeError, ValueError):
+                    return False, "Valeur illisible."
+                if cmd == "step":
+                    v += self._get(f"Bus[{i}].Gain") or 0.0
+                v = max(-60.0, min(12.0, v))
+                rc = self.dll.VBVMR_SetParameterFloat(f"Bus[{i}].Gain".encode(), round(v, 1))
+            else:
+                return False, "Commande inconnue."
+            self.dll.VBVMR_IsParametersDirty()
+            return rc == 0, "" if rc == 0 else "Voicemeeter a refusé le réglage."
+
+
+class WheelGuard(QObject):
+    """La molette fait défiler la page au lieu de changer un curseur, une liste ou
+    un champ numérique survolé. Après un clic sur le réglage, elle le règle."""
+
+    TYPES = (QSlider, QComboBox, QSpinBox, QDoubleSpinBox)
+
+    def eventFilter(self, obj, event):
+        et = event.type()
+        if et == QEvent.Type.Polish and isinstance(obj, self.TYPES):
+            obj.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        elif et == QEvent.Type.Wheel and isinstance(obj, self.TYPES) and not obj.hasFocus():
+            event.ignore()           # le parent (la page) reçoit la molette
+            return True
+        return False
+
+
 class RemoteBridge(QObject):
     """Fait passer les ordres reçus par le serveur au fil principal de l'appli."""
     action = Signal(str, bool)
@@ -4126,6 +4985,20 @@ class RemoteServer:
         self._energy_stop = threading.Event()
         self._integrated_wh = 0.0       # si le pilote ne fournit pas l'énergie totale
         self._integrate_since = 0.0
+        self._media = None
+        self._media_lock = threading.Lock()
+        self.vm = Voicemeeter()
+
+    @property
+    def media(self) -> MediaSession:
+        with self._media_lock:          # démarre le fil musique à la première demande
+            if self._media is None:
+                self._media = MediaSession()
+            return self._media
+
+    def vm_bus(self):
+        v = self.win.cfg.data.get("vm_bus")
+        return v if isinstance(v, int) else None
 
     @property
     def running(self) -> bool:
@@ -4160,6 +5033,7 @@ class RemoteServer:
 
     def stop(self):
         self._energy_stop.set()
+        self.vm.close()
         if self.httpd is not None:
             try:
                 self.httpd.shutdown()
@@ -4288,7 +5162,7 @@ class RemoteServer:
                 if url.path == "/":
                     page = (REMOTE_PAGE.replace("__TOKEN__", token)
                             .replace("__HOST__", socket.gethostname())
-                            .replace("__MAC__", server.mac or "voir Luminescent"))
+                            .replace("__MAC__", server.mac or ""))
                     return self._send(200, page, "text/html; charset=utf-8")
                 if url.path == "/manifest.webmanifest":
                     return self._json(200, {
@@ -4298,6 +5172,13 @@ class RemoteServer:
                         "icons": [{"src": "/icon.png", "sizes": "256x256", "type": "image/png"}]})
                 if url.path == "/api/status":
                     return self._json(200, server.status())
+                if url.path == "/api/media":
+                    return self._json(200, server.media.snapshot())
+                if url.path == "/api/media/art":
+                    art = server.media.art
+                    return self._send(200, art, "image/jpeg") if art else self._send(404, "")
+                if url.path == "/api/audio":
+                    return self._json(200, server.vm.status(server.vm_bus()))
                 return self._send(404, "")
 
             def do_POST(self):
@@ -4305,13 +5186,31 @@ class RemoteServer:
                     return self._json(403, {"error": "Réseau local uniquement."})
                 if not self._authorized(self.headers.get("X-Token", "")):
                     return self._json(403, {"error": "Code d'accès invalide."})
-                if urlparse(self.path).path != "/api/action":
+                path = urlparse(self.path).path
+                if path not in ("/api/action", "/api/media", "/api/audio"):
                     return self._json(404, {"error": "Inconnu."})
                 try:
                     n = min(int(self.headers.get("Content-Length", 0)), 4096)
                     body = json.loads(self.rfile.read(n) or b"{}")
+                    if not isinstance(body, dict):
+                        raise ValueError
                 except Exception:
                     return self._json(400, {"error": "Requête illisible."})
+                if path == "/api/media":
+                    cmd = str(body.get("cmd", ""))
+                    ok, msg = server.media.command(cmd, body.get("value"))
+                    if not ok:
+                        return self._json(409 if cmd == "seek" else 400, {"error": msg})
+                    state = server.media.snapshot()
+                    return self._json(200, {"ok": True, "message": msg, "media": state,
+                                            "muted": state.get("muted")})
+                if path == "/api/audio":
+                    ok, msg = server.vm.command(str(body.get("cmd", "")), body.get("value"),
+                                                server.vm_bus())
+                    audio = server.vm.status(server.vm_bus())
+                    if not ok:
+                        return self._json(409, {"error": msg, "audio": audio})
+                    return self._json(200, {"ok": True, "audio": audio})
                 action = str(body.get("action", ""))
                 messages = {"shutdown": "Extinction du PC…", "restart": "Redémarrage…",
                             "bios": "Redémarrage vers le BIOS…",
@@ -4421,6 +5320,25 @@ class RemoteDialog(QDialog):
         bl.addLayout(prow)
         lay.addWidget(box)
 
+        sbox, sl = section("Son depuis le téléphone",
+                           "L'onglet Son de la télécommande pilote la musique en cours (Brave, "
+                           "Spotify…) et le volume d'une sortie de Voicemeeter.")
+        self.music_state = QLabel("Musique : vérification…")
+        self.music_state.setWordWrap(True)
+        sl.addWidget(self.music_state)
+        vrow = QHBoxLayout()
+        vrow.addWidget(QLabel("Sortie Voicemeeter réglée"))
+        self.vm_combo = QComboBox()
+        self.vm_combo.addItem("Automatique : les enceintes Altec, sinon A1", None)
+        self.vm_combo.currentIndexChanged.connect(self._vm_pick)
+        vrow.addWidget(self.vm_combo, 1)
+        sl.addLayout(vrow)
+        self.vm_state = QLabel("")
+        self.vm_state.setObjectName("hint")
+        self.vm_state.setWordWrap(True)
+        sl.addWidget(self.vm_state)
+        lay.addWidget(sbox)
+
         wbox, wl = section("Allumer le PC depuis le téléphone",
                            "Le PC éteint ne peut pas servir la page : pour l'allumer, il faut "
                            "le Wake-on-LAN, un signal envoyé à la carte réseau. Le PC doit être "
@@ -4453,6 +5371,38 @@ class RemoteDialog(QDialog):
         self._refresh()
         self._bios_state()
         QTimer.singleShot(50, self._load_mac)
+        QTimer.singleShot(80, self._load_sound)
+
+    def _load_sound(self):
+        media = self.win.remote.media
+        media._ready.wait(2)
+        if media.ok:
+            self.music_state.setText("Musique : titre, pochette et commandes disponibles ✓")
+            self.music_state.setStyleSheet(f"color: {OK};")
+        else:
+            self.music_state.setText("Musique : boutons seulement (" + (media.error or "…") +
+                                     "). Relance installer.bat pour avoir le titre et la pochette.")
+            self.music_state.setStyleSheet(f"color: {WARN};")
+        st = self.win.remote.vm.status(self.win.remote.vm_bus())
+        self.vm_combo.blockSignals(True)
+        while self.vm_combo.count() > 1:
+            self.vm_combo.removeItem(1)
+        for b in st.get("buses", []):
+            self.vm_combo.addItem(f"{b['label']} : {b['device'] or 'aucun appareil'}", b["index"])
+        want = self.win.cfg.data.get("vm_bus")
+        idx = self.vm_combo.findData(want) if isinstance(want, int) else 0
+        self.vm_combo.setCurrentIndex(max(0, idx))
+        self.vm_combo.blockSignals(False)
+        if st.get("available"):
+            gain = "" if st.get("gain") is None else f", {st['gain']:+.1f} dB"
+            self.vm_state.setText(f"{st['kind']} : sortie {st['label']} "
+                                  f"({st['device'] or 'sans nom'}){gain}.")
+        else:
+            self.vm_state.setText(f"Voicemeeter : {st.get('reason', 'indisponible')}.")
+
+    def _vm_pick(self, _i):
+        self.win.cfg["vm_bus"] = self.vm_combo.currentData()
+        self._load_sound()
 
     def _load_mac(self):
         mac = self.win.remote.mac or ethernet_mac()
@@ -5716,6 +6666,7 @@ def main():
             pass
     app.setStyleSheet(build_qss())
     app.setQuitOnLastWindowClosed(False)
+    app.installEventFilter(WheelGuard(app))   # la molette fait défiler les pages
     win = MainWindow()
     app.commitDataRequest.connect(lambda _m: getattr(win, "_session_ending", False) or (
         setattr(win, "_session_ending", True), win.lights_off_now("fin de session")))
