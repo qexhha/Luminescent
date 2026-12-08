@@ -1,5 +1,20 @@
 # Historique des versions
 
+## 2.0.0
+- **Nouvelle interface « Signal »** (validée sur maquette) :
+  - fond noir avec grille fine et deux lueurs (turquoise, lavande), panneaux à filet fin, une seule couleur d'accent ;
+  - polices Space Grotesk (titres) et JetBrains Mono (libellés), téléchargées une fois depuis Google Fonts (licence libre OFL) ; en attendant, Bahnschrift et Cascadia Mono ;
+  - barre de titre : nom, version, fil d'Ariane, état de la connexion avec voyant qui pulse (« OPENRGB · 143 LEDS »), sélecteur FR/EN ;
+  - barre latérale : rubriques « // vue » et « // appareils », numéros, détails en mono, repère turquoise ; actions en lignes compactes (Profils Ctrl+P, Téléphone, Redétecter F5, Réglages, Mettre à jour, Tout éteindre) ;
+  - page « Tout l'éclairage » : en-tête numéroté, bandeau de chiffres, aperçu des LEDs, **effets en pastilles** (bordure dégradée qui tourne, voyant qui pulse), **pastilles de couleur** avec leur code (« + » pour en ajouter, clic droit pour en retirer), **curseurs fins** gradués, **interrupteurs** ON/OFF animés pour les appareils, Ctrl+Entrée pour appliquer.
+- **Français / anglais** : sélecteur dans la barre de titre (l'appli redémarre pour changer). Traduits : navigation, page « Tout l'éclairage », en-têtes des pages, états. Les fenêtres de réglages et le détail des pages Écran et Appareil suivront.
+- **Téléphone, même style Signal** : repères numérotés, chiffres en grand, interrupteurs, pastilles de recherche.
+  - Sourdine des enceintes instantanée (l'interrupteur bascule tout de suite, Voicemeeter suit).
+  - Coût du GPU en fonction cachée : plus d'indication, touche le TGP pour l'afficher.
+  - Adresse MAC floutée, touche-la pour l'afficher.
+  - Adresse plus propre : après le premier scan, le code d'accès passe dans un cookie et disparaît de l'adresse. Option « Adresse courte » (port 80) dans l'onglet Téléphone pour retirer aussi « :8765 ».
+  - Accepté aussi depuis un réseau privé Tailscale (100.64.0.0/10), pour piloter le PC de l'extérieur sans rien ouvrir sur la box.
+
 ## 1.6.2
 - **Une seule instance** : relancer Luminescent ramène sa fenêtre au premier plan au lieu d'en ouvrir une deuxième (qui se disputait OpenRGB et l'écran LCD).
 - **Pilotage depuis le terminal** : `q l` (ou `luminescent.py --quit`) ferme Luminescent proprement, comme « Quitter » dans le menu de l'icône ; `l` le lance ou ramène sa fenêtre.

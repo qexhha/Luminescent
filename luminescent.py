@@ -19,16 +19,19 @@ import time
 from dataclasses import replace as dc_replace
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPixmap, QRadialGradient
+from PySide6.QtCore import (QAbstractAnimation, QEasingCurve, QEvent, QObject, QPointF, QRectF,
+                            QSize, Qt, QThread, QTimer, QVariantAnimation, Signal)
+from PySide6.QtGui import (QBrush, QColor, QConicalGradient, QFont, QFontDatabase, QIcon, QImage,
+                           QKeySequence, QLinearGradient, QPainter, QPen, QPixmap,
+                           QRadialGradient, QShortcut)
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
+    QAbstractButton, QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
     QDoubleSpinBox,
     QFileDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QInputDialog,
     QLabel, QLayout, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
     QProgressBar,
-    QPushButton, QScrollArea, QSlider, QSpinBox, QStackedWidget, QVBoxLayout,
-    QWidget,
+    QPushButton, QScrollArea, QSlider, QSpinBox, QStackedWidget, QStyle, QStyledItemDelegate,
+    QVBoxLayout, QWidget,
 )
 
 try:
@@ -164,6 +167,107 @@ GRAPHITE = TEXT
 STEEL = MUTED
 HAIRLINE = "#3A3550"
 DEFAULT_ACCENT = PERI
+
+# --------------------------------------------------------------------------
+# Langue de l'interface (FR par défaut, EN au choix dans la barre de titre)
+# --------------------------------------------------------------------------
+LANG = "fr"
+
+EN = {
+    # navigation, barre de titre, menu
+    "Tout l'éclairage": "All lighting", "Écran LCD": "LCD screen",
+    "// vue": "// view", "// appareils": "// devices",
+    "Profils": "Profiles", "Téléphone": "Phone", "Redétecter": "Rescan",
+    "Réglages": "Settings", "Mettre à jour": "Update", "Tout éteindre": "All off",
+    "actif": "on", "Réduire": "Minimize", "Agrandir": "Maximize", "Fermer": "Close",
+    "Aucun appareil": "No device", "Bus libéré pour l'écran": "Bus freed for the screen",
+    "Langue de l'interface": "Interface language",
+    "Redémarrage pour changer de langue…": "Restarting to switch language…",
+    # état de la connexion
+    "Connexion…": "Connecting…", "Attente du service OpenRGB…": "Waiting for the OpenRGB service…",
+    "Démarrage d'OpenRGB…": "Starting OpenRGB…", "Connexion refusée": "Connection refused",
+    "Attente du serveur OpenRGB…": "Waiting for the OpenRGB server…",
+    "Connecté, détection du matériel…": "Connected, detecting hardware…",
+    "Connexion perdue. Nouvelle tentative…": "Connection lost. Retrying…",
+    "En attente d'OpenRGB": "Waiting for OpenRGB", "Réessayer la connexion": "Retry connection",
+    "L'appli pilote l'éclairage à travers le serveur d'OpenRGB. Ouvre OpenRGB, onglet « SDK "
+    "Server », puis clique sur « Start Server ». Tu peux aussi indiquer l'emplacement "
+    "d'OpenRGB.exe dans Réglages pour qu'il soit lancé automatiquement.":
+        "The app drives the lighting through the OpenRGB server. Open OpenRGB, “SDK Server” "
+        "tab, then click “Start Server”. You can also set the location of OpenRGB.exe in "
+        "Settings so it starts automatically.",
+    # page « Tout l'éclairage »
+    "01 — effet global": "01 — global effect",
+    "Un seul effet, synchronisé sur les appareils choisis.":
+        "One effect, synced across the devices you pick.",
+    "Matériel": "Hardware", "LEDs": "LEDs", "Effet": "Effect", "Couleurs": "Colors",
+    "Vitesse": "Speed", "Luminosité": "Brightness", "Lent": "Slow", "Rapide": "Fast",
+    "Sombre": "Dim", "Vif": "Bright", "Appliquer": "Apply", "Arrêter": "Stop",
+    "Copier le code couleur": "Copy color code", "aperçu en direct": "live preview",
+    "Appareils concernés": "Target devices",
+    "Les effets animés tournent tant que l'appli est ouverte. Pour un éclairage qui reste "
+    "sans l'appli, utilise les modes matériels de chaque appareil.":
+        "Animated effects run while the app is open. For lighting that stays without the "
+        "app, use each device's hardware modes.",
+    "Aucun appareil détecté pour l'instant.": "No device detected yet.",
+    "aucune LED configurée": "no LED configured",
+    "appareil": "device", "appareils": "devices",
+    "Hors ligne": "Offline", "en attente du serveur OpenRGB": "waiting for the OpenRGB server",
+    "pilotées via OpenRGB": "driven through OpenRGB",
+    "Animation en cours": "Animation running", "Mode intégré": "Built-in mode",
+    "Prêt à appliquer": "Ready to apply", "Statistiques": "Stats",
+    "valeurs en défilement": "rotating values", "Média affiché": "Media shown",
+    "image ou GIF de Luminescent": "image or GIF from Luminescent",
+    "Par défaut": "Default", "animation d'origine": "stock animation",
+    "Active au moins un appareil.": "Turn on at least one device.",
+    "Effet appliqué.": "Effect applied.",
+    "Animation en cours. Elle s'arrête si tu fermes l'appli.":
+        "Animation running. It stops if you quit the app.",
+    "Animation arrêtée.": "Animation stopped.", "Copié": "Copied",
+    "Ajouter une couleur": "Add a color",
+    "Clic : changer la couleur · clic droit : la retirer":
+        "Click: change the color · right-click: remove it",
+    "Désactivé par défaut : écrire en continu sur le GPU peut gêner l'écran LCD. "
+    "Modifiable dans Réglages.":
+        "Off by default: writing to the GPU continuously can disturb the LCD screen. "
+        "Can be changed in Settings.",
+    # effets
+    "Couleur fixe": "Static color", "Respiration": "Breathing", "Arc-en-ciel": "Rainbow",
+    "Vague arc-en-ciel": "Rainbow wave", "Fondu entre couleurs": "Color fade",
+    "Comète": "Comet", "Éteint": "Off",
+    # types d'appareils
+    "Carte mère": "Motherboard", "Mémoire": "Memory", "Carte graphique": "Graphics card",
+    "Refroidissement": "Cooling", "Bande LED": "LED strip", "Clavier": "Keyboard",
+    "Souris": "Mouse", "Tapis": "Mousepad", "Casque": "Headset",
+    "Support casque": "Headset stand", "Manette": "Gamepad", "Enceinte": "Speaker",
+    "Virtuel": "Virtual", "Stockage": "Storage", "Boîtier": "Case", "Autre": "Other",
+    "Appareil": "Device", "Choisir une couleur": "Pick a color",
+    "couleur unique": "single color", "Connecté à OpenRGB": "Connected to OpenRGB",
+    # pages appareil et écran
+    "03 — appareil": "03 — device", "02 — écran": "02 — screen",
+    "Prépare une image ou un GIF au format exact de l'écran de la carte graphique, puis "
+    "envoie-le sans conflit avec l'éclairage.":
+        "Prepare an image or a GIF in the exact format of the graphics card's screen, then "
+        "send it without clashing with the lighting.",
+    "Mode matériel": "Hardware mode",
+    "Géré par l'appareil lui-même. Une fois enregistré, il reste actif sans l'appli.":
+        "Handled by the device itself. Once saved, it stays active without the app.",
+    "Couleur rapide": "Quick color", "Zones et prises": "Zones and headers",
+    "Média": "Media", "Texte": "Text", "Réglages du média": "Media settings",
+    "Envoi vers l'écran": "Send to the screen", "Animations Gigabyte": "Gigabyte animations",
+    "Statistiques du GPU": "GPU stats", "Si l'écran se fige": "If the screen freezes",
+}
+
+
+def tr(text: str) -> str:
+    """Texte dans la langue choisie (le français reste la référence)."""
+    return text if LANG == "fr" else EN.get(text, text)
+
+
+def plural(n: int, word: str) -> str:
+    """« 1 appareil », « 2 appareils », traduit."""
+    return f"{n} {tr(word + ('s' if n > 1 else ''))}"
+
 
 
 # --------------------------------------------------------------------------
@@ -1711,32 +1815,70 @@ class ColorPopup(QFrame):
 
 
 class ColorButton(QPushButton):
+    """Pastille de couleur arrondie. Clic : choisir la couleur ; clic droit : demander
+    son retrait (utilisé par le fondu entre couleurs)."""
     colorChanged = Signal(QColor)
+    removeRequested = Signal()
 
-    def __init__(self, color="#ffffff", parent=None):
+    def __init__(self, color="#ffffff", parent=None, size: int = 38):
         super().__init__(parent)
         self._color = QColor(color)
-        self.setFixedSize(46, 30)
+        self._selected = False
+        self.setFixedSize(size + 8, size + 8)
         self.setCursor(Qt.PointingHandCursor)
-        self.setToolTip("Choisir une couleur")
+        self.setAttribute(Qt.WA_Hover)
+        self.setToolTip(tr("Choisir une couleur"))
         self.clicked.connect(self._pick)
-        self._refresh()
 
     def color(self) -> QColor:
         return QColor(self._color)
 
     def setColor(self, c: QColor):
         self._color = QColor(c)
-        self._refresh()
+        self.update()
 
-    def _refresh(self):
-        c = self._color.name()
-        self.setStyleSheet(
-            f"QPushButton {{ background: {c}; border: 2px solid rgba(255,255,255,0.14);"
-            f" border-radius: 10px; padding: 0; }}"
-            f" QPushButton:hover {{ border: 2px solid rgba(255,255,255,0.55); }}"
-            f" QPushButton:focus {{ border: 2px solid {LAV}; }}"
-            f" QPushButton:disabled {{ background: rgba(255,255,255,0.05); }}")
+    def setSelected(self, on: bool):
+        self._selected = bool(on)
+        self.update()
+
+    def contextMenuEvent(self, e):
+        self.removeRequested.emit()
+        e.accept()
+
+    def paintEvent(self, _):
+        qp = QPainter(self)
+        qp.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect()).adjusted(4.5, 4.5, -4.5, -4.5)
+        if not self.isEnabled():
+            qp.setPen(QPen(QColor(255, 255, 255, 30), 1))
+            qp.setBrush(QColor(255, 255, 255, 12))
+            qp.drawRoundedRect(r, 10, 10)
+            qp.end()
+            return
+        if self._selected:
+            glow = QRadialGradient(r.center(), r.width() * 0.95)
+            c = QColor(self._color)
+            c.setAlpha(120)
+            glow.setColorAt(0.5, c)
+            c.setAlpha(0)
+            glow.setColorAt(1, c)
+            qp.setPen(Qt.NoPen)
+            qp.setBrush(glow)
+            qp.drawRoundedRect(QRectF(self.rect()), 14, 14)
+        qp.setBrush(self._color)
+        qp.setPen(QPen(QColor(255, 255, 255, 40), 1))
+        qp.drawRoundedRect(r, 10, 10)
+        if self._selected:
+            qp.setBrush(Qt.NoBrush)
+            qp.setPen(QPen(QColor(9, 9, 14), 2))
+            qp.drawRoundedRect(r.adjusted(-1, -1, 1, 1), 11, 11)
+            qp.setPen(QPen(QColor(TEAL), 2))
+            qp.drawRoundedRect(r.adjusted(-3, -3, 3, 3), 13, 13)
+        elif self.underMouse():
+            qp.setBrush(Qt.NoBrush)
+            qp.setPen(QPen(QColor(255, 255, 255, 110), 1))
+            qp.drawRoundedRect(r.adjusted(-2.5, -2.5, 2.5, 2.5), 12, 12)
+        qp.end()
 
     def _pick(self):
         def live(c):
@@ -1755,14 +1897,14 @@ class PercentSlider(QWidget):
         super().__init__(parent)
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        self.slider = QSlider(Qt.Horizontal)
+        lay.setSpacing(10)
+        self.slider = SignalSlider(TEAL)
         self.slider.setRange(0, 100)
         self.slider.setValue(value)
-        lo, hi = QLabel(left), QLabel(right)
-        for lab in (lo, hi):
-            lab.setObjectName("hint")
-        self.val = QLabel(f"{value} %")
-        self.val.setMinimumWidth(42)
+        lo, hi = mono_label(tr(left), MUTED, 7.4), mono_label(tr(right), MUTED, 7.4)
+        self.val = mono_label(f"{value}%", TEAL, 8.2, upper=False)
+        self.val.setMinimumWidth(40)
+        self.val.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self.slider.valueChanged.connect(self._changed)
         lay.addWidget(lo)
         lay.addWidget(self.slider, 1)
@@ -1770,7 +1912,7 @@ class PercentSlider(QWidget):
         lay.addWidget(self.val)
 
     def _changed(self, v):
-        self.val.setText(f"{v} %")
+        self.val.setText(f"{v}%")
         self.valueChanged.emit(v)
 
     def value(self) -> int:
@@ -1786,8 +1928,8 @@ class LedStrip(QWidget):
     def __init__(self, params_fn, parent=None):
         super().__init__(parent)
         self.params_fn = params_fn
-        self.count = 28
-        self.setMinimumHeight(86)
+        self.count = 36
+        self.setMinimumHeight(78)
         self.t0 = time.monotonic()
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.update)
@@ -1807,23 +1949,30 @@ class LedStrip(QWidget):
                              self.count, t)
         qp = QPainter(self)
         qp.setRenderHint(QPainter.Antialiasing)
-        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        qp.setBrush(QColor(6, 6, 9, 235))
+        qp.setPen(QPen(QColor(255, 255, 255, 22), 1))
+        qp.drawRoundedRect(r, 10, 10)
+        qp.setFont(mono_font(7.0))
+        qp.setPen(QColor(MUTED))
+        qp.drawText(QRectF(r.left() + 14, r.top() + 8, 260, 14), Qt.AlignLeft | Qt.AlignVCenter,
+                    tr("aperçu en direct").upper())
+        label = tr(dict((k, l) for k, l, _ in EFFECTS).get(p["effect"], "")).upper()
+        qp.drawText(QRectF(r.right() - 314, r.top() + 8, 300, 14),
+                    Qt.AlignRight | Qt.AlignVCenter, label)
+        area = r.adjusted(18, 26, -18, -10)
         qp.setPen(Qt.NoPen)
-        qp.setBrush(DEEP)
-        qp.setPen(QColor(255, 255, 255, 22))
-        qp.drawRoundedRect(r, 14, 14)
-        qp.setPen(Qt.NoPen)
-        step = r.width() / self.count
-        cy = r.center().y()
-        rad = min(step * 0.28, 9)
+        step = area.width() / self.count
+        cy = area.center().y()
+        rad = min(step * 0.30, 6.5)
         for i, (cr, cg, cb) in enumerate(frame):
-            cx = r.left() + step * (i + 0.5)
-            glow = QRadialGradient(QPointF(cx, cy), rad * 3.2)
-            glow.setColorAt(0, QColor(cr, cg, cb, 150))
+            cx = area.left() + step * (i + 0.5)
+            glow = QRadialGradient(QPointF(cx, cy), rad * 3.0)
+            glow.setColorAt(0, QColor(cr, cg, cb, 140))
             glow.setColorAt(1, QColor(cr, cg, cb, 0))
             qp.setBrush(glow)
-            qp.drawEllipse(QPointF(cx, cy), rad * 3.2, rad * 3.2)
-            qp.setBrush(QColor(max(cr, 28), max(cg, 30), max(cb, 34)))
+            qp.drawEllipse(QPointF(cx, cy), rad * 3.0, rad * 3.0)
+            qp.setBrush(QColor(max(cr, 24), max(cg, 24), max(cb, 30)))
             qp.drawEllipse(QPointF(cx, cy), rad, rad)
         qp.end()
 
@@ -1916,7 +2065,7 @@ def glyph_icon(glyph: str, color: str = TEAL, size: int = 18) -> QIcon:
 
 
 class IconTile(QWidget):
-    """Pastille carrée avec une icône et une lueur, façon tableau de bord."""
+    """Pastille carrée à filet fin avec une icône turquoise."""
 
     def __init__(self, glyph: str, parent=None):
         super().__init__(parent)
@@ -1924,28 +2073,15 @@ class IconTile(QWidget):
         self.setFixedSize(34, 34)
 
     def paintEvent(self, _):
-        from PySide6.QtGui import QFont, QLinearGradient, QPen
         qp = QPainter(self)
         qp.setRenderHint(QPainter.Antialiasing)
         r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-        bg = QLinearGradient(0, 0, 0, r.height())
-        bg.setColorAt(0, QColor(40, 34, 70, 220))
-        bg.setColorAt(1, QColor(14, 12, 26, 220))
-        qp.setBrush(bg)
-        edge = QLinearGradient(0, 0, r.width(), r.height())
-        edge.setColorAt(0, QColor(143, 227, 218, 110))
-        edge.setColorAt(1, QColor(195, 166, 240, 60))
-        qp.setPen(QPen(edge, 1))
-        qp.drawRoundedRect(r, 10, 10)
-        glow = QRadialGradient(QPointF(r.center().x(), r.bottom()), r.width() * 0.7)
-        glow.setColorAt(0, QColor(143, 227, 218, 70))
-        glow.setColorAt(1, QColor(143, 227, 218, 0))
-        qp.setPen(Qt.NoPen)
-        qp.setBrush(glow)
-        qp.drawRoundedRect(r, 10, 10)
+        qp.setBrush(QColor(255, 255, 255, 6))
+        qp.setPen(QPen(QColor(255, 255, 255, 30), 1))
+        qp.drawRoundedRect(r, 8, 8)
         f = QFont(ICON_FONTS[0])
         f.setFamilies(list(ICON_FONTS))
-        f.setPixelSize(16)
+        f.setPixelSize(15)
         qp.setFont(f)
         qp.setPen(QColor(TEAL))
         qp.drawText(self.rect(), Qt.AlignCenter, self.glyph)
@@ -1977,33 +2113,21 @@ class GlowCard(QFrame):
         super().leaveEvent(e)
 
     def paintEvent(self, _):
-        from PySide6.QtGui import QLinearGradient, QPen
         qp = QPainter(self)
         qp.setRenderHint(QPainter.Antialiasing)
         r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         qp.setPen(Qt.NoPen)
-        qp.setBrush(QColor(255, 255, 255, 9 if not self.hover else 13))
-        qp.drawRoundedRect(r, 16, 16)
+        qp.setBrush(QColor(9, 9, 14, 200))
+        qp.drawRoundedRect(r, 10, 10)
         if self.hover and self.spot is not None:
-            k = min(1.0, max(0.0, self.spot.x() / max(1.0, r.width())))
-            c = QColor.fromRgbF(0.56 + 0.2 * k, 0.89 - 0.24 * k, 0.85 + 0.09 * k)
-            g = QRadialGradient(QPointF(self.spot), 260)
-            c.setAlpha(46)
-            g.setColorAt(0, c)
-            c.setAlpha(0)
-            g.setColorAt(1, c)
+            g = QRadialGradient(QPointF(self.spot), 240)
+            g.setColorAt(0, QColor(143, 227, 218, 16))
+            g.setColorAt(1, QColor(143, 227, 218, 0))
             qp.setBrush(g)
-            qp.drawRoundedRect(r, 16, 16)
-        if self.hover:
-            edge = QLinearGradient(0, 0, r.width(), r.height())
-            edge.setColorAt(0, QColor(143, 227, 218, 140))
-            edge.setColorAt(0.5, QColor(127, 139, 234, 90))
-            edge.setColorAt(1, QColor(195, 166, 240, 130))
-            qp.setPen(QPen(edge, 1))
-        else:
-            qp.setPen(QColor(255, 255, 255, 20))
+            qp.drawRoundedRect(r, 10, 10)
         qp.setBrush(Qt.NoBrush)
-        qp.drawRoundedRect(r, 16, 16)
+        qp.setPen(QPen(QColor(143, 227, 218, 64) if self.hover else QColor(255, 255, 255, 22), 1))
+        qp.drawRoundedRect(r, 10, 10)
         qp.end()
 
 
@@ -2034,27 +2158,22 @@ class OverviewTile(GlowCard):
 
 
 def section(title: str, hint: str | None = None):
+    """Panneau d'une rubrique : titre court en mono majuscules, explication dessous."""
     box = GlowCard()
     lay = QVBoxLayout(box)
-    lay.setContentsMargins(20, 16, 20, 18)
-    lay.setSpacing(10)
+    lay.setContentsMargins(22, 18, 22, 20)
+    lay.setSpacing(12)
     head = QHBoxLayout()
-    head.setSpacing(12)
-    glyph = SECTION_ICONS.get(title)
-    if glyph:
-        head.addWidget(IconTile(glyph), 0, Qt.AlignTop)
-    tcol = QVBoxLayout()
-    tcol.setSpacing(3)
-    t = QLabel(title)
+    t = mono_label(tr(title), "#ECE9F8", 8.2)
     t.setObjectName("sectionTitle")
-    tcol.addWidget(t)
+    head.addWidget(t)
+    head.addStretch(1)
+    lay.addLayout(head)
     if hint:
-        h = QLabel(hint)
+        h = QLabel(tr(hint))
         h.setObjectName("hint")
         h.setWordWrap(True)
-        tcol.addWidget(h)
-    head.addLayout(tcol, 1)
-    lay.addLayout(head)
+        lay.addWidget(h)
     return box, lay
 
 
@@ -2064,6 +2183,782 @@ def scroll_page(inner: QWidget) -> QScrollArea:
     sa.setFrameShape(QFrame.NoFrame)
     sa.setWidget(inner)
     return sa
+
+# --------------------------------------------------------------------------
+# Style « Signal » : polices, puces d'effet, interrupteurs, curseurs, bandeau de chiffres
+# --------------------------------------------------------------------------
+FONT_DISPLAY = "Space Grotesk"
+FONT_MONO = "JetBrains Mono"
+DISPLAY_STACK = f'"{FONT_DISPLAY}", "Bahnschrift"'
+MONO_STACK = f'"{FONT_MONO}", "Cascadia Mono", "Consolas"'
+FONTS_DIR = CONFIG_DIR / "fonts"
+GOOGLE_FONTS = {"Space Grotesk": "500;600;700", "JetBrains Mono": "400;500;600"}
+
+
+def load_fonts() -> int:
+    """Charge les polices déjà téléchargées. Renvoie le nombre de fichiers chargés."""
+    n = 0
+    try:
+        for p in sorted(FONTS_DIR.glob("*.ttf")):
+            if QFontDatabase.addApplicationFont(str(p)) >= 0:
+                n += 1
+    except OSError:
+        pass
+    return n
+
+
+def fonts_missing() -> bool:
+    want = {f"{fam.replace(' ', '')}-{w}.ttf" for fam, ws in GOOGLE_FONTS.items()
+            for w in ws.split(";")}
+    have = {p.name for p in FONTS_DIR.glob("*.ttf")} if FONTS_DIR.exists() else set()
+    return not want <= have
+
+
+def download_fonts() -> bool:
+    """Space Grotesk et JetBrains Mono (licence libre OFL), depuis Google Fonts."""
+    import re
+    import urllib.request
+    FONTS_DIR.mkdir(parents=True, exist_ok=True)
+    ok = False
+    for fam, weights in GOOGLE_FONTS.items():
+        url = ("https://fonts.googleapis.com/css2?family=" + fam.replace(" ", "+") +
+               ":wght@" + weights)
+        try:
+            css = urllib.request.urlopen(url, timeout=15).read().decode("utf-8", "replace")
+        except OSError as exc:
+            LOG.info("Polices : %s indisponible (%s)", fam, exc)
+            continue
+        for block in css.split("@font-face")[1:]:
+            w = re.search(r"font-weight:\s*(\d+)", block)
+            src = re.search(r"url\((https://fonts\.gstatic\.com/[^)\s]+)\)", block)
+            if not (w and src):
+                continue
+            dest = FONTS_DIR / f"{fam.replace(' ', '')}-{w.group(1)}.ttf"
+            if dest.exists():
+                ok = True
+                continue
+            try:
+                data = urllib.request.urlopen(src.group(1), timeout=20).read()
+            except OSError:
+                continue
+            if data[:4] in (b"\x00\x01\x00\x00", b"true", b"OTTO"):
+                dest.write_bytes(data)
+                ok = True
+    return ok
+
+
+class FontJob(QThread):
+    done = Signal(bool)
+
+    def run(self):
+        try:
+            self.done.emit(download_fonts())
+        except Exception as exc:
+            LOG.info("Polices : %s", exc)
+            self.done.emit(False)
+
+
+def mono_font(pt: float = 8.0, weight=QFont.Weight.Medium, spacing: float = 1.2) -> QFont:
+    f = QFont(FONT_MONO)
+    f.setFamilies([FONT_MONO, "Cascadia Mono", "Consolas"])
+    f.setPointSizeF(pt)
+    f.setWeight(weight)
+    f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, spacing)
+    return f
+
+
+def display_font(pt: float = 28.0, weight=QFont.Weight.DemiBold) -> QFont:
+    f = QFont(FONT_DISPLAY)
+    f.setFamilies([FONT_DISPLAY, "Bahnschrift", "Segoe UI"])
+    f.setPointSizeF(pt)
+    f.setWeight(weight)
+    f.setLetterSpacing(QFont.SpacingType.PercentageSpacing, 97)
+    return f
+
+
+def mono_label(text: str, color: str = MUTED, pt: float = 8.0, upper: bool = True) -> QLabel:
+    """Petit libellé technique : police mono, majuscules espacées."""
+    lab = QLabel(text.upper() if upper else text)
+    lab.setStyleSheet(f"color: {color}; background: transparent;")
+    lab.setFont(mono_font(pt))
+    return lab
+
+
+def page_header(kicker: str, title: str, subtitle: str = "", buttons=()):
+    """En-tête de page : repère numéroté, grand titre, sous-titre et actions à droite."""
+    row = QHBoxLayout()
+    row.setSpacing(10)
+    col = QVBoxLayout()
+    col.setSpacing(6)
+    col.addWidget(mono_label(kicker, TEAL, 8.5))
+    t = QLabel(title)
+    t.setObjectName("pageTitle")
+    t.setFont(display_font(28))
+    t.setWordWrap(True)
+    col.addWidget(t)
+    if subtitle:
+        s = QLabel(subtitle)
+        s.setObjectName("subtitle")
+        s.setWordWrap(True)
+        col.addWidget(s)
+    row.addLayout(col, 1)
+    for b in buttons:
+        row.addWidget(b, 0, Qt.AlignBottom)
+    return row
+
+
+class StatusDot(QWidget):
+    """Pastille d'état qui pulse doucement (vert : connecté, ambre : attente, rouge : erreur)."""
+
+    COLORS = {"ok": OK, "wait": WARN, "err": ERR}
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFixedSize(14, 14)
+        self.state = "wait"
+        self.t0 = time.monotonic()
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.update)
+
+    def set_state(self, state):
+        self.state = state
+        self.update()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.timer.start(80)
+
+    def hideEvent(self, e):
+        self.timer.stop()
+        super().hideEvent(e)
+
+    def paintEvent(self, _):
+        if not self.window().isActiveWindow():
+            k = 1.0
+        else:
+            k = 0.55 + 0.45 * (0.5 + 0.5 * math.sin((time.monotonic() - self.t0) * 2.6))
+        c = QColor(self.COLORS.get(self.state, WARN))
+        qp = QPainter(self)
+        qp.setRenderHint(QPainter.Antialiasing)
+        qp.setPen(Qt.NoPen)
+        g = QRadialGradient(QPointF(7, 7), 7)
+        c.setAlphaF(0.45 * k)
+        g.setColorAt(0, c)
+        c.setAlphaF(0.0)
+        g.setColorAt(1, c)
+        qp.setBrush(g)
+        qp.drawEllipse(QPointF(7, 7), 7, 7)
+        c.setAlphaF(0.35 + 0.65 * k)
+        qp.setBrush(c)
+        qp.drawEllipse(QPointF(7, 7), 3.2, 3.2)
+        qp.end()
+
+
+class StatusPill(QFrame):
+    """État de la connexion dans la barre de titre. Garde l'interface d'un QLabel (setText)."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("statusPill")
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(8, 3, 12, 3)
+        lay.setSpacing(6)
+        self.dot = StatusDot()
+        self.label = QLabel("")
+        self.label.setStyleSheet("color: #B9B4D0; background: transparent;")
+        self.label.setFont(mono_font(7.8))
+        lay.addWidget(self.dot)
+        lay.addWidget(self.label)
+        self.setMaximumWidth(420)
+
+    def setText(self, text: str, state: str | None = None):
+        if state is None:
+            low = text.lower()
+            state = ("err" if any(w in low for w in ("refus", "perdu", "lost", "impossible"))
+                     else "ok" if low.startswith(("openrgb ·", "connecté à", "connected to"))
+                     else "wait")
+        self.dot.set_state(state)
+        self.label.setText(text.upper())
+        self.setToolTip(text)
+
+    def text(self) -> str:
+        return self.label.text()
+
+
+class ChipGroup(QWidget):
+    """Choix de l'effet en pastilles. La pastille choisie a une bordure dégradée qui
+    tourne et un voyant qui pulse. Même interface utile qu'un QComboBox."""
+
+    currentIndexChanged = Signal(int)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.flow = FlowLayout(self, 8)
+        self.items = []          # (libellé, donnée, bouton)
+        self.index = -1
+        self.angle = 0.0
+        self.t0 = time.monotonic()
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self._tick)
+
+    def addItem(self, label, data=None):
+        b = ChipButton(label, self)
+        i = len(self.items)
+        b.clicked.connect(lambda _=False, i=i: self.setCurrentIndex(i))
+        self.items.append((label, data, b))
+        self.flow.addWidget(b)
+        if self.index < 0:
+            self.setCurrentIndex(0)
+
+    def count(self):
+        return len(self.items)
+
+    def currentIndex(self):
+        return self.index
+
+    def currentData(self):
+        return self.items[self.index][1] if 0 <= self.index < len(self.items) else None
+
+    def currentText(self):
+        return self.items[self.index][0] if 0 <= self.index < len(self.items) else ""
+
+    def findData(self, data):
+        return next((i for i, it in enumerate(self.items) if it[1] == data), -1)
+
+    def setCurrentIndex(self, i):
+        if not 0 <= i < len(self.items):
+            return
+        changed = i != self.index
+        self.index = i
+        for j, (_l, _d, b) in enumerate(self.items):
+            b.setChecked(j == i)
+        if changed:
+            self.currentIndexChanged.emit(i)
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.timer.start(33)
+
+    def hideEvent(self, e):
+        self.timer.stop()
+        super().hideEvent(e)
+
+    def _tick(self):
+        if not self.window().isActiveWindow():
+            return
+        self.angle = ((time.monotonic() - self.t0) * 90.0) % 360.0   # un tour en 4 s
+        if 0 <= self.index < len(self.items):
+            self.items[self.index][2].update()
+
+
+class ChipButton(QAbstractButton):
+    PAD = 4      # marge pour le halo
+
+    def __init__(self, text, group):
+        super().__init__(group)
+        self.group = group
+        self.setText(text)
+        self.setCheckable(True)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setAttribute(Qt.WA_Hover)
+        self.setFont(QFont("Segoe UI Variable Text", 10))
+
+    def sizeHint(self):
+        fm = self.fontMetrics()
+        return QSize(fm.horizontalAdvance(self.text()) + 28 + 14 + 2 * self.PAD, 34 + 2 * self.PAD)
+
+    def minimumSizeHint(self):
+        return self.sizeHint()
+
+    def paintEvent(self, _):
+        qp = QPainter(self)
+        qp.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect()).adjusted(self.PAD + 0.5, self.PAD + 0.5,
+                                         -self.PAD - 0.5, -self.PAD - 0.5)
+        hover = self.underMouse()
+        on = self.isChecked()
+        t = time.monotonic() - self.group.t0
+        if on:
+            for grow, a in ((4, 18), (2, 30)):          # halo
+                qp.setPen(Qt.NoPen)
+                qp.setBrush(QColor(143, 227, 218, a))
+                qp.drawRoundedRect(r.adjusted(-grow, -grow, grow, grow), 8 + grow, 8 + grow)
+            qp.setBrush(QColor(14, 20, 24, 250))
+            ring = QConicalGradient(r.center(), -self.group.angle)
+            ring.setColorAt(0.0, QColor(TEAL))
+            ring.setColorAt(0.30, QColor(PERI))
+            ring.setColorAt(0.55, QColor(LAV))
+            ring.setColorAt(0.75, QColor(143, 227, 218, 40))
+            ring.setColorAt(1.0, QColor(TEAL))
+            qp.setPen(QPen(QBrush(ring), 1.3))
+            qp.drawRoundedRect(r, 8, 8)
+            inner = QRadialGradient(r.center(), r.width() * 0.6)
+            inner.setColorAt(0, QColor(143, 227, 218, 0))
+            inner.setColorAt(1, QColor(143, 227, 218, 22))
+            qp.setPen(Qt.NoPen)
+            qp.setBrush(inner)
+            qp.drawRoundedRect(r.adjusted(1, 1, -1, -1), 7, 7)
+        else:
+            qp.setBrush(QColor(143, 227, 218, 10) if hover else Qt.NoBrush)
+            qp.setPen(QPen(QColor(143, 227, 218, 95) if hover else QColor(255, 255, 255, 28), 1))
+            qp.drawRoundedRect(r, 8, 8)
+        # voyant
+        c = QPointF(r.left() + 15, r.center().y())
+        if on:
+            k = 0.5 + 0.5 * math.sin(t * 3.4)
+            g = QRadialGradient(c, 8)
+            g.setColorAt(0, QColor(143, 227, 218, int(120 + 100 * k)))
+            g.setColorAt(1, QColor(143, 227, 218, 0))
+            qp.setPen(Qt.NoPen)
+            qp.setBrush(g)
+            qp.drawEllipse(c, 8, 8)
+            qp.setBrush(QColor(230, 255, 252))
+            qp.drawEllipse(c, 2.6, 2.6)
+        else:
+            qp.setBrush(Qt.NoBrush)
+            qp.setPen(QPen(QColor(111, 106, 136), 1))
+            qp.drawEllipse(c, 3, 3)
+        qp.setPen(QColor("#FFFFFF" if (on or hover) else "#B9B4D0"))
+        qp.setFont(self.font())
+        qp.drawText(r.adjusted(26, 0, -10, 0), Qt.AlignVCenter | Qt.AlignLeft, self.text())
+        qp.end()
+
+
+class ToggleSwitch(QAbstractButton):
+    """Interrupteur : piste incrustée, ON/OFF en mono, bouton lumineux qui rebondit."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setCheckable(True)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFixedSize(60, 34)
+        self._pos = 0.0
+        self._anim = QVariantAnimation(self)
+        self._anim.setDuration(300)
+        self._anim.setEasingCurve(QEasingCurve.Type.OutBack)
+        self._anim.valueChanged.connect(self._moved)
+        self.toggled.connect(self._animate)
+
+    def sizeHint(self):
+        return QSize(60, 34)
+
+    def _moved(self, v):
+        self._pos = float(v)
+        self.update()
+
+    def _animate(self, on):
+        if not self.isVisible():
+            self._pos = 1.0 if on else 0.0
+            self.update()
+            return
+        self._anim.stop()
+        self._anim.setStartValue(self._pos)
+        self._anim.setEndValue(1.0 if on else 0.0)
+        self._anim.start()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        if self._anim.state() != QAbstractAnimation.State.Running:
+            self._pos = 1.0 if self.isChecked() else 0.0
+
+    def paintEvent(self, _):
+        qp = QPainter(self)
+        qp.setRenderHint(QPainter.Antialiasing)
+        if not self.isEnabled():
+            qp.setOpacity(0.38)
+        k = max(0.0, min(1.0, self._pos))
+        track = QRectF(4, 4, 52, 26)
+        if k > 0.01:                                   # halo quand c'est allumé
+            qp.setPen(Qt.NoPen)
+            qp.setBrush(QColor(143, 227, 218, int(34 * k)))
+            qp.drawRoundedRect(track.adjusted(-3, -3, 3, 3), 16, 16)
+        off_fill, on_a = QColor(255, 255, 255, 9), int(70 * k)
+        grad = QLinearGradient(track.topLeft(), track.topRight())
+        grad.setColorAt(0, QColor(143, 227, 218, on_a + int(9 * (1 - k))))
+        grad.setColorAt(1, QColor(195, 166, 240, int(56 * k) + int(9 * (1 - k))))
+        qp.setBrush(grad if k > 0.01 else off_fill)
+        border = QColor(143, 227, 218, int(40 + 125 * k)) if k > 0.01 else QColor(255, 255, 255, 36)
+        qp.setPen(QPen(border, 1))
+        qp.drawRoundedRect(track, 13, 13)
+        # ombre intérieure en haut : la piste paraît creusée
+        shade = QLinearGradient(0, track.top(), 0, track.top() + 8)
+        shade.setColorAt(0, QColor(0, 0, 0, 90))
+        shade.setColorAt(1, QColor(0, 0, 0, 0))
+        qp.setPen(Qt.NoPen)
+        qp.setBrush(shade)
+        qp.drawRoundedRect(track.adjusted(1, 1, -1, -1), 12, 12)
+        # texte
+        qp.setFont(mono_font(6.2, QFont.Weight.DemiBold, 0.8))
+        if k >= 0.5:
+            qp.setPen(QColor(223, 251, 247, int(255 * (k - 0.5) * 2)))
+            qp.drawText(QRectF(track.left() + 7, track.top(), 22, track.height()),
+                        Qt.AlignVCenter | Qt.AlignLeft, "ON")
+        else:
+            qp.setPen(QColor(111, 106, 136, int(255 * (0.5 - k) * 2)))
+            qp.drawText(QRectF(track.right() - 28, track.top(), 22, track.height()),
+                        Qt.AlignVCenter | Qt.AlignRight, "OFF")
+        # bouton
+        x = track.left() + 3 + self._pos * (track.width() - 6 - 20)
+        knob = QRectF(x, track.top() + 3, 20, 20)
+        if k > 0.01:
+            glow = QRadialGradient(knob.center(), 16)
+            glow.setColorAt(0, QColor(143, 227, 218, int(150 * k)))
+            glow.setColorAt(1, QColor(143, 227, 218, 0))
+            qp.setBrush(glow)
+            qp.drawEllipse(knob.center(), 16, 16)
+        body = QRadialGradient(QPointF(knob.left() + 7, knob.top() + 6), 16)
+        if k >= 0.5:
+            body.setColorAt(0, QColor("#FFFFFF"))
+            body.setColorAt(1, QColor("#BFF4EE"))
+        else:
+            body.setColorAt(0, QColor("#9C97B5"))
+            body.setColorAt(1, QColor("#4D4866"))
+        qp.setBrush(body)
+        qp.setPen(QPen(QColor(0, 0, 0, 70), 1))
+        qp.drawEllipse(knob)
+        qp.end()
+
+
+class SignalSlider(QSlider):
+    """Curseur fin : graduations tous les 10 %, remplissage lumineux, repère en barre.
+    Un clic n'importe où sur la piste place directement la valeur."""
+
+    def __init__(self, accent: str = TEAL, parent=None):
+        super().__init__(Qt.Horizontal, parent)
+        self.accent = QColor(accent)
+        self.setMinimumHeight(24)
+        self.setCursor(Qt.PointingHandCursor)
+
+    def _span(self):
+        return 4.0, max(5.0, self.width() - 4.0)
+
+    def _frac(self):
+        lo, hi = self.minimum(), self.maximum()
+        return 0.0 if hi == lo else (self.value() - lo) / (hi - lo)
+
+    def _set_from_x(self, x):
+        a, b = self._span()
+        f = min(1.0, max(0.0, (x - a) / (b - a)))
+        self.setValue(round(self.minimum() + f * (self.maximum() - self.minimum())))
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.LeftButton:
+            self.setFocus(Qt.MouseFocusReason)
+            self.setSliderDown(True)
+            self._set_from_x(e.position().x())
+            e.accept()
+        else:
+            super().mousePressEvent(e)
+
+    def mouseMoveEvent(self, e):
+        if self.isSliderDown():
+            self._set_from_x(e.position().x())
+            e.accept()
+        else:
+            super().mouseMoveEvent(e)
+
+    def mouseReleaseEvent(self, e):
+        if self.isSliderDown():
+            self.setSliderDown(False)
+            e.accept()
+        else:
+            super().mouseReleaseEvent(e)
+
+    def paintEvent(self, _):
+        qp = QPainter(self)
+        qp.setRenderHint(QPainter.Antialiasing)
+        if not self.isEnabled():
+            qp.setOpacity(0.35)
+        a, b = self._span()
+        cy = self.height() / 2.0
+        qp.setPen(Qt.NoPen)
+        qp.setBrush(QColor(255, 255, 255, 20))
+        qp.drawRect(QRectF(a, cy - 1, b - a, 2))
+        for i in range(11):
+            x = a + (b - a) * i / 10
+            qp.setBrush(QColor(255, 255, 255, 46))
+            qp.drawRect(QRectF(x - 0.5, cy - 3, 1, 6))
+        xv = a + (b - a) * self._frac()
+        c = QColor(self.accent)
+        c.setAlpha(45)
+        qp.setBrush(c)
+        qp.drawRoundedRect(QRectF(a, cy - 3, xv - a, 6), 3, 3)
+        qp.setBrush(self.accent)
+        qp.drawRect(QRectF(a, cy - 1, xv - a, 2))
+        glow = QRadialGradient(QPointF(xv, cy), 14)
+        c.setAlpha(150 if (self.isSliderDown() or self.underMouse()) else 95)
+        glow.setColorAt(0, c)
+        c.setAlpha(0)
+        glow.setColorAt(1, c)
+        qp.setBrush(glow)
+        qp.drawEllipse(QPointF(xv, cy), 14, 14)
+        qp.setBrush(QColor("#FFFFFF"))
+        qp.drawRoundedRect(QRectF(xv - 2, cy - 7, 4, 14), 2, 2)
+        if self.hasFocus():
+            qp.setBrush(Qt.NoBrush)
+            qp.setPen(QPen(QColor(143, 227, 218, 90), 1))
+            qp.drawRoundedRect(QRectF(xv - 4, cy - 9, 8, 18), 3, 3)
+        qp.end()
+
+
+class LabeledSlider(QWidget):
+    """Réglage en pourcentage : libellé et valeur au-dessus, curseur fin dessous."""
+    valueChanged = Signal(int)
+
+    def __init__(self, label: str, value=50, accent: str = TEAL, parent=None):
+        super().__init__(parent)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(2)
+        head = QHBoxLayout()
+        head.addWidget(mono_label(label))
+        head.addStretch(1)
+        self.val = mono_label(f"{value}%", accent, 8.5, upper=False)
+        head.addWidget(self.val)
+        lay.addLayout(head)
+        self.slider = SignalSlider(accent)
+        self.slider.setRange(0, 100)
+        self.slider.setValue(value)
+        self.slider.valueChanged.connect(self._changed)
+        lay.addWidget(self.slider)
+
+    def _changed(self, v):
+        self.val.setText(f"{v}%")
+        self.valueChanged.emit(v)
+
+    def value(self) -> int:
+        return self.slider.value()
+
+    def setValue(self, v: int):
+        self.slider.setValue(int(v))
+
+
+class StatStrip(QFrame):
+    """Bandeau de chiffres séparés par des filets, en tête de page."""
+
+    def __init__(self, labels, parent=None):
+        super().__init__(parent)
+        self.setObjectName("statStrip")
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        self.cells = []
+        for lab in labels:
+            cell = QWidget()
+            cl = QVBoxLayout(cell)
+            cl.setContentsMargins(18, 14, 18, 14)
+            cl.setSpacing(4)
+            cl.addWidget(mono_label(lab))
+            v = QLabel("—")
+            v.setStyleSheet("color: white; background: transparent;")
+            v.setFont(display_font(19))
+            v.setWordWrap(True)
+            d = mono_label("", MUTED, 7.6)
+            d.setWordWrap(True)
+            cl.addWidget(v)
+            cl.addWidget(d)
+            cl.addStretch(1)
+            lay.addWidget(cell, 1)
+            self.cells.append((cell, v, d))
+
+    def set(self, i: int, value: str, detail: str = ""):
+        _c, v, d = self.cells[i]
+        v.setText(value)
+        d.setText(detail.upper())
+
+    def paintEvent(self, _):
+        qp = QPainter(self)
+        qp.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        qp.setBrush(QColor(9, 9, 14, 200))
+        qp.setPen(QPen(QColor(255, 255, 255, 22), 1))
+        qp.drawRoundedRect(r, 10, 10)
+        qp.setPen(QPen(QColor(255, 255, 255, 18), 1))
+        for cell, _v, _d in self.cells[1:]:
+            x = cell.geometry().left() + 0.5
+            qp.drawLine(QPointF(x, r.top() + 1), QPointF(x, r.bottom() - 1))
+        qp.end()
+
+
+class SwatchCell(QWidget):
+    """Pastille de couleur de l'effet, avec son code hexadécimal dessous."""
+
+    def __init__(self, button, parent=None):
+        super().__init__(parent)
+        self.button = button
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(4)
+        lay.addWidget(button, 0, Qt.AlignHCenter)
+        self.hex = mono_label(button.color().name().upper(), "#A7A2BF", 7.4, upper=False)
+        self.hex.setAlignment(Qt.AlignHCenter)
+        lay.addWidget(self.hex)
+        button.colorChanged.connect(lambda c: self.hex.setText(c.name().upper()))
+
+    def refresh(self):
+        self.hex.setText(self.button.color().name().upper())
+
+
+class DeviceRow(QWidget):
+    """Ligne d'appareil : pastille, nom, détails en mono et interrupteur."""
+
+    def __init__(self, name: str, meta: str, parent=None):
+        super().__init__(parent)
+        self.setAttribute(Qt.WA_Hover)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setMinimumHeight(60)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(14, 10, 10, 10)
+        lay.setSpacing(14)
+        lay.addWidget(IconTile(""))
+        col = QVBoxLayout()
+        col.setSpacing(2)
+        self.name = QLabel(name)
+        self.name.setStyleSheet("font-size: 10.5pt; background: transparent;")
+        col.addWidget(self.name)
+        col.addWidget(mono_label(meta, MUTED, 7.6))
+        lay.addLayout(col, 1)
+        self.switch = ToggleSwitch()
+        lay.addWidget(self.switch)
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.LeftButton and self.switch.isEnabled():
+            self.switch.toggle()
+        super().mousePressEvent(e)
+
+    def paintEvent(self, _):
+        qp = QPainter(self)
+        r = QRectF(self.rect())
+        if self.underMouse() and self.switch.isEnabled():
+            qp.fillRect(r, QColor(143, 227, 218, 8))
+            qp.fillRect(QRectF(0, 0, 2, r.height()), QColor(TEAL))
+        qp.fillRect(QRectF(0, r.height() - 1, r.width(), 1), QColor(255, 255, 255, 13))
+        qp.end()
+
+
+class SideRow(QPushButton):
+    """Ligne compacte du bas de la barre latérale : action à gauche, indice mono à droite."""
+
+    def __init__(self, text: str, hint: str = "", hint_color: str = MUTED, danger=False):
+        super().__init__()
+        self.setObjectName("sideRow")
+        self.setCursor(Qt.PointingHandCursor)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(10, 0, 10, 0)
+        self.main = QLabel(text)
+        self.main.setStyleSheet(f"color: {ERR if danger else '#C9C5DD'}; background: transparent;")
+        self.hint = mono_label(hint, hint_color, 7.6, upper=False)
+        for w in (self.main, self.hint):
+            w.setAttribute(Qt.WA_TransparentForMouseEvents)
+        lay.addWidget(self.main)
+        lay.addStretch(1)
+        lay.addWidget(self.hint)
+        self.setMinimumHeight(36)
+
+    def set_hint(self, text: str, color: str = MUTED):
+        self.hint.setText(text)
+        self.hint.setStyleSheet(f"color: {color}; background: transparent;")
+
+
+class NavDelegate(QStyledItemDelegate):
+    """Navigation : numéro ou voyant, nom, détails en mono, repère turquoise à gauche.
+    Un libellé de rubrique (// vue, // appareils) peut précéder un élément."""
+
+    META, NUM, HEAD, ON = (int(Qt.ItemDataRole.UserRole) + k for k in (1, 2, 3, 4))
+
+    def sizeHint(self, opt, idx):
+        h = 54 if idx.data(self.META) else 40
+        if idx.data(self.HEAD):
+            h += 30
+        return QSize(opt.rect.width() or 220, h)
+
+    def paint(self, qp, opt, idx):
+        qp.save()
+        qp.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(opt.rect)
+        head = idx.data(self.HEAD)
+        if head:
+            qp.setFont(mono_font(7.6))
+            qp.setPen(QColor(MUTED))
+            qp.drawText(QRectF(r.left() + 10, r.top() + 8, r.width() - 20, 18),
+                        Qt.AlignLeft | Qt.AlignVCenter, head.upper())
+            r.setTop(r.top() + 30)
+        box = r.adjusted(2, 2, -2, -2)
+        sel = bool(opt.state & QStyle.StateFlag.State_Selected)
+        hov = bool(opt.state & QStyle.StateFlag.State_MouseOver)
+        if sel:
+            g = QLinearGradient(box.topLeft(), box.topRight())
+            g.setColorAt(0, QColor(143, 227, 218, 34))
+            g.setColorAt(1, QColor(143, 227, 218, 0))
+            qp.setPen(Qt.NoPen)
+            qp.setBrush(g)
+            qp.drawRoundedRect(box, 8, 8)
+            qp.fillRect(QRectF(box.left(), box.top() + 4, 2, box.height() - 8), QColor(TEAL))
+        elif hov:
+            qp.setPen(Qt.NoPen)
+            qp.setBrush(QColor(255, 255, 255, 10))
+            qp.drawRoundedRect(box, 8, 8)
+        num = idx.data(self.NUM)
+        meta = idx.data(self.META)
+        title = str(idx.data(Qt.DisplayRole) or "")
+        x = box.left() + 12
+        if num:
+            qp.setFont(mono_font(7.8))
+            qp.setPen(QColor(TEAL if sel else MUTED))
+            qp.drawText(QRectF(x, box.top(), 24, box.height()), Qt.AlignVCenter, num)
+            x += 28
+        else:
+            on = idx.data(self.ON)
+            qp.setPen(Qt.NoPen)
+            qp.setBrush(QColor(OK if on else MUTED))
+            cy = box.top() + (17 if meta else box.height() / 2)
+            qp.drawEllipse(QPointF(x + 3, cy), 3, 3)
+            x += 14
+        f = QFont("Segoe UI Variable Text", 10)
+        qp.setFont(f)
+        qp.setPen(QColor("#FFFFFF" if sel else "#C9C5DD"))
+        fm = qp.fontMetrics()
+        if meta:
+            qp.drawText(QRectF(x, box.top() + 6, box.right() - x - 8, 20), Qt.AlignVCenter,
+                        fm.elidedText(title, Qt.ElideRight, int(box.right() - x - 8)))
+            qp.setFont(mono_font(7.2))
+            qp.setPen(QColor(MUTED))
+            qp.drawText(QRectF(x, box.top() + 27, box.right() - x - 8, 16), Qt.AlignVCenter,
+                        str(meta).upper())
+        else:
+            qp.drawText(QRectF(x, box.top(), box.right() - x - 8, box.height()), Qt.AlignVCenter,
+                        fm.elidedText(title, Qt.ElideRight, int(box.right() - x - 8)))
+        qp.restore()
+
+
+class LangToggle(QFrame):
+    """Sélecteur FR / EN de la barre de titre."""
+
+    def __init__(self, win):
+        super().__init__()
+        self.setObjectName("langToggle")
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(2, 2, 2, 2)
+        lay.setSpacing(0)
+        self.buttons = {}
+        for code in ("fr", "en"):
+            b = QPushButton(code.upper())
+            b.setObjectName("langBtn")
+            b.setCheckable(True)
+            b.setChecked(LANG == code)
+            b.setFocusPolicy(Qt.NoFocus)
+            b.setCursor(Qt.PointingHandCursor)
+            b.setFont(mono_font(7.4, QFont.Weight.DemiBold))
+            b.setToolTip(tr("Langue de l'interface"))
+            b.clicked.connect(lambda _=False, c=code: self._pick(win, c))
+            lay.addWidget(b)
+            self.buttons[code] = b
+
+    def _pick(self, win, code):
+        for c, b in self.buttons.items():
+            b.setChecked(c == code)
+        win.set_language(code)
+
 
 
 # --------------------------------------------------------------------------
@@ -2206,102 +3101,124 @@ class ZoneDetectDialog(QDialog):
 # --------------------------------------------------------------------------
 
 class GlobalPage(QWidget):
+    DEFAULT_COLORS = ["#2A1460", "#5B2DD1", "#8FE3DA", "#C3A6F0"]
+
     def __init__(self, win):
         super().__init__()
         self.win = win
         self.color_buttons = []
+        self.swatches = []
         self.target_boxes = {}
+        self.n_fade = 3
 
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(24, 20, 24, 24)
-        lay.setSpacing(14)
+        lay.setContentsMargins(30, 26, 30, 30)
+        lay.setSpacing(18)
 
-        title = QLabel("Tout l'éclairage")
-        title.setObjectName("pageTitle")
-        lay.addWidget(title)
-        sub = QLabel("Un seul effet, synchronisé sur les appareils choisis.")
-        sub.setObjectName("hint")
-        lay.addWidget(sub)
+        self.stop_btn = QPushButton(tr("Arrêter"))
+        self.stop_btn.clicked.connect(self.stop)
+        off_btn = QPushButton(tr("Tout éteindre"))
+        off_btn.setObjectName("danger")
+        off_btn.clicked.connect(win.all_off)
+        self.run_btn = QPushButton(tr("Appliquer"))
+        self.run_btn.setObjectName("primary")
+        self.run_btn.setToolTip("Ctrl+Entrée")
+        self.run_btn.clicked.connect(self.run)
+        for b in (self.stop_btn, off_btn, self.run_btn):
+            b.setMinimumHeight(40)
+        lay.addLayout(page_header(tr("01 — effet global"), tr("Tout l'éclairage"),
+                                  tr("Un seul effet, synchronisé sur les appareils choisis."),
+                                  (self.stop_btn, off_btn, self.run_btn)))
+        run_key = QShortcut(QKeySequence("Ctrl+Return"), self)
+        run_key.setContext(Qt.WidgetWithChildrenShortcut)
+        run_key.activated.connect(self.run)
 
-        tiles = QHBoxLayout()
-        tiles.setSpacing(14)
-        self.tile_hw = OverviewTile("\ue772", "Matériel")
-        self.tile_fx = OverviewTile("\ue790", "Effet")
-        self.tile_lcd = OverviewTile("\ue7f4", "Écran LCD")
-        for t in (self.tile_hw, self.tile_fx, self.tile_lcd):
-            tiles.addWidget(t, 1)
-        lay.addLayout(tiles)
+        self.stats = StatStrip([tr("Matériel"), tr("LEDs"), tr("Effet"), tr("Écran LCD")])
+        lay.addWidget(self.stats)
 
         self.strip = LedStrip(self.params)
         lay.addWidget(self.strip)
 
         box, bl = section("Effet")
-        self.effect = QComboBox()
+        self.effect = ChipGroup()
         for key, label, _ in EFFECTS:
-            self.effect.addItem(label, key)
+            self.effect.addItem(tr(label), key)
         self.effect.currentIndexChanged.connect(self._effect_changed)
         bl.addWidget(self.effect)
 
+        row = QHBoxLayout()
+        row.setSpacing(34)
+        ccol = QVBoxLayout()
+        ccol.setSpacing(10)
+        ccol.addWidget(mono_label(tr("Couleurs")))
         self.colors_row = QHBoxLayout()
         self.colors_row.setSpacing(8)
-        defaults = ["#3E8FCB", "#E0457B", "#F2B134", "#43C59E"]
-        for c in defaults:
-            b = ColorButton(c)
+        for i, c in enumerate(self.DEFAULT_COLORS):
+            b = ColorButton(c, size=46)
             b.colorChanged.connect(self._color_changed)
+            b.clicked.connect(lambda _=False, i=i: self._select_swatch(i))
+            b.removeRequested.connect(lambda i=i: self._remove_color(i))
+            cell = SwatchCell(b)
             self.color_buttons.append(b)
-            self.colors_row.addWidget(b)
-        self.ncolors = QSpinBox()
-        self.ncolors.setRange(2, 4)
-        self.ncolors.setValue(3)
-        self.ncolors.setPrefix("Couleurs : ")
-        self.ncolors.valueChanged.connect(self._effect_changed)
-        self.colors_row.addWidget(self.ncolors)
+            self.swatches.append(cell)
+            self.colors_row.addWidget(cell, 0, Qt.AlignTop)
+        self.add_btn = QPushButton("+")
+        self.add_btn.setObjectName("addSwatch")
+        self.add_btn.setFixedSize(46, 46)
+        self.add_btn.setCursor(Qt.PointingHandCursor)
+        self.add_btn.setToolTip(tr("Ajouter une couleur"))
+        self.add_btn.clicked.connect(self._add_color)
+        add_wrap = QVBoxLayout()
+        add_wrap.setContentsMargins(4, 4, 4, 0)
+        add_wrap.addWidget(self.add_btn)
+        add_wrap.addStretch(1)
+        self.colors_row.addLayout(add_wrap)
         self.colors_row.addStretch(1)
-        copy_btn = QPushButton("Copier le code couleur")
+        ccol.addLayout(self.colors_row)
+        copy_btn = QPushButton("⧉  " + tr("Copier le code couleur").upper())
+        copy_btn.setObjectName("linkBtn")
+        copy_btn.setCursor(Qt.PointingHandCursor)
         copy_btn.setToolTip("Pour reporter la même couleur dans le Web Driver du clavier")
         copy_btn.clicked.connect(self.copy_color)
-        self.colors_row.addWidget(copy_btn)
-        bl.addLayout(self.colors_row)
-
-        form = QFormLayout()
-        self.speed = PercentSlider("Lent", "Rapide", 35)
-        self.bright = PercentSlider("Sombre", "Vif", 100)
-        form.addRow("Vitesse", self.speed)
-        form.addRow("Luminosité", self.bright)
-        bl.addLayout(form)
+        ccol.addWidget(copy_btn, 0, Qt.AlignLeft)
+        ccol.addStretch(1)
+        row.addLayout(ccol)
+        scol = QVBoxLayout()
+        scol.setSpacing(18)
+        self.speed = LabeledSlider(tr("Vitesse"), 35, TEAL)
+        self.bright = LabeledSlider(tr("Luminosité"), 100, LAV)
+        scol.addWidget(self.speed)
+        scol.addWidget(self.bright)
+        scol.addStretch(1)
+        row.addLayout(scol, 1)
+        bl.addLayout(row)
         lay.addWidget(box)
 
         tbox, self.tl = section(
             "Appareils concernés",
             "Les effets animés tournent tant que l'appli est ouverte. Pour un éclairage "
             "qui reste sans l'appli, utilise les modes matériels de chaque appareil.")
+        self.tl.setSpacing(6)
         self.targets_holder = QVBoxLayout()
+        self.targets_holder.setSpacing(0)
         self.tl.addLayout(self.targets_holder)
         lay.addWidget(tbox)
-
-        row = QHBoxLayout()
-        self.run_btn = QPushButton("Appliquer l'effet")
-        self.run_btn.setObjectName("primary")
-        self.run_btn.clicked.connect(self.run)
-        self.stop_btn = QPushButton("Arrêter l'animation")
-        self.stop_btn.clicked.connect(self.stop)
-        row.addWidget(self.run_btn)
-        row.addWidget(self.stop_btn)
-        row.addStretch(1)
-        lay.addLayout(row)
         lay.addStretch(1)
+        self._select_swatch(0)
         self._effect_changed()
 
     # --- état ---
     def effect_key(self):
         return self.effect.currentData()
 
+    def _n_colors(self, key=None):
+        key = key or self.effect_key()
+        n = dict((k, n) for k, _, n in EFFECTS)[key]
+        return self.n_fade if key == "fade" else n
+
     def params(self):
         key = self.effect_key()
-        n = dict((k, n) for k, _, n in EFFECTS)[key]
-        if key == "fade":
-            n = self.ncolors.value()
-        cols = [b.color() for b in self.color_buttons[:max(n, 1)]]
+        cols = [b.color() for b in self.color_buttons[:max(self._n_colors(key), 1)]]
         return {
             "effect": key,
             "colors": [(c.red(), c.green(), c.blue()) for c in cols],
@@ -2315,25 +3232,55 @@ class GlobalPage(QWidget):
             self.effect.setCurrentIndex(i)
         for b, c in zip(self.color_buttons, p.get("colors", [])):
             b.setColor(QColor(*c))
+        for cell in self.swatches:
+            cell.refresh()
         if p.get("effect") == "fade":
-            self.ncolors.setValue(max(2, len(p.get("colors", [])) or 2))
+            self.n_fade = min(4, max(2, len(p.get("colors", [])) or 2))
         self.speed.setValue(p.get("speed", 35))
         self.bright.setValue(p.get("brightness", 100))
         self._effect_changed()
 
     def _effect_changed(self, *_):
         key = self.effect_key()
-        if hasattr(self, "tile_fx"):
+        if hasattr(self, "stats"):
             self.refresh_tiles()
-        n = dict((k, n) for k, _, n in EFFECTS)[key]
-        if key == "fade":
-            n = self.ncolors.value()
-        for i, b in enumerate(self.color_buttons):
-            b.setVisible(i < n)
-        self.ncolors.setVisible(key == "fade")
+        n = self._n_colors(key)
+        for i, cell in enumerate(self.swatches):
+            cell.setVisible(i < n)
+        fade = key == "fade"
+        self.add_btn.setVisible(fade and self.n_fade < 4)
+        tip = tr("Clic : changer la couleur · clic droit : la retirer") if fade \
+            else tr("Choisir une couleur")
+        for b in self.color_buttons:
+            b.setToolTip(tip)
         static = key in ("static", "off")
         self.speed.setEnabled(not static)
         self._color_changed()
+        self.strip.update()
+
+    def _select_swatch(self, i):
+        for j, b in enumerate(self.color_buttons):
+            b.setSelected(j == i)
+
+    def _add_color(self):
+        if self.effect_key() != "fade" or self.n_fade >= 4:
+            return
+        self.n_fade += 1
+        self._effect_changed()
+        self._select_swatch(self.n_fade - 1)
+
+    def _remove_color(self, i):
+        if self.effect_key() != "fade" or self.n_fade <= 2 or i >= self.n_fade:
+            return
+        for j in range(i, self.n_fade - 1):
+            self.color_buttons[j].setColor(self.color_buttons[j + 1].color())
+        last = self.n_fade - 1
+        self.color_buttons[last].setColor(QColor(self.DEFAULT_COLORS[last]))
+        self.n_fade -= 1
+        for cell in self.swatches:
+            cell.refresh()
+        self._select_swatch(max(0, i - 1))
+        self._effect_changed()
 
     def _color_changed(self, *_):
         self.win.set_accent(self.color_buttons[0].color())
@@ -2342,7 +3289,7 @@ class GlobalPage(QWidget):
         c = self.color_buttons[0].color()
         text = f"{c.name().upper()}  (R {c.red()}, V {c.green()}, B {c.blue()})"
         QApplication.clipboard().setText(c.name().upper())
-        self.win.notify(f"Copié : {text}")
+        self.win.notify(f"{tr('Copié')} : {text}")
 
     def rebuild_targets(self, devices):
         while self.targets_holder.count():
@@ -2351,51 +3298,58 @@ class GlobalPage(QWidget):
                 item.widget().deleteLater()
         self.target_boxes = {}
         if not devices:
-            lab = QLabel("Aucun appareil détecté pour l'instant.")
+            lab = QLabel(tr("Aucun appareil détecté pour l'instant."))
             lab.setObjectName("hint")
             self.targets_holder.addWidget(lab)
             return
         for dev in devices:
             n = len(dev.leds)
-            text = f"{dev.name}  ({n} LED{'s' if n > 1 else ''})"
-            cb = QCheckBox(text)
+            kind = tr(TYPE_LABELS.get(type_name(dev), "Appareil"))
             if n == 0:
-                cb.setEnabled(False)
-                cb.setText(f"{dev.name}  (aucune LED configurée)")
-            elif is_gpu(dev):
-                cb.setChecked(bool(self.win.cfg["gpu_in_effects"]))
-                cb.setToolTip("Désactivé par défaut : écrire en continu sur le GPU peut "
-                              "gêner l'écran LCD. Modifiable dans Réglages.")
+                meta = f"{kind} · {tr('aucune LED configurée')}"
             else:
-                cb.setChecked(True)
-            self.target_boxes[dev.name] = cb
-            self.targets_holder.addWidget(cb)
+                meta = f"{kind} · {n} LED{'S' if n > 1 else ''}"
+                if single_color_device(dev):
+                    meta += " · " + tr("couleur unique")
+            row = DeviceRow(dev.name, meta)
+            sw = row.switch
+            if n == 0:
+                sw.setEnabled(False)
+            elif is_gpu(dev):
+                sw.setChecked(bool(self.win.cfg["gpu_in_effects"]))
+                row.setToolTip(tr("Désactivé par défaut : écrire en continu sur le GPU peut "
+                                  "gêner l'écran LCD. Modifiable dans Réglages."))
+            else:
+                sw.setChecked(True)
+            self.target_boxes[dev.name] = sw
+            self.targets_holder.addWidget(row)
 
     def refresh_tiles(self):
         devs = self.win.backend.devices
         if devs:
             leds = sum(len(d.leds) for d in devs)
-            self.tile_hw.set(f"{len(devs)} appareil{'s' if len(devs) > 1 else ''}",
-                             f"{leds} LEDs pilotées via OpenRGB")
+            self.stats.set(0, f"{len(devs):02d}", tr("appareils" if len(devs) > 1 else "appareil"))
+            self.stats.set(1, str(leds), tr("pilotées via OpenRGB"))
         else:
-            self.tile_hw.set("Hors ligne", "En attente du serveur OpenRGB")
-        label = dict((k, l) for k, l, _ in EFFECTS).get(self.effect_key(), "")
+            self.stats.set(0, tr("Hors ligne"), tr("en attente du serveur OpenRGB"))
+            self.stats.set(1, "—", "")
+        label = tr(dict((k, l) for k, l, _ in EFFECTS).get(self.effect_key(), ""))
         eng = self.win.engine
         if eng.running:
-            self.tile_fx.set(label, "Animation en cours")
+            self.stats.set(2, label, tr("Animation en cours"))
         elif eng.hw_devices:
-            self.tile_fx.set(label, "Mode intégré : " + ", ".join(
+            self.stats.set(2, label, tr("Mode intégré") + " : " + ", ".join(
                 short_name(n) for n in eng.hw_devices))
         else:
-            self.tile_fx.set(label, "Prêt à appliquer")
+            self.stats.set(2, label, tr("Prêt à appliquer"))
         cfg = self.win.cfg.data
         if cfg.get("overlay_enabled"):
             n = len(cfg.get("overlay_widgets", []))
-            self.tile_lcd.set("Statistiques", f"{n} valeur{'s' if n > 1 else ''} en défilement")
+            self.stats.set(3, tr("Statistiques"), f"{n} · {tr('valeurs en défilement')}")
         elif cfg.get("lcd_last_mode") is not None:
-            self.tile_lcd.set("Média affiché", "Image ou GIF envoyé par Luminescent")
+            self.stats.set(3, tr("Média affiché"), tr("image ou GIF de Luminescent"))
         else:
-            self.tile_lcd.set("Par défaut", "Animation d'origine de l'écran")
+            self.stats.set(3, tr("Par défaut"), tr("animation d'origine"))
 
     def selected_devices(self):
         return [d for d in self.win.backend.devices
@@ -2404,7 +3358,7 @@ class GlobalPage(QWidget):
     def run(self):
         devs = self.selected_devices()
         if not devs:
-            self.win.notify("Coche au moins un appareil.")
+            self.win.notify(tr("Active au moins un appareil."))
             return
         if self.win.writes_blocked():
             return
@@ -2413,7 +3367,7 @@ class GlobalPage(QWidget):
         key = self.effect_key()
         hw = self.win.engine.hw_devices
         if key in ("static", "off"):
-            self.win.notify("Effet appliqué.")
+            self.win.notify(tr("Effet appliqué."))
         elif hw and not self.win.engine.running:
             self.win.notify("Effet appliqué avec les modes intégrés du matériel : "
                             + ", ".join(hw) + ".")
@@ -2421,13 +3375,13 @@ class GlobalPage(QWidget):
             self.win.notify("Modes intégrés sur " + ", ".join(hw) + ", animation par "
                             "l'appli sur les autres appareils.")
         else:
-            self.win.notify("Animation en cours. Elle s'arrête si tu fermes l'appli.")
+            self.win.notify(tr("Animation en cours. Elle s'arrête si tu fermes l'appli."))
         self.win.remember_state()
         self.refresh_tiles()
 
     def stop(self):
         self.win.engine.stop()
-        self.win.notify("Animation arrêtée.")
+        self.win.notify(tr("Animation arrêtée."))
         self.refresh_tiles()
 
 
@@ -2443,23 +3397,18 @@ class DevicePage(QWidget):
         self.zone_colors = {}
 
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(24, 20, 24, 24)
-        lay.setSpacing(14)
+        lay.setContentsMargins(30, 26, 30, 30)
+        lay.setSpacing(18)
 
-        title = QLabel(dev.name)
-        title.setObjectName("pageTitle")
-        title.setWordWrap(True)
-        lay.addWidget(title)
         meta = getattr(dev, "metadata", None)
-        bits = [TYPE_LABELS.get(type_name(dev), "Appareil")]
+        bits = [tr(TYPE_LABELS.get(type_name(dev), "Appareil"))]
         for attr in ("vendor", "location", "version"):
             v = getattr(meta, attr, "") if meta else ""
             if v:
                 bits.append(str(v))
-        info = QLabel("  ·  ".join(bits))
-        info.setObjectName("hint")
-        info.setWordWrap(True)
-        lay.addWidget(info)
+        n_leds = len(dev.leds)
+        lay.addLayout(page_header(f"{tr('03 — appareil')} · {n_leds} LED{'S' if n_leds > 1 else ''}",
+                                  dev.name, "  ·  ".join(bits)))
 
         mbox, ml = section("Mode matériel",
                            "Géré par l'appareil lui-même. Une fois enregistré, il reste "
@@ -2883,16 +3832,12 @@ class LcdPage(QWidget):
         self.saved_path = ""
 
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(24, 20, 24, 24)
-        lay.setSpacing(14)
-        title = QLabel("Écran LCD")
-        title.setObjectName("pageTitle")
-        lay.addWidget(title)
-        sub = QLabel("Prépare une image ou un GIF au format exact de l'écran de la carte "
-                     "graphique, puis envoie-le sans conflit avec l'éclairage.")
-        sub.setObjectName("hint")
-        sub.setWordWrap(True)
-        lay.addWidget(sub)
+        lay.setContentsMargins(30, 26, 30, 30)
+        lay.setSpacing(18)
+        lay.addLayout(page_header(
+            tr("02 — écran"), tr("Écran LCD"),
+            tr("Prépare une image ou un GIF au format exact de l'écran de la carte graphique, "
+               "puis envoie-le sans conflit avec l'éclairage.")))
 
         if Image is None:
             warn = QLabel("Le module Pillow manque. Relance installer.bat pour l'ajouter.")
@@ -3931,215 +4876,252 @@ REMOTE_PAGE = """<!doctype html>
 <link rel="apple-touch-icon" href="/icon.png">
 <title>Luminescent</title>
 <style>
-:root{--teal:#8FE3DA;--peri:#7F8BEA;--lav:#C3A6F0;--text:#ECE9F8;--muted:#9A95B8;--err:#F38BA0;--ok:#7FE3B8;--yt:#C9C6F5}
+@font-face{font-family:"LSG";src:url(/fonts/SpaceGrotesk-500.ttf);font-weight:500}
+@font-face{font-family:"LSG";src:url(/fonts/SpaceGrotesk-600.ttf);font-weight:600}
+@font-face{font-family:"LSG";src:url(/fonts/SpaceGrotesk-700.ttf);font-weight:700}
+@font-face{font-family:"LJM";src:url(/fonts/JetBrainsMono-400.ttf);font-weight:400}
+@font-face{font-family:"LJM";src:url(/fonts/JetBrainsMono-500.ttf);font-weight:500}
+@font-face{font-family:"LJM";src:url(/fonts/JetBrainsMono-600.ttf);font-weight:600}
+:root{--teal:#8FE3DA;--peri:#7F8BEA;--lav:#C3A6F0;--text:#ECE9F8;--muted:#8E89A8;--err:#F38BA0;--ok:#7FE3B8;
+  --line:rgba(255,255,255,.08);--panel:rgba(9,9,14,.82);
+  --disp:"LSG","Space Grotesk",system-ui,sans-serif;--mono:"LJM","JetBrains Mono",ui-monospace,Consolas,monospace}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;background:#07060D;color:var(--text);
+html,body{margin:0;background:#07070A;color:var(--text);
   font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100%}
 body{min-height:100vh;overflow-x:hidden}
 button{font:inherit;color:inherit}
-.bg{position:fixed;inset:0;z-index:0;pointer-events:none;
-  background:
-   radial-gradient(60% 40% at 8% 18%,rgba(143,227,218,.17),transparent 70%),
-   radial-gradient(60% 45% at 96% 88%,rgba(195,166,240,.15),transparent 70%),
-   radial-gradient(55% 35% at 60% -6%,rgba(127,139,234,.14),transparent 70%)}
-.dots{position:fixed;inset:0;z-index:0;pointer-events:none}
-.dots i{position:absolute;width:2px;height:2px;border-radius:50%;background:var(--teal);
-  opacity:.0;animation:tw 6s ease-in-out infinite}
-@keyframes tw{0%,100%{opacity:0}50%{opacity:.7}}
+.bg{position:fixed;inset:0;z-index:0;pointer-events:none;background-color:#09090E;
+  background-image:
+   radial-gradient(70% 45% at 0% 0%,rgba(143,227,218,.13),transparent 70%),
+   radial-gradient(70% 50% at 100% 100%,rgba(195,166,240,.12),transparent 70%),
+   linear-gradient(rgba(255,255,255,.028) 1px,transparent 1px),
+   linear-gradient(90deg,rgba(255,255,255,.028) 1px,transparent 1px);
+  background-size:auto,auto,32px 32px,32px 32px}
+.lbl,.mono{font-family:var(--mono);letter-spacing:.14em;text-transform:uppercase}
+.lbl{font-size:10px;color:var(--muted)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+@property --a{syntax:'<angle>';inherits:false;initial-value:0deg}
+@keyframes rot{to{--a:360deg}}
 .wrap{position:relative;z-index:1;max-width:460px;margin:0 auto;
-  padding:calc(env(safe-area-inset-top) + 20px) 18px calc(env(safe-area-inset-bottom) + 28px)}
+  padding:calc(env(safe-area-inset-top) + 18px) 16px calc(env(safe-area-inset-bottom) + 28px)}
 header{display:flex;align-items:center;gap:10px}
-header svg{width:22px;height:28px;flex:none}
-h1{font-size:17px;letter-spacing:2px;font-weight:700;margin:0}
-.ver{color:var(--muted);font:12px ui-monospace,Consolas,monospace}
-.pill{margin-left:auto;display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);white-space:nowrap;
-  padding:6px 11px;border:1px solid rgba(255,255,255,.09);border-radius:20px;background:rgba(255,255,255,.03)}
-.pill b{width:8px;height:8px;border-radius:50%;background:var(--muted)}
-.pill.on b{background:var(--ok);box-shadow:0 0 10px var(--ok)}
+header svg{width:18px;height:23px;flex:none}
+h1{font:600 17px/1 var(--disp);letter-spacing:.01em;margin:0}
+.ver{color:var(--muted);font:10px var(--mono);letter-spacing:.08em;margin-top:3px;text-transform:uppercase}
+.pill{margin-left:auto;display:flex;align-items:center;gap:7px;font:500 10px var(--mono);letter-spacing:.12em;
+  text-transform:uppercase;color:#B9B4D0;white-space:nowrap;padding:6px 10px;border:1px solid var(--line);
+  border-radius:8px;background:rgba(255,255,255,.02)}
+.pill b{width:7px;height:7px;border-radius:50%;background:var(--muted)}
+.pill.on b{background:var(--ok);box-shadow:0 0 10px var(--ok);animation:pulse 2.4s infinite}
 .pill.off b{background:var(--err)}
-.lang{display:flex;padding:2px;border:1px solid rgba(255,255,255,.09);border-radius:9px;background:rgba(0,0,0,.25)}
-.lang button{border:0;background:none;padding:4px 7px;border-radius:7px;color:var(--muted);
-  font:600 11px ui-monospace,Consolas,monospace;letter-spacing:.08em;cursor:pointer}
+.lang{display:flex;padding:2px;border:1px solid rgba(255,255,255,.1);border-radius:8px;background:rgba(0,0,0,.3)}
+.lang button{border:0;background:none;padding:4px 7px;border-radius:6px;color:var(--muted);
+  font:600 10px var(--mono);letter-spacing:.1em;cursor:pointer}
 .lang button.on{background:rgba(143,227,218,.16);color:var(--teal);box-shadow:inset 0 0 0 1px rgba(143,227,218,.45)}
-.tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:20px 0 4px;padding:4px;border-radius:14px;
-  border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.03)}
-.tabs button{border:0;background:none;padding:10px;border-radius:10px;font-size:14px;font-weight:600;
-  color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;transition:.2s}
-.tabs button svg{width:17px;height:17px}
-.tabs button.on{color:var(--text);background:linear-gradient(90deg,rgba(143,227,218,.16),rgba(195,166,240,.16));
-  box-shadow:inset 0 0 0 1px rgba(195,166,240,.35)}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:18px 0 6px;padding:4px;border-radius:10px;
+  border:1px solid var(--line);background:rgba(9,9,14,.6)}
+.tabs button{border:1px solid transparent;background:none;padding:10px;border-radius:7px;font:600 11px var(--mono);
+  letter-spacing:.14em;text-transform:uppercase;color:var(--muted);cursor:pointer;display:flex;align-items:center;
+  justify-content:center;gap:8px;transition:.2s}
+.tabs button svg{width:15px;height:15px}
+.tabs button.on{color:#fff;border-color:transparent;
+  background:linear-gradient(#0E1418,#0E1418) padding-box,conic-gradient(from var(--a),var(--teal),var(--peri) 30%,var(--lav) 55%,rgba(143,227,218,.15) 75%,var(--teal)) border-box;
+  animation:rot 4s linear infinite;box-shadow:0 0 22px rgba(143,227,218,.14)}
+.tabs button.on svg{color:var(--teal)}
 .page{display:none}.page.on{display:block;animation:fade .25s ease}
 @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-.power{width:186px;height:186px;border-radius:50%;margin:30px auto 6px;display:grid;place-items:center;
-  position:relative;border:0;color:var(--text);cursor:pointer;
-  background:radial-gradient(circle at 50% 32%,rgba(255,255,255,.08),rgba(255,255,255,.015) 70%);
-  box-shadow:0 0 70px rgba(127,139,234,.22),inset 0 0 40px rgba(143,227,218,.07);transition:box-shadow .3s,transform .15s}
+.kick{margin:22px 2px 10px;display:flex;justify-content:space-between;align-items:center}
+.kick .lbl{color:var(--teal)}
+.power{width:178px;height:178px;border-radius:50%;margin:20px auto 6px;display:grid;place-items:center;
+  position:relative;border:0;color:var(--text);cursor:pointer;background:radial-gradient(circle at 50% 35%,#15151C,#0A0A0F 70%);
+  box-shadow:0 0 60px rgba(143,227,218,.12),inset 0 0 0 1px rgba(255,255,255,.06);transition:box-shadow .3s,transform .15s}
 .power:active{transform:scale(.97)}
-.power::before{content:"";position:absolute;inset:0;border-radius:50%;padding:2px;
-  background:conic-gradient(from 0deg,var(--teal),var(--peri),var(--lav),var(--teal));
+.power::before{content:"";position:absolute;inset:0;border-radius:50%;padding:1.5px;
+  background:conic-gradient(from var(--a),var(--teal),var(--peri) 30%,var(--lav) 55%,rgba(143,227,218,.1) 78%,var(--teal));
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
-  -webkit-mask-composite:xor;mask-composite:exclude;animation:spin 9s linear infinite;opacity:.85}
-@keyframes spin{to{transform:rotate(360deg)}}
-.power svg{width:64px;height:64px}
-.power.armed{box-shadow:0 0 90px rgba(243,139,160,.45),inset 0 0 40px rgba(243,139,160,.12)}
-.power.armed::before{background:conic-gradient(var(--err),var(--lav),var(--err))}
-.plabel{text-align:center;font-size:14px;color:var(--muted);min-height:20px}
-.force{display:flex;justify-content:center;align-items:center;gap:8px;margin:10px 0 24px;
-  font-size:13px;color:var(--muted)}
-.force input{appearance:none;-webkit-appearance:none;width:20px;height:20px;margin:0;border-radius:6px;
-  border:1px solid rgba(255,255,255,.22);background:rgba(8,6,16,.5);display:grid;place-items:center}
-.force input:checked{border-color:transparent;background:linear-gradient(90deg,var(--teal),var(--peri),var(--lav))}
-.force input:checked::after{content:"";width:5px;height:9px;border:solid #0F0C1A;border-width:0 2px 2px 0;
-  transform:rotate(45deg) translate(-1px,-1px)}
-.card{border:1px solid rgba(255,255,255,.08);border-radius:18px;background:rgba(255,255,255,.035);
-  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);padding:16px}
-.stats{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.stat span{display:block;font-size:12px;color:var(--teal);font-weight:600;margin-bottom:3px}
-.stat b{font-size:22px;font-weight:700}
-.stat small{color:var(--muted);font-size:12px;margin-left:3px}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+  -webkit-mask-composite:xor;mask-composite:exclude;animation:rot 6s linear infinite}
+.power::after{content:"";position:absolute;inset:18px;border-radius:50%;border:1px dashed rgba(255,255,255,.07)}
+.power svg{width:56px;height:56px;color:#fff;filter:drop-shadow(0 0 12px rgba(143,227,218,.5))}
+.power.armed{box-shadow:0 0 80px rgba(243,139,160,.35),inset 0 0 0 1px rgba(243,139,160,.3)}
+.power.armed::before{background:conic-gradient(from var(--a),var(--err),var(--lav),var(--err))}
+.power.armed svg{color:var(--err);filter:drop-shadow(0 0 12px rgba(243,139,160,.6))}
+.plabel{text-align:center;font:500 10px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);min-height:18px;margin-top:6px}
+.force{display:flex;justify-content:center;align-items:center;gap:10px;margin:12px 0 22px;font-size:13px;color:#B9B4D0}
+.force input{appearance:none;-webkit-appearance:none;margin:0;width:40px;height:22px;border-radius:11px;position:relative;
+  border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.04);box-shadow:inset 0 2px 5px rgba(0,0,0,.6);transition:.25s}
+.force input::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#9C97B5,#4D4866);transition:left .28s cubic-bezier(.3,1.5,.5,1),background .25s}
+.force input:checked{border-color:rgba(143,227,218,.65);background:linear-gradient(90deg,rgba(143,227,218,.3),rgba(195,166,240,.22));
+  box-shadow:inset 0 0 8px rgba(143,227,218,.25),0 0 14px rgba(143,227,218,.2)}
+.force input:checked::after{left:21px;background:radial-gradient(circle at 35% 30%,#fff,#BFF4EE);box-shadow:0 0 10px var(--teal)}
+.card{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:16px}
+.stats{display:grid;grid-template-columns:1fr 1fr;padding:0;overflow:hidden}
+.stat{padding:14px 16px;border-color:var(--line)}
+.stat:nth-child(odd){border-right:1px solid var(--line)}
+.stat:nth-child(-n+2){border-bottom:1px solid var(--line)}
+.stat span{display:block;font:500 10px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.stat b{font:600 24px var(--disp);letter-spacing:-.02em}
+.stat small{color:var(--muted);font:11px var(--mono);margin-left:3px}
+.tap{cursor:pointer}
 .cost{margin-top:12px;display:flex;align-items:center;gap:14px;overflow:hidden;
   max-height:0;padding-top:0;padding-bottom:0;opacity:0;border-width:0;
   transition:max-height .35s ease,opacity .3s ease,padding .35s ease,margin .35s ease}
 .cost.open{max-height:140px;padding:16px;opacity:1;border-width:1px}
 .cost:not(.open){margin-top:0}
-.tap{cursor:pointer;border-radius:12px;margin:-6px;padding:6px;transition:background .2s}
-.tap.on{background:rgba(143,227,218,.08)}
-.tap .hint{display:block;color:var(--muted);font-size:11px;font-weight:400;margin:2px 0 0 0}
-.cost .big{font-size:30px;font-weight:700;letter-spacing:-.5px;
-  background:linear-gradient(90deg,var(--teal),var(--peri),var(--lav));
-  -webkit-background-clip:text;background-clip:text;color:transparent}
-.cost span{display:block;font-size:12px;color:var(--teal);font-weight:600;margin-bottom:2px}
-.cost small{display:block;color:var(--muted);font-size:12px;margin-top:3px}
+.cost .big{font:700 30px var(--disp);letter-spacing:-.02em;color:var(--teal);text-shadow:0 0 18px rgba(143,227,218,.35)}
+.cost span{display:block;font:500 10px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--teal);margin-bottom:4px}
+.cost small{display:block;color:var(--muted);font:11px var(--mono);margin-top:4px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .act{display:flex;flex-direction:column;align-items:flex-start;gap:12px;text-align:left;
-  border:1px solid rgba(255,255,255,.08);border-radius:18px;padding:15px;cursor:pointer;
-  color:var(--text);background:rgba(255,255,255,.035);font-size:15px;font-weight:600;
+  border:1px solid var(--line);border-radius:12px;padding:14px;cursor:pointer;
+  color:var(--text);background:var(--panel);font-size:15px;font-weight:600;
   transition:border-color .2s,background .2s,transform .12s}
-.act:active{transform:scale(.97)}
-.ic{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;flex:none;
-  border:1px solid rgba(143,227,218,.35);
-  background:linear-gradient(rgba(40,34,70,.9),rgba(14,12,26,.9));
-  box-shadow:inset 0 -12px 18px -10px rgba(143,227,218,.45)}
-.ic svg{width:19px;height:19px;stroke:var(--teal)}
-.act small{display:block;font-weight:400;font-size:12px;color:var(--muted);margin-top:2px}
-.act.armed{border-color:rgba(243,139,160,.6);background:rgba(243,139,160,.08)}
-.act.wide{grid-column:1 / -1;flex-direction:row;align-items:center}
-.act.locked{border-color:rgba(195,166,240,.45);background:rgba(195,166,240,.07)}
+.act:active{transform:scale(.97);border-color:rgba(143,227,218,.5)}
+.ic{width:36px;height:36px;border-radius:8px;display:grid;place-items:center;flex:none;
+  border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.02)}
+.ic svg{width:18px;height:18px;stroke:var(--teal)}
+.act small{display:block;font:500 9.5px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-top:4px}
+.act.armed{border-color:rgba(243,139,160,.6);background:rgba(243,139,160,.07);box-shadow:0 0 0 3px rgba(243,139,160,.08)}
+.act.armed .ic{border-color:rgba(243,139,160,.5)}
 .act.armed .ic svg{stroke:var(--err)}
-.wol{margin-top:14px;font-size:13px;color:var(--muted);line-height:1.5}
-.wol code{color:var(--text);font:13px ui-monospace,Consolas,monospace}
-/* --- musique (dans l'esprit du mini-lecteur de Brave) --- */
-.mus{position:relative;overflow:hidden;margin-top:18px;padding:16px;background:rgba(36,35,44,.72)}
+.act.wide{grid-column:1 / -1;flex-direction:row;align-items:center}
+.act.wide .grow{flex:1}
+.act.locked{border-color:rgba(195,166,240,.45);background:rgba(195,166,240,.06)}
+.sw{width:54px;height:28px;border-radius:14px;position:relative;flex:none;border:1px solid rgba(255,255,255,.14);
+  background:rgba(255,255,255,.035);box-shadow:inset 0 2px 6px rgba(0,0,0,.6);transition:.25s}
+.sw i{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#9C97B5,#4D4866);transition:left .3s cubic-bezier(.3,1.5,.5,1),background .25s,box-shadow .25s}
+.sw em{position:absolute;top:8px;right:8px;font:600 8px var(--mono);letter-spacing:.1em;color:#6F6A88;font-style:normal}
+.sw.on{border-color:rgba(143,227,218,.65);background:linear-gradient(90deg,rgba(143,227,218,.3),rgba(195,166,240,.22));
+  box-shadow:inset 0 0 10px rgba(143,227,218,.25),0 0 18px rgba(143,227,218,.22)}
+.sw.on i{left:29px;background:radial-gradient(circle at 35% 30%,#fff,#BFF4EE);box-shadow:0 0 0 3px rgba(143,227,218,.25),0 0 14px var(--teal)}
+.sw.on em{right:auto;left:9px;color:#DFFBF7}
+.wol{margin-top:12px;font-size:13px;color:var(--muted);line-height:1.55}
+.wol b{color:var(--text);font-weight:600}
+.wol .mac{color:var(--text);font:12px var(--mono);filter:blur(5px);transition:filter .3s;cursor:pointer;
+  padding:1px 4px;border-radius:4px;background:rgba(255,255,255,.05)}
+.wol .mac.show{filter:none}
+/* --- musique --- */
+.mus{position:relative;overflow:hidden;padding:16px;isolation:isolate}
 .mus::before{content:"";position:absolute;inset:-40px;background-image:var(--art,none);background-size:cover;
-  background-position:center;filter:blur(40px) saturate(1.4);opacity:.32;transition:opacity .6s;z-index:-1}
+  background-position:center;filter:blur(42px) saturate(1.3);opacity:.22;transition:opacity .6s;z-index:-1}
 .mtop{display:flex;align-items:center;gap:14px}
-.art{width:84px;height:84px;border-radius:10px;flex:none;background:linear-gradient(135deg,#2A1460,#5B2DD1 55%,#8FE3DA);
-  background-size:cover;background-position:center;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.art{width:80px;height:80px;border-radius:8px;flex:none;background:linear-gradient(135deg,#2A1460,#5B2DD1 55%,#8FE3DA);
+  background-size:cover;background-position:center;box-shadow:0 0 0 1px rgba(255,255,255,.1),0 10px 28px rgba(0,0,0,.5)}
 .minfo{flex:1;min-width:0}
-.msrc{display:flex;align-items:center;gap:6px;font-size:12px;color:#BDBACB}
-.msrc i{width:14px;height:14px;border-radius:50%;background:linear-gradient(135deg,var(--teal),var(--lav));display:grid;place-items:center;flex:none}
-.msrc i::after{content:"";border-left:5px solid #15112A;border-top:3px solid transparent;border-bottom:3px solid transparent;margin-left:1px}
-.mtitle{font-size:16px;font-weight:700;margin:6px 0 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.martist{font-size:14px;color:#D8D6E6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mplay{width:58px;height:58px;border-radius:50%;border:0;flex:none;cursor:pointer;display:grid;place-items:center;
-  background:#46437A;color:#E6E3FF;box-shadow:0 6px 20px rgba(0,0,0,.35);transition:transform .12s,background .2s}
-.mplay:active{transform:scale(.93)}
-.mplay svg{width:24px;height:24px;fill:currentColor}
+.msrc{display:flex;align-items:center;gap:6px;font:500 10px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.msrc i{width:6px;height:6px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok);flex:none;animation:pulse 2.4s infinite}
+.mtitle{font:600 17px var(--disp);letter-spacing:-.01em;margin:7px 0 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.martist{font-size:13px;color:#C9C5DD;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mplay{width:56px;height:56px;border-radius:50%;flex:none;cursor:pointer;display:grid;place-items:center;
+  border:1px solid rgba(143,227,218,.55);background:rgba(143,227,218,.1);color:var(--teal);
+  box-shadow:0 0 22px rgba(143,227,218,.18);transition:transform .12s,background .2s}
+.mplay:active{transform:scale(.93);background:rgba(143,227,218,.2)}
+.mplay svg{width:22px;height:22px;fill:currentColor}
 .mbar{display:flex;align-items:center;gap:6px;margin-top:14px}
-.mic{width:40px;height:40px;border:0;border-radius:50%;background:none;cursor:pointer;display:grid;place-items:center;
+.mic{width:40px;height:40px;border:0;border-radius:8px;background:none;cursor:pointer;display:grid;place-items:center;
   color:#D8D6E6;flex:none;transition:background .2s}
-.mic:active{background:rgba(255,255,255,.1)}
-.mic svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mic:active{background:rgba(255,255,255,.08)}
+.mic svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .mic.fill svg{fill:currentColor;stroke:none}
 .mic:disabled{opacity:.35}
-.mic.on{color:var(--err)}
+.mic.find{border:1px solid var(--line)}
+.mic.find svg{stroke:var(--teal)}
 .mseek{flex:1;min-width:0}
-.mtimes{display:flex;justify-content:space-between;font:11px ui-monospace,Consolas,monospace;color:#AFACC0;margin-top:2px}
-input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:22px;background:transparent;margin:0;--p:0%;--fill:var(--yt)}
-input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;
-  background:linear-gradient(90deg,var(--fill) 0 var(--p),rgba(255,255,255,.18) var(--p))}
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:5px;height:18px;border-radius:3px;background:var(--fill);margin-top:-7px}
-input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:rgba(255,255,255,.18)}
-input[type=range]::-moz-range-progress{height:4px;border-radius:2px;background:var(--fill)}
-input[type=range]::-moz-range-thumb{width:5px;height:18px;border:0;border-radius:3px;background:var(--fill)}
+.mtimes{display:flex;justify-content:space-between;font:10px var(--mono);color:var(--muted);margin-top:2px}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:24px;background:transparent;margin:0;--p:0%;--fill:var(--teal)}
+input[type=range]::-webkit-slider-runnable-track{height:2px;
+  background:linear-gradient(90deg,var(--fill) 0 var(--p),rgba(255,255,255,.14) var(--p))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:4px;height:16px;border-radius:2px;background:#fff;margin-top:-7px;
+  box-shadow:0 0 12px var(--fill)}
+input[type=range]::-moz-range-track{height:2px;background:rgba(255,255,255,.14)}
+input[type=range]::-moz-range-progress{height:2px;background:var(--fill)}
+input[type=range]::-moz-range-thumb{width:4px;height:16px;border:0;border-radius:2px;background:#fff}
 input[type=range]:disabled{opacity:.4}
 .mnote{font-size:12px;color:var(--muted);margin-top:8px;display:none;line-height:1.45}
 /* --- Voicemeeter --- */
-.vm{margin-top:14px}
-.vhead{display:flex;align-items:center;gap:10px}
+.vm{margin-top:12px}
+.vhead{display:flex;align-items:center;gap:12px}
 .vhead .tt{flex:1;min-width:0}
-.vhead b{display:block;font-size:15px}
-.vhead small{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.vk{font:600 10px ui-monospace,Consolas,monospace;letter-spacing:.12em;color:var(--teal);
-  border:1px solid rgba(143,227,218,.35);border-radius:6px;padding:3px 6px}
-.vdb{text-align:center;margin:16px 0 6px;font-size:13px;color:var(--muted)}
-.vdb b{font-size:34px;font-weight:700;color:var(--text);letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+.vhead b{display:block;font:600 15px var(--disp)}
+.vhead small{display:block;font:10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px}
+.vk{font:600 10px var(--mono);letter-spacing:.12em;color:var(--teal);border:1px solid rgba(143,227,218,.35);border-radius:6px;padding:3px 7px}
+.vdb{text-align:center;margin:18px 0 8px;font:11px var(--mono);letter-spacing:.12em;color:var(--muted)}
+.vdb b{font:600 40px var(--disp);color:#fff;letter-spacing:-.03em;font-variant-numeric:tabular-nums;margin-right:4px}
 .vrow{display:flex;align-items:center;gap:12px}
-.vbtn{width:48px;height:48px;border-radius:14px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);
-  font-size:24px;line-height:1;cursor:pointer;flex:none;transition:transform .12s,border-color .2s}
-.vbtn:active{transform:scale(.94);border-color:var(--teal)}
+.vbtn{width:46px;height:46px;border-radius:8px;border:1px solid rgba(255,255,255,.13);background:rgba(255,255,255,.02);
+  font:500 22px var(--disp);line-height:1;cursor:pointer;flex:none;transition:transform .12s,border-color .2s}
+.vbtn:active{transform:scale(.94);border-color:var(--teal);color:var(--teal)}
 input.vgain{flex:1;--fill:var(--teal)}
-input.vgain::-webkit-slider-thumb{background:var(--teal);box-shadow:0 0 10px rgba(143,227,218,.6)}
-input.vgain::-moz-range-thumb{background:var(--teal)}
-.vticks{position:relative;height:14px;font:10px ui-monospace,Consolas,monospace;color:#77728F;margin:2px 62px 0}
+input.vgain::-webkit-slider-runnable-track{background:
+  linear-gradient(90deg,var(--fill) 0 var(--p),rgba(255,255,255,.14) var(--p)),
+  repeating-linear-gradient(90deg,rgba(255,255,255,.25) 0 1px,transparent 1px 8.333%)}
+.vticks{position:relative;height:14px;font:9.5px var(--mono);color:#6F6A88;margin:2px 60px 0}
 .vticks span{position:absolute;transform:translateX(-50%)}
-.vmute{width:100%;margin-top:14px;padding:12px;border-radius:14px;border:1px solid rgba(255,255,255,.1);
-  background:rgba(255,255,255,.035);font-size:14px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
-.vmute svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.vmute.on{border-color:rgba(243,139,160,.55);background:rgba(243,139,160,.09);color:var(--err)}
+.vmute{width:100%;margin-top:14px;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.02);
+  font-size:14px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:12px;text-align:left}
+.vmute .grow{flex:1}
+.vmute svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.vmute.on{border-color:rgba(243,139,160,.5);background:rgba(243,139,160,.06);color:var(--err)}
 .vm.off .vrow,.vm.off .vticks,.vm.off .vmute,.vm.off .vdb{opacity:.35;pointer-events:none}
 /* --- recherche YouTube Music --- */
 .scrim{position:fixed;inset:0;z-index:6;background:rgba(5,4,10,.6);opacity:0;pointer-events:none;transition:opacity .25s}
 .scrim.on{opacity:1;pointer-events:auto}
 .sheet{position:fixed;left:0;right:0;bottom:0;z-index:7;max-width:520px;margin:0 auto;max-height:84vh;overflow:auto;
-  padding:10px 16px calc(env(safe-area-inset-bottom) + 20px);border-radius:22px 22px 0 0;
-  background:#141122;border:1px solid rgba(195,166,240,.22);border-bottom:0;
-  box-shadow:0 -20px 60px rgba(0,0,0,.5);transform:translateY(105%);transition:transform .32s cubic-bezier(.2,.9,.3,1)}
+  padding:10px 16px calc(env(safe-area-inset-bottom) + 20px);border-radius:16px 16px 0 0;
+  background:#0C0C12;border:1px solid rgba(143,227,218,.22);border-bottom:0;
+  box-shadow:0 -20px 60px rgba(0,0,0,.6);transform:translateY(105%);transition:transform .32s cubic-bezier(.2,.9,.3,1)}
 .sheet.on{transform:none}
 .shandle{width:40px;height:4px;border-radius:2px;background:rgba(255,255,255,.2);margin:0 auto 12px}
-.sbar{display:flex;align-items:center;gap:10px;padding:0 6px 0 14px;height:48px;border-radius:14px;
-  border:1px solid rgba(143,227,218,.35);background:rgba(0,0,0,.3);box-shadow:0 0 0 3px rgba(143,227,218,.08)}
+.sbar{display:flex;align-items:center;gap:10px;padding:0 6px 0 14px;height:48px;border-radius:10px;
+  border:1px solid rgba(143,227,218,.45);background:rgba(0,0,0,.35);box-shadow:0 0 0 3px rgba(143,227,218,.08)}
 .sbar svg{width:18px;height:18px;flex:none;fill:none;stroke:var(--teal);stroke-width:2;stroke-linecap:round}
 .sbar input{flex:1;min-width:0;border:0;outline:0;background:none;color:var(--text);font-size:16px}
 .sbar input::-webkit-search-cancel-button{display:none}
-.sx{width:36px;height:36px;border:0;border-radius:10px;background:rgba(255,255,255,.06);color:var(--muted);cursor:pointer}
-.slabel{font:600 10px ui-monospace,Consolas,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:16px 2px 8px}
+.sx{width:36px;height:36px;border:0;border-radius:8px;background:rgba(255,255,255,.06);color:var(--muted);cursor:pointer}
+.slabel{font:500 10px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:16px 2px 8px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
-.chip{border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);border-radius:20px;padding:8px 13px;
-  font-size:13px;font-weight:600;color:#D8D6E6;cursor:pointer;transition:border-color .2s,background .2s,transform .12s}
+.chip{border:1px solid rgba(255,255,255,.12);background:transparent;border-radius:8px;padding:8px 12px;
+  font-size:13px;color:#C9C5DD;cursor:pointer;transition:border-color .2s,background .2s,transform .12s;display:inline-flex;align-items:center;gap:8px}
+.chip::before{content:"";width:5px;height:5px;border-radius:50%;border:1px solid #6F6A88}
 .chip:active{transform:scale(.95)}
-.chip.busy{border-color:var(--teal);background:rgba(143,227,218,.12);color:#fff}
-.chip.recent{font-weight:500;color:var(--muted);border-style:dashed}
+.chip.busy{color:#fff;border-color:transparent;
+  background:linear-gradient(#0E1418,#0E1418) padding-box,conic-gradient(from var(--a),var(--teal),var(--peri) 30%,var(--lav) 55%,rgba(143,227,218,.15) 75%,var(--teal)) border-box;
+  animation:rot 1.6s linear infinite}
+.chip.busy::before{border-color:var(--teal);background:var(--teal);box-shadow:0 0 8px var(--teal)}
+.chip.recent{color:var(--muted);border-style:dashed}
 .results{display:flex;flex-direction:column;gap:2px}
-.res{display:flex;align-items:center;gap:12px;padding:8px;border-radius:12px;border:0;background:none;text-align:left;cursor:pointer;width:100%}
-.res:active{background:rgba(255,255,255,.06)}
-.res .th{width:50px;height:50px;border-radius:8px;flex:none;background:#2A2440 center/cover;position:relative}
-.res .th.pl::after{content:"♫";position:absolute;right:-4px;bottom:-4px;width:18px;height:18px;border-radius:6px;
-  display:grid;place-items:center;font-size:11px;color:#0F0C1A;background:var(--teal);box-shadow:0 0 0 2px #15122A}
+.res{display:flex;align-items:center;gap:12px;padding:8px;border-radius:8px;border:0;background:none;text-align:left;cursor:pointer;width:100%}
+.res:active{background:rgba(143,227,218,.06)}
+.res .th{width:48px;height:48px;border-radius:6px;flex:none;background:#15151C center/cover;position:relative;box-shadow:0 0 0 1px rgba(255,255,255,.08)}
+.res .th.pl::after{content:"♫";position:absolute;right:-4px;bottom:-4px;width:18px;height:18px;border-radius:5px;
+  display:grid;place-items:center;font-size:11px;color:#06120F;background:var(--teal);box-shadow:0 0 0 2px #0C0C12}
 .res .tx{flex:1;min-width:0}
 .res b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .res small{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
-.res .kd{font:600 9px ui-monospace,Consolas,monospace;letter-spacing:.1em;color:var(--teal);flex:none}
+.res .kd{font:600 9px var(--mono);letter-spacing:.12em;color:var(--teal);flex:none}
 .sempty{color:var(--muted);font-size:13px;padding:10px 4px}
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 22px);transform:translateX(-50%) translateY(20px);
-  opacity:0;transition:.25s;background:rgba(28,24,50,.96);border:1px solid rgba(195,166,240,.35);
-  padding:11px 16px;border-radius:14px;font-size:14px;z-index:9;max-width:90vw}
+  opacity:0;transition:.25s;background:#0E0E15;border:1px solid rgba(143,227,218,.35);
+  padding:10px 14px;border-radius:8px;font:500 11px var(--mono);letter-spacing:.06em;z-index:9;max-width:90vw}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 .veil{position:fixed;inset:0;z-index:4;display:none;place-items:center;text-align:center;
-  background:rgba(7,6,13,.88);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);padding:30px}
+  background:rgba(7,7,10,.9);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);padding:30px}
 .veil.show{display:grid}
-.veil h2{margin:0 0 8px;font-size:20px}
+.veil h2{margin:0 0 8px;font:600 22px var(--disp)}
 .veil p{color:var(--muted);margin:0;line-height:1.5}
-.spin{width:44px;height:44px;margin:0 auto 18px;border-radius:50%;border:3px solid rgba(255,255,255,.1);
+.spin{width:40px;height:40px;margin:0 auto 18px;border-radius:50%;border:2px solid rgba(255,255,255,.08);
   border-top-color:var(--teal);animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
-<div class="bg"></div><div class="dots" id="dots"></div>
+<div class="bg"></div>
 <div class="wrap">
   <header>
     <svg viewBox="24 8 88 112"><defs><linearGradient id="g" x1="32" y1="112" x2="104" y2="16" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#8FE3DA"/><stop offset=".55" stop-color="#7F8BEA"/><stop offset="1" stop-color="#C3A6F0"/></linearGradient></defs><path d="M40 24V88Q40 104 56 104H96" fill="none" stroke="url(#g)" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/><circle cx="92" cy="40" r="10" fill="url(#g)"/></svg>
-    <div style="min-width:0"><h1>LUMINESCENT</h1><div class="ver" id="host">__HOST__</div></div>
+    <div style="min-width:0"><h1>luminescent</h1><div class="ver" id="host">__HOST__</div></div>
     <div class="pill" id="pill"><b></b><span id="pilltxt"></span></div>
     <div class="lang"><button id="l_fr">FR</button><button id="l_en">EN</button></div>
   </header>
@@ -4150,6 +5132,7 @@ input.vgain::-moz-range-thumb{background:var(--teal)}
   </nav>
 
   <section class="page" id="p_pc">
+  <div class="kick"><span class="lbl">01 — <span data-i="k_power"></span></span></div>
   <button class="power" id="power" aria-label="Power">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.6a8 8 0 1 0 11.4 0"/></svg>
   </button>
@@ -4158,8 +5141,7 @@ input.vgain::-moz-range-thumb{background:var(--teal)}
 
   <div class="card stats">
     <div class="stat"><span>GPU</span><b id="s_temp">—</b><small>°C</small></div>
-    <div class="stat tap" id="tgp"><span>TGP</span><b id="s_power">—</b><small>W</small>
-      <small class="hint" id="tgphint"></small></div>
+    <div class="stat tap" id="tgp"><span>TGP</span><b id="s_power">—</b><small>W</small></div>
     <div class="stat"><span data-i="st_up"></span><b id="s_up" style="font-size:18px">—</b></div>
     <div class="stat"><span data-i="st_leds"></span><b id="s_leds" style="font-size:18px">—</b></div>
   </div>
@@ -4170,18 +5152,20 @@ input.vgain::-moz-range-thumb{background:var(--teal)}
       <small id="c_detail">—</small></div>
   </div>
 
-  <div class="grid">
+  <div class="kick"><span class="lbl">02 — <span data-i="k_actions"></span></span></div>
+  <div class="grid" style="margin-top:0">
     <button class="act" data-a="restart" data-confirm="1"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></span><span><span data-i="a_restart"></span><small data-i="dbl"></small></span></button>
     <button class="act" data-a="bios" data-confirm="1"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg></span><span><span data-i="a_bios"></span><small data-i="dbl"></small></span></button>
     <button class="act" data-a="sleep" data-confirm="1"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/></svg></span><span><span data-i="a_sleep"></span><small data-i="dbl"></small></span></button>
     <button class="act" data-a="lock" id="lockbtn"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span><span id="locklbl"></span></button>
-    <button class="act wide" data-a="lights_toggle" id="ledbtn"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.4 1 2.5h6c0-1.1.4-1.9 1-2.5A6 6 0 0 0 12 3z"/></svg></span><span id="ledlbl"></span></button>
+    <button class="act wide" data-a="lights_toggle" id="ledbtn"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.4 1 2.5h6c0-1.1.4-1.9 1-2.5A6 6 0 0 0 12 3z"/></svg></span><span class="grow" id="ledlbl"></span><span class="sw" id="ledsw"><em></em><i></i></span></button>
   </div>
 
   <div class="wol card" id="wol"></div>
   </section>
 
   <section class="page" id="p_son">
+    <div class="kick"><span class="lbl">01 — <span data-i="k_music"></span></span><span class="lbl" id="k_app"></span></div>
     <div class="card mus" id="mus">
       <div class="mtop">
         <div class="art" id="m_art"></div>
@@ -4197,12 +5181,13 @@ input.vgain::-moz-range-thumb{background:var(--teal)}
         <div class="mseek"><input type="range" id="m_seek" min="0" max="100" step="0.5" value="0">
           <div class="mtimes"><span id="m_pos">0:00</span><span id="m_dur">0:00</span></div></div>
         <button class="mic fill" id="m_next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
-        <button class="mic" id="m_find" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+        <button class="mic find" id="m_find" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
       </div>
       <div class="mnote" id="m_note"></div>
     </div>
 
-    <div class="card vm off" id="vm">
+    <div class="kick"><span class="lbl">02 — <span data-i="k_speakers"></span></span></div>
+    <div class="card vm off" id="vm" style="margin-top:0">
       <div class="vhead">
         <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2"/><circle cx="12" cy="14" r="4"/><path d="M12 6h.01"/></svg></span>
         <div class="tt"><b id="v_name"></b><small id="v_dev">—</small></div>
@@ -4243,7 +5228,8 @@ const $ = id => document.getElementById(id);
 const store = {get(k, d) { try { return localStorage.getItem(k) || d; } catch (e) { return d; } },
                set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }};
 const I18N = {
- fr: {tab_pc: "PC", tab_son: "Son", connecting: "connexion…", online: "en ligne", offline: "hors ligne",
+ fr: {tab_pc: "PC", tab_son: "Son", k_power: "alimentation", k_actions: "actions",
+  k_music: "musique", k_speakers: "enceintes", connecting: "connexion…", online: "en ligne", offline: "hors ligne",
   badcode: "code refusé", p_off: "Éteindre le PC", p_again: "Appuie encore pour éteindre",
   force: "Forcer la fermeture des applis", st_up: "Allumé depuis", st_leds: "Éclairage",
   tgp_show: "touche pour le coût", tgp_hide: "touche pour masquer", on: "allumé", off: "éteint",
@@ -4273,7 +5259,8 @@ const I18N = {
   s_down: "Recherche indisponible : relance installer.bat sur le PC.", playlist: "PLAYLIST", song: "TITRE",
   v_name: "Enceintes", v_mute: "Couper les enceintes", v_unmute: "Rétablir le son des enceintes",
   v_off: "Voicemeeter n'est pas lancé sur le PC"},
- en: {tab_pc: "PC", tab_son: "Sound", connecting: "connecting…", online: "online", offline: "offline",
+ en: {tab_pc: "PC", tab_son: "Sound", k_power: "power", k_actions: "actions",
+  k_music: "music", k_speakers: "speakers", connecting: "connecting…", online: "online", offline: "offline",
   badcode: "code rejected", p_off: "Shut down the PC", p_again: "Tap again to shut down",
   force: "Force-close apps", st_up: "Up for", st_leds: "Lighting",
   tgp_show: "tap for cost", tgp_hide: "tap to hide", on: "on", off: "off",
@@ -4310,14 +5297,6 @@ const t = k => (I18N[lang] && I18N[lang][k]) || I18N.fr[k] || k;
 let ledsOn = null, locked = false, armTimer = null, armedEl = null, ending = false, last = null, pillKey = "connecting";
 let mac = MAC0;
 
-for (let i = 0; i < 26; i++) {
-  const d = document.createElement("i");
-  d.style.left = Math.random()*100 + "%"; d.style.top = Math.random()*100 + "%";
-  d.style.animationDelay = (Math.random()*6) + "s";
-  if (Math.random() < .5) d.style.background = "#C3A6F0";
-  $("dots").appendChild(d);
-}
-
 function toast(txt) {
   const el = $("toast"); el.textContent = txt; el.classList.add("show");
   clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("show"), 2600);
@@ -4341,8 +5320,7 @@ function applyLang() {
   $("l_fr").classList.toggle("on", lang === "fr"); $("l_en").classList.toggle("on", lang === "en");
   $("pilltxt").textContent = t(pillKey);
   if (!armedEl) $("plabel").textContent = t("p_off");
-  $("tgphint").textContent = t($("cost").classList.contains("open") ? "tgp_hide" : "tgp_show");
-  $("wol").innerHTML = t("wol").replace("MAC", "<span id='mac'></span>");
+  $("wol").innerHTML = t("wol").replace("MAC", "<span id='mac' class='mac' title='tap'></span>");
   $("mac").textContent = mac || t("mac_na");
   $("v_name").textContent = t("v_name");
   renderStatus(); renderMedia(); renderVm();
@@ -4369,6 +5347,8 @@ function renderStatus() {
                                   : t("lock") + "<small>" + t("lock_s") + "</small>";
   $("ledlbl").innerHTML = s.leds_on ? t("leds_on") + "<small>" + t("leds_on_s") + "</small>"
                                     : t("leds_off") + "<small>" + t("leds_off_s") + "</small>";
+  $("ledsw").classList.toggle("on", !!s.leds_on);
+  $("ledsw").querySelector("em").textContent = s.leds_on ? "ON" : "OFF";
   $("s_leds").textContent = s.devices ? (s.leds_on ? t("on") : t("off")) : t("no_rgb");
   if (s.gpu_wh != null) {
     const eur = s.gpu_cost;
@@ -4433,7 +5413,10 @@ $("power").onclick = async () => {
 
 document.querySelectorAll(".act").forEach(b => b.onclick = async () => {
   let a = b.dataset.a;
-  if (a === "lights_toggle") a = ledsOn ? "lights_off" : "lights_on";
+  if (a === "lights_toggle") {
+    a = ledsOn ? "lights_off" : "lights_on";
+    ledsOn = !ledsOn; if (last) { last.leds_on = ledsOn; renderStatus(); }
+  }
   if (b.dataset.confirm && armedEl !== b) { arm(b); return; }
   disarm();
   const ok = await send(a);
@@ -4445,11 +5428,8 @@ document.querySelectorAll(".act").forEach(b => b.onclick = async () => {
   setTimeout(status, 1200);
 });
 
-$("tgp").onclick = () => {
-  const open = $("cost").classList.toggle("open");
-  $("tgp").classList.toggle("on", open);
-  $("tgphint").textContent = t(open ? "tgp_hide" : "tgp_show");
-};
+$("tgp").onclick = () => { $("cost").classList.toggle("open"); };
+document.addEventListener("click", e => { if (e.target && e.target.id === "mac") e.target.classList.toggle("show"); });
 $("cost").onclick = () => $("tgp").onclick();
 
 /* ---------------- musique ---------------- */
@@ -4475,6 +5455,7 @@ function renderMedia() {
   if (!s) return;
   const has = !!s.available;
   $("m_app").textContent = has ? (s.app || "—") : "—";
+  $("k_app").textContent = has && s.playing ? "● live" : "";
   $("m_title").textContent = has ? (s.title || "—") : t("m_nothing");
   $("m_artist").textContent = has ? (s.artist || "") : t("m_hint");
   $("m_playic").innerHTML = has && s.playing ? ICON_PAUSE : ICON_PLAY;
@@ -4581,7 +5562,7 @@ $("m_seek").onchange = e => { const v = +e.target.value; seeking = false;
 setInterval(() => { if (tab === "son" && M && M.available && M.playing && !seeking) { const p = curPos(); $("m_pos").textContent = mmss(p); paintSeek(p, M.duration); } }, 500);
 
 /* ---------------- Voicemeeter ---------------- */
-let V = null, vSending = 0, vTimer = null, vDrag = false;
+let V = null, vSending = 0, vTimer = null, vDrag = false, vHold = 0;
 function paintGain(v) {
   const g = $("v_gain"); if (!vDrag) g.value = v;
   g.style.setProperty("--p", ((+g.value + 60) / 72 * 100) + "%");
@@ -4595,17 +5576,19 @@ function renderVm() {
   $("v_bus").textContent = ok ? s.label : "—";
   if (ok && s.gain != null) paintGain(s.gain);
   const vm = $("v_mute"); vm.classList.toggle("on", ok && s.mute);
-  vm.innerHTML = "<svg viewBox='0 0 24 24'>" + (ok && s.mute ? ICON_MUTED : ICON_VOL) + "</svg>" + t(ok && s.mute ? "v_unmute" : "v_mute");
+  vm.innerHTML = "<svg viewBox='0 0 24 24'>" + (ok && s.mute ? ICON_MUTED : ICON_VOL) + "</svg><span class='grow'>" +
+    t(ok && s.mute ? "v_unmute" : "v_mute") + "</span><span class='sw" + (ok && !s.mute ? " on" : "") + "'><em>" +
+    (ok && !s.mute ? "ON" : "OFF") + "</em><i></i></span>";
 }
 async function audio() {
-  try { const r = await api("/api/audio"); if (!r.ok) return; V = await r.json(); renderVm(); } catch (e) {}
+  try { const r = await api("/api/audio"); if (!r.ok || Date.now() < vHold) return; V = await r.json(); renderVm(); } catch (e) {}
 }
 async function vcmd(cmd, value) {
   vSending++;
   try {
     const r = await api("/api/audio", {cmd, value}); const s = await r.json();
     if (!r.ok) toast(s.error || t("refused"));
-    if (s.audio) { V = s.audio; if (!vDrag) renderVm(); }
+    if (s.audio && Date.now() > vHold) { V = s.audio; if (!vDrag) renderVm(); }
   } catch (e) { toast(t("unreachable")); }
   vSending--;
 }
@@ -4614,7 +5597,7 @@ $("v_gain").oninput = e => { vDrag = true; paintGain(+e.target.value);
 $("v_gain").onchange = e => { clearTimeout(vTimer); vDrag = false; vcmd("gain", +e.target.value); };
 $("v_minus").onclick = () => { if (V && V.gain != null) paintGain(V.gain = Math.max(-60, V.gain - 2)); vcmd("step", -2); };
 $("v_plus").onclick = () => { if (V && V.gain != null) paintGain(V.gain = Math.min(12, V.gain + 2)); vcmd("step", 2); };
-$("v_mute").onclick = () => vcmd("mute");
+$("v_mute").onclick = () => { if (V && V.available) { V.mute = !V.mute; renderVm(); } vHold = Date.now() + 1500; vcmd("mute"); };
 
 /* ---------------- démarrage ---------------- */
 applyLang(); setTab(tab === "son" ? "son" : "pc"); setPill("", "connecting");
@@ -5081,6 +6064,8 @@ class Voicemeeter:
         self.logged = False
         self.error = ""
         self.lock = threading.Lock()
+        self._pending = {}          # réglage envoyé : sa valeur, le temps que Voicemeeter l'applique
+        self._names = (0.0, None)   # noms des sorties, relus toutes les 20 s
 
     @staticmethod
     def _dll_path():
@@ -5153,6 +6138,9 @@ class Voicemeeter:
 
     def _get(self, name: str) -> float | None:
         import ctypes
+        held = self._pending.get(name)
+        if held and time.monotonic() < held[1]:
+            return held[0]
         v = ctypes.c_float()
         self.dll.VBVMR_IsParametersDirty()
         if self.dll.VBVMR_GetParameterFloat(name.encode("ascii"), ctypes.byref(v)) != 0:
@@ -5167,11 +6155,22 @@ class Voicemeeter:
         return buf.value
 
     def _buses(self, kind: int) -> list[dict]:
+        at, cached = self._names
+        if cached is not None and time.monotonic() - at < 20 and len(cached) == len(
+                self.BUS_NAMES.get(kind, [])):
+            return cached
         out = []
         for i, label in enumerate(self.BUS_NAMES.get(kind, [])):
             out.append({"index": i, "label": label,
                         "device": self._text(f"Bus[{i}].device.name")})
+        self._names = (time.monotonic(), out)
         return out
+
+    def _set(self, name: str, value: float) -> int:
+        rc = self.dll.VBVMR_SetParameterFloat(name.encode(), float(value))
+        if rc == 0:
+            self._pending[name] = (float(value), time.monotonic() + 0.8)
+        return rc
 
     def _target(self, kind: int, wanted) -> tuple[int, str, str]:
         buses = self._buses(kind)
@@ -5209,7 +6208,7 @@ class Voicemeeter:
             i, _label, _device = self._target(kind, wanted)
             if cmd == "mute":
                 cur = self._get(f"Bus[{i}].Mute") or 0.0
-                rc = self.dll.VBVMR_SetParameterFloat(f"Bus[{i}].Mute".encode(), 0.0 if cur else 1.0)
+                rc = self._set(f"Bus[{i}].Mute", 0.0 if cur else 1.0)
             elif cmd in ("gain", "step"):
                 try:
                     v = float(value)
@@ -5218,7 +6217,7 @@ class Voicemeeter:
                 if cmd == "step":
                     v += self._get(f"Bus[{i}].Gain") or 0.0
                 v = max(-60.0, min(12.0, v))
-                rc = self.dll.VBVMR_SetParameterFloat(f"Bus[{i}].Gain".encode(), round(v, 1))
+                rc = self._set(f"Bus[{i}].Gain", round(v, 1))
             else:
                 return False, "Commande inconnue."
             self.dll.VBVMR_IsParametersDirty()
@@ -5292,8 +6291,9 @@ class RemoteServer:
 
     def url(self) -> str:
         cfg = self.win.cfg.data
-        return (f"http://{local_ip()}:{cfg.get('remote_port', REMOTE_DEFAULT_PORT)}/"
-                f"?k={cfg.get('remote_token', '')}")
+        port = int(cfg.get("remote_port", REMOTE_DEFAULT_PORT))
+        host = local_ip() + ("" if port == 80 else f":{port}")
+        return f"http://{host}/?k={cfg.get('remote_token', '')}"
 
     def start(self):
         import http.server
@@ -5407,9 +6407,13 @@ class RemoteServer:
                 pass
 
             def _local(self) -> bool:
+                """Réseau local, ou réseau privé Tailscale (100.64.0.0/10) pour l'extérieur."""
                 try:
                     ip = ipaddress.ip_address(self.client_address[0])
-                    return ip.is_private or ip.is_loopback or ip.is_link_local
+                    if getattr(ip, "ipv4_mapped", None):
+                        ip = ip.ipv4_mapped
+                    return (ip.is_private or ip.is_loopback or ip.is_link_local or
+                            (ip.version == 4 and ip in ipaddress.ip_network("100.64.0.0/10")))
                 except ValueError:
                     return False
 
@@ -5434,7 +6438,20 @@ class RemoteServer:
                 if not self._local():
                     return self._send(403, "Réseau local uniquement.", "text/plain; charset=utf-8")
                 url = urlparse(self.path)
-                token = (parse_qs(url.query).get("k") or [""])[0] or self.headers.get("X-Token", "")
+                qtoken = (parse_qs(url.query).get("k") or [""])[0]
+                ctoken = ""
+                for part in (self.headers.get("Cookie") or "").split(";"):
+                    key, _, val = part.strip().partition("=")
+                    if key == "lum":
+                        ctoken = val
+                token = qtoken or self.headers.get("X-Token", "") or ctoken
+                if url.path.startswith("/fonts/"):
+                    name = url.path[len("/fonts/"):]
+                    font = FONTS_DIR / name
+                    if (name.endswith(".ttf") and ".." not in name
+                            and all(c.isalnum() or c in "-." for c in name) and font.is_file()):
+                        return self._send(200, font.read_bytes(), "font/ttf")
+                    return self._send(404, "")
                 if url.path == "/icon.png":
                     icon = ASSETS / "luminescent-icon-256.png"
                     if icon.exists():
@@ -5445,6 +6462,15 @@ class RemoteServer:
                                       "invalide</h1><p>Rescanne le QR code affiché dans "
                                       "Luminescent, onglet Téléphone.</p>",
                                       "text/html; charset=utf-8")
+                if url.path == "/" and qtoken:
+                    # mémorise le code dans un cookie puis affiche une adresse propre
+                    self.send_response(302)
+                    self.send_header("Set-Cookie", f"lum={token}; Path=/; Max-Age=31536000; "
+                                                   "SameSite=Strict; HttpOnly")
+                    self.send_header("Location", "/")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
                 if url.path == "/":
                     page = (REMOTE_PAGE.replace("__TOKEN__", token)
                             .replace("__HOST__", socket.gethostname())
@@ -5453,7 +6479,7 @@ class RemoteServer:
                 if url.path == "/manifest.webmanifest":
                     return self._json(200, {
                         "name": "Luminescent", "short_name": "Luminescent",
-                        "start_url": f"/?k={token}", "display": "standalone",
+                        "start_url": "/", "display": "standalone",
                         "background_color": "#07060D", "theme_color": "#07060D",
                         "icons": [{"src": "/icon.png", "sizes": "256x256", "type": "image/png"}]})
                 if url.path == "/api/status":
@@ -5601,6 +6627,12 @@ class RemoteDialog(QDialog):
         brow.addWidget(regen)
         brow.addStretch(1)
         bl.addLayout(brow)
+        self.short_url = QCheckBox("Adresse courte, sans « :8765 » (port 80)")
+        self.short_url.setChecked(int(cfg.get("remote_port", REMOTE_DEFAULT_PORT)) == 80)
+        self.short_url.setToolTip("Ensuite, reclique sur « Autoriser dans le pare-feu Windows » "
+                                  "et rescanne le QR code")
+        self.short_url.toggled.connect(self._short_toggled)
+        bl.addWidget(self.short_url)
         self.state = QLabel("")
         self.state.setWordWrap(True)
         bl.addWidget(self.state)
@@ -5742,6 +6774,24 @@ class RemoteDialog(QDialog):
         else:
             self.win.notify("Autorisation refusée : rien n'a été créé.", error=True)
 
+    def _short_toggled(self, on):
+        cfg = self.win.cfg
+        old = int(cfg.data.get("remote_port", REMOTE_DEFAULT_PORT))
+        cfg["remote_port"] = 80 if on else REMOTE_DEFAULT_PORT
+        if self.win.remote.running:
+            err = self.win.remote.start()
+            if err:
+                cfg["remote_port"] = old
+                self.win.remote.start()
+                self.short_url.blockSignals(True)
+                self.short_url.setChecked(old == 80)
+                self.short_url.blockSignals(False)
+                self.win.notify(f"Port {80 if on else REMOTE_DEFAULT_PORT} indisponible : {err}",
+                                error=True)
+        self._refresh()
+        self.win.notify("Adresse changée : reclique sur « Autoriser dans le pare-feu Windows », "
+                        "puis rescanne le QR code.")
+
     def _regen(self):
         import secrets
         self.win.cfg["remote_token"] = secrets.token_urlsafe(9)
@@ -5852,11 +6902,7 @@ class GlassRoot(QWidget):
         self.timer.timeout.connect(self.update)
 
     def set_running(self, on: bool):
-        if on and self.animated:
-            if not self.timer.isActive():
-                self.timer.start(90)
-        else:
-            self.timer.stop()
+        self.timer.stop()          # fond fixe : rien ne tourne en arrière-plan
 
     def _glow_rect(self, p):
         from PySide6.QtCore import QRect
@@ -5872,64 +6918,50 @@ class GlassRoot(QWidget):
             self.update(self._glow_rect(pos))
 
     def paintEvent(self, ev):
-        from PySide6.QtGui import QLinearGradient, QPainterPath, QPen
+        from PySide6.QtGui import QPainterPath
         qp = QPainter(self)
         qp.setRenderHint(QPainter.Antialiasing)
         r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-        radius = 0 if self.window().isMaximized() else 10
+        radius = 0 if self.window().isMaximized() else 12
         clip = QPainterPath()
         clip.addRoundedRect(r, radius, radius)
         qp.setClipPath(clip)
         qp.setClipRect(ev.rect(), Qt.IntersectClip)
         qp.setPen(Qt.NoPen)
-        qp.fillRect(r, QColor(7, 6, 13, self.alpha))
+        qp.fillRect(r, QColor(9, 9, 14, self.alpha))
         w, h = r.width(), r.height()
-        t = time.monotonic() - self.t0 if self.animated else 0.0
-        # lueurs d'ambiance, comme un éclairage de fond de vitrine
-        for (cx, cy, col, a) in ((0.08 + 0.03 * math.sin(t * 0.11), 0.35, (143, 227, 218), 46),
-                                 (0.92, 0.85 + 0.04 * math.cos(t * 0.09), (195, 166, 240), 40),
-                                 (0.55 + 0.05 * math.sin(t * 0.07), -0.1, (127, 139, 234), 30)):
-            g = QRadialGradient(QPointF(w * cx, h * cy), max(w, h) * 0.55)
+        for (cx, cy, col, a, k) in ((0.0, 0.0, (143, 227, 218), 30, 0.62),
+                                    (1.0, 1.0, (195, 166, 240), 28, 0.70)):
+            g = QRadialGradient(QPointF(w * cx, h * cy), max(w, h) * k)
             g.setColorAt(0, QColor(*col, a))
             g.setColorAt(1, QColor(*col, 0))
             qp.setBrush(g)
             qp.drawRect(r)
-        # particules lumineuses qui scintillent et dérivent lentement
-        for (px, py, size, ph, sp) in self.particles:
-            x = ((px + t * 0.004 * sp) % 1.0) * w
-            y = ((py - t * 0.006 * sp) % 1.0) * h
-            a = int(40 + 90 * (0.5 + 0.5 * math.sin(t * sp + ph)))
-            col = QColor(143, 227, 218, a) if px < 0.5 else QColor(195, 166, 240, a)
-            qp.setBrush(col)
-            qp.drawEllipse(QPointF(x, y), size, size)
-        # halo du curseur : sa teinte glisse du turquoise à la lavande selon la position
+        # grille fine de 32 px, seulement là où il faut redessiner
+        qp.setRenderHint(QPainter.Antialiasing, False)
+        qp.setPen(QPen(QColor(255, 255, 255, 7), 1))
+        er = ev.rect()
+        x = (er.left() // 32) * 32
+        while x <= er.right():
+            qp.drawLine(x, er.top(), x, er.bottom())
+            x += 32
+        y = (er.top() // 32) * 32
+        while y <= er.bottom():
+            qp.drawLine(er.left(), y, er.right(), y)
+            y += 32
+        qp.setRenderHint(QPainter.Antialiasing, True)
+        qp.setPen(Qt.NoPen)
         if self.cursor is not None:
-            k = min(1.0, max(0.0, self.cursor.x() / max(1.0, w)))
-            c = QColor.fromRgbF(0.56 + 0.2 * k, 0.89 - 0.24 * k, 0.85 + 0.09 * k)
             g = QRadialGradient(QPointF(self.cursor), self.GLOW_R)
-            c.setAlpha(42)
-            g.setColorAt(0, c)
-            c.setAlpha(14)
-            g.setColorAt(0.45, c)
-            c.setAlpha(0)
-            g.setColorAt(1, c)
+            g.setColorAt(0, QColor(143, 227, 218, 22))
+            g.setColorAt(0.5, QColor(143, 227, 218, 7))
+            g.setColorAt(1, QColor(143, 227, 218, 0))
             qp.setBrush(g)
             qp.drawEllipse(QPointF(self.cursor), self.GLOW_R, self.GLOW_R)
-        # liseré lumineux qui glisse sous la barre de titre
-        pos = (t * 0.08) % 1.4 - 0.2
-        line = QLinearGradient(0, 0, w, 0)
-        for stop, a in ((max(0.0, pos - 0.2), 0), (min(1.0, max(0.0, pos)), 150),
-                        (min(1.0, pos + 0.2), 0)):
-            line.setColorAt(stop, QColor(143, 227, 218, a))
-        qp.setBrush(line)
-        qp.drawRect(QRectF(0, 46, w, 1))
+        qp.fillRect(QRectF(0, 46, w, 1), QColor(255, 255, 255, 16))
         qp.setClipping(False)
-        edge = QLinearGradient(0, 0, w, h)
-        edge.setColorAt(0, QColor(143, 227, 218, 70))
-        edge.setColorAt(0.5, QColor(127, 139, 234, 30))
-        edge.setColorAt(1, QColor(195, 166, 240, 60))
         qp.setBrush(Qt.NoBrush)
-        qp.setPen(QPen(edge, 1))
+        qp.setPen(QPen(QColor(255, 255, 255, 26), 1))
         qp.drawRoundedRect(r, radius, radius)
         qp.end()
 
@@ -5984,25 +7016,38 @@ class TitleBar(QWidget):
         logo = QLabel()
         mark = ASSETS / "luminescent-mark.svg"
         if mark.exists():
-            logo.setPixmap(QIcon(str(mark)).pixmap(18, 23))
+            logo.setPixmap(QIcon(str(mark)).pixmap(16, 20))
         lay.addWidget(logo)
-        name = QLabel(APP_NAME)
-        name.setObjectName("titleName")
-        ver = QLabel(APP_VERSION)
-        ver.setObjectName("titleVersion")
+        name = QLabel("luminescent")
+        name.setStyleSheet("color: #ECE9F8; background: transparent;")
+        name.setFont(display_font(11.5, QFont.Weight.DemiBold))
         lay.addWidget(name)
+        ver = mono_label(f"v{APP_VERSION}", MUTED, 7.2, upper=False)
+        ver.setObjectName("verChip")
         lay.addWidget(ver)
+        lay.addSpacing(12)
+        self.crumb = mono_label("", MUTED, 7.6)
+        lay.addWidget(self.crumb)
         lay.addStretch(1)
-        for text, tip, obj, slot in (("–", "Réduire", "winBtn", win.showMinimized),
-                                     ("▢", "Agrandir", "winBtn", self.toggle_max),
-                                     ("✕", "Fermer", "winClose", win.close)):
+        win.conn_label = StatusPill()
+        win.conn_label.setText(tr("Connexion…"))
+        lay.addWidget(win.conn_label)
+        lay.addSpacing(6)
+        lay.addWidget(LangToggle(win))
+        lay.addSpacing(6)
+        for text, tip, obj, slot in (("–", tr("Réduire"), "winBtn", win.showMinimized),
+                                     ("▢", tr("Agrandir"), "winBtn", self.toggle_max),
+                                     ("✕", tr("Fermer"), "winClose", win.close)):
             b = QPushButton(text)
             b.setObjectName(obj)
             b.setToolTip(tip)
-            b.setFixedSize(40, 30)
+            b.setFixedSize(36, 28)
             b.setFocusPolicy(Qt.NoFocus)
             b.clicked.connect(slot)
             lay.addWidget(b)
+
+    def set_crumb(self, text: str):
+        self.crumb.setText(("/ " + text).upper() if text else "")
 
     def toggle_max(self):
         self.win.showNormal() if self.win.isMaximized() else self.win.showMaximized()
@@ -6024,6 +7069,8 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.cfg = Config()
+        global LANG
+        LANG = self.cfg.data.get("lang") if self.cfg.data.get("lang") in ("fr", "en") else "fr"
         self.backend = Backend(self.cfg)
         self.engine = EffectEngine(lambda msg: self.notify(msg, error=True))
         self.device_signature = None
@@ -6044,7 +7091,8 @@ class MainWindow(QMainWindow):
         shell = QVBoxLayout(self.glass)
         shell.setContentsMargins(1, 1, 1, 1)
         shell.setSpacing(0)
-        shell.addWidget(TitleBar(self))
+        self.titlebar = TitleBar(self)
+        shell.addWidget(self.titlebar)
         body = QWidget()
         shell.addWidget(body, 1)
         outer = QHBoxLayout(body)
@@ -6053,32 +7101,39 @@ class MainWindow(QMainWindow):
 
         side = QFrame()
         side.setObjectName("side")
-        side.setFixedWidth(280)
+        side.setFixedWidth(256)
         sl = QVBoxLayout(side)
-        sl.setContentsMargins(16, 18, 16, 16)
-        sl.setSpacing(10)
-        self.conn_label = QLabel("Connexion…")
-        self.conn_label.setObjectName("hint")
-        self.conn_label.setWordWrap(True)
-        sl.addWidget(self.conn_label)
+        sl.setContentsMargins(10, 12, 10, 12)
+        sl.setSpacing(2)
         self.nav = QListWidget()
         self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.nav.setTextElideMode(Qt.ElideRight)
-        self.nav.setWordWrap(True)
         self.nav.setObjectName("nav")
+        self.nav.setItemDelegate(NavDelegate(self.nav))
+        self.nav.setMouseTracking(True)
+        self.nav.setUniformItemSizes(False)
         self.nav.currentRowChanged.connect(self._nav_changed)
         sl.addWidget(self.nav, 1)
-        for text, slot, primary in (
-            ("Redétecter le matériel", self.rescan, False),
-            ("Profils", self.open_profiles, False),
-            ("Réglages", self.open_settings, False),
-            ("Téléphone", self.open_remote, False),
-            ("Mettre à jour", self.check_update, False),
-            ("Tout éteindre", self.all_off, False),
+        sep = QFrame()
+        sep.setObjectName("sideSep")
+        sep.setFixedHeight(1)
+        sl.addWidget(sep)
+        sl.addSpacing(6)
+        self.side_rows = {}
+        for key, text, hint, slot, danger in (
+            ("profiles", tr("Profils"), "CTRL P", self.open_profiles, False),
+            ("phone", tr("Téléphone"), "", self.open_remote, False),
+            ("rescan", tr("Redétecter"), "F5", self.rescan, False),
+            ("settings", tr("Réglages"), "", self.open_settings, False),
+            ("update", tr("Mettre à jour"), f"v{APP_VERSION}", self.check_update, False),
+            ("off", tr("Tout éteindre"), "", self.all_off, True),
         ):
-            b = QPushButton(text)
+            b = SideRow(text, hint, danger=danger)
             b.clicked.connect(slot)
             sl.addWidget(b)
+            self.side_rows[key] = b
+        for seq, slot in (("F5", self.rescan), ("Ctrl+P", self.open_profiles)):
+            sc = QShortcut(QKeySequence(seq), self)
+            sc.activated.connect(slot)
         outer.addWidget(side)
 
         self.stack = QStackedWidget()
@@ -6170,9 +7225,7 @@ class MainWindow(QMainWindow):
     # --- apparence ---
     def set_accent(self, color: QColor):
         """La palette reste fixe ; seule la pastille de la navigation suit la couleur."""
-        item = self.nav.item(0) if hasattr(self, "nav") else None
-        if item is not None and item.data(Qt.UserRole) == "__global__":
-            item.setIcon(glyph_icon("\ue790", color.name()))
+        return
 
     def notify(self, msg, error=False):
         self.message.setStyleSheet(f"color: {ERR if error else GRAPHITE};")
@@ -6183,17 +7236,15 @@ class MainWindow(QMainWindow):
         w = QWidget()
         lay = QVBoxLayout(w)
         lay.setContentsMargins(40, 40, 40, 40)
-        t = QLabel("En attente d'OpenRGB")
-        t.setObjectName("pageTitle")
-        lay.addWidget(t)
-        self.empty_text = QLabel(
+        lay.addLayout(page_header("01 — OpenRGB", tr("En attente d'OpenRGB")))
+        self.empty_text = QLabel(tr(
             "L'appli pilote l'éclairage à travers le serveur d'OpenRGB. Ouvre OpenRGB, "
             "onglet « SDK Server », puis clique sur « Start Server ». Tu peux aussi "
             "indiquer l'emplacement d'OpenRGB.exe dans Réglages pour qu'il soit lancé "
-            "automatiquement.")
+            "automatiquement."))
         self.empty_text.setWordWrap(True)
         lay.addWidget(self.empty_text)
-        retry = QPushButton("Réessayer la connexion")
+        retry = QPushButton(tr("Réessayer la connexion"))
         retry.setObjectName("primary")
         retry.clicked.connect(self.start_connection)
         lay.addWidget(retry, 0, Qt.AlignLeft)
@@ -6211,9 +7262,9 @@ class MainWindow(QMainWindow):
         if not self.backend.server_up() and self.cfg["auto_launch"]:
             if openrgb_services():
                 # OpenRGB est installé en service : ne pas lancer une 2e instance.
-                self.conn_label.setText("Attente du service OpenRGB…")
+                self.conn_label.setText(tr("Attente du service OpenRGB…"))
             elif self.backend.launch_openrgb():
-                self.conn_label.setText("Démarrage d'OpenRGB…")
+                self.conn_label.setText(tr("Démarrage d'OpenRGB…"))
         self._try_connect()
 
     def _try_connect(self):
@@ -6226,7 +7277,7 @@ class MainWindow(QMainWindow):
                 self._on_connected()
                 return
             except Exception as exc:
-                self.conn_label.setText(f"Connexion refusée : {exc}")
+                self.conn_label.setText(f"{tr('Connexion refusée')} : {exc}")
         # Au démarrage de Windows, le service OpenRGB peut mettre une à deux minutes :
         # on réessaie toutes les 1,5 s pendant 90 s, puis toutes les 10 s, sans fin.
         if self._connect_tries == 1:
@@ -6235,12 +7286,12 @@ class MainWindow(QMainWindow):
         if self._connect_tries == 60:
             self.reload_ui()
             LOG.warning("OpenRGB toujours absent après 90 s, nouvel essai toutes les 10 s")
-        self.conn_label.setText(f"Attente du serveur OpenRGB… ({self._connect_tries})")
+        self.conn_label.setText(f"{tr('Attente du serveur OpenRGB…')} ({self._connect_tries})")
         QTimer.singleShot(delay, self._try_connect)
 
     def _on_connected(self):
         LOG.info("Connecté à OpenRGB, attente de la fin de la détection du matériel")
-        self.conn_label.setText("Connecté, détection du matériel…")
+        self.conn_label.setText(tr("Connecté, détection du matériel…"))
         self._settle_prev, self._settle_count, self._settle_t0 = None, 0, time.monotonic()
         self._settle()
 
@@ -6258,7 +7309,7 @@ class MainWindow(QMainWindow):
         if self._settle_count < 1 and time.monotonic() - self._settle_t0 < 120:
             QTimer.singleShot(3000, self._settle)
             return
-        self.conn_label.setText("Connecté à OpenRGB")
+        self.conn_label.setText(tr("Connecté à OpenRGB"))
         LOG.info("Matériel prêt : %s", ", ".join(d.name for d in self.backend.devices) or "aucun")
         self.seen_devices = {d.name for d in self.backend.devices}
         self.reapply_zone_sizes()
@@ -6362,7 +7413,7 @@ class MainWindow(QMainWindow):
         except Exception:
             self.poll.stop()
             self.backend.disconnect()
-            self.conn_label.setText("Connexion perdue. Nouvelle tentative…")
+            self.conn_label.setText(tr("Connexion perdue. Nouvelle tentative…"))
             LOG.warning("Connexion à OpenRGB perdue")
             self.start_connection()
             return
@@ -6409,37 +7460,43 @@ class MainWindow(QMainWindow):
         self.nav.clear()
         self.pages = {}
 
-        def add(widget, icon, label, key):
+        def add(widget, label, key, num=None, meta=None, head=None, on=True):
             self.stack.addWidget(widget)
-            it = QListWidgetItem(icon, label)
+            it = QListWidgetItem(label)
             it.setData(Qt.UserRole, key)
+            it.setData(NavDelegate.META, meta)
+            it.setData(NavDelegate.NUM, num)
+            it.setData(NavDelegate.HEAD, head)
+            it.setData(NavDelegate.ON, on)
             self.nav.addItem(it)
             return self.nav.count() - 1
 
         select_row = 0
         if devices:
             self.global_page.rebuild_targets(devices)
-            add(self.global_scroll,
-                glyph_icon("\ue790", self.global_page.color_buttons[0].color().name()),
-                "Tout l'éclairage", "__global__")
+            add(self.global_scroll, tr("Tout l'éclairage"), "__global__", num="01",
+                head=tr("// vue"))
         else:
             self.global_page.rebuild_targets([])
-            label = "Bus libéré pour l'écran" if self.bus_free else "Aucun appareil"
-            add(self.empty_page, glyph_icon("\ue946", STEEL), label, None)
+            label = tr("Bus libéré pour l'écran") if self.bus_free else tr("Aucun appareil")
+            add(self.empty_page, label, None, num="01", head=tr("// vue"))
 
         self.global_page.refresh_tiles()
-        row = add(self.lcd_scroll, glyph_icon("\ue7f4", LAV), "Écran LCD", "__lcd__")
+        row = add(self.lcd_scroll, tr("Écran LCD"), "__lcd__", num="02")
         if current == "__lcd__":
             select_row = row
 
-        for d in devices:
+        for i, d in enumerate(devices):
             n = len(d.leds)
-            label = (f"{short_name(d.name)}\n{TYPE_LABELS.get(type_name(d), 'Appareil')}, "
-                     f"{n} LED{'s' if n > 1 else ''}")
-            row = add(scroll_page(DevicePage(self, d)),
-                      glyph_icon("\ue772", TEAL if n else STEEL), label, d.name)
+            meta = (f"{tr(TYPE_LABELS.get(type_name(d), 'Appareil'))} · "
+                    f"{n} LED{'S' if n > 1 else ''}")
+            row = add(scroll_page(DevicePage(self, d)), short_name(d.name), d.name,
+                      meta=meta, head=tr("// appareils") if i == 0 else None, on=bool(n))
             if d.name == current:
                 select_row = row
+        if devices and self.backend.client:
+            leds = sum(len(d.leds) for d in devices)
+            self.conn_label.setText(f"OpenRGB · {leds} LEDs", "ok")
         self.nav.blockSignals(False)
         self.nav.setCurrentRow(select_row)
         self.stack.setCurrentIndex(select_row)
@@ -6496,6 +7553,9 @@ class MainWindow(QMainWindow):
     def _nav_changed(self, row):
         if 0 <= row < self.stack.count():
             self.stack.setCurrentIndex(row)
+            it = self.nav.item(row)
+            if it is not None and hasattr(self, "titlebar"):
+                self.titlebar.set_crumb(it.text())
 
     def engine_release(self, dev):
         """Arrête l'animation si elle pilote cet appareil."""
@@ -6698,12 +7758,25 @@ class MainWindow(QMainWindow):
 
     # --- télécommande depuis le téléphone ---
     def apply_remote(self) -> str:
+        err = ""
         if self.cfg.data.get("remote_enabled") and self.cfg.data.get("remote_token"):
             if not self.remote.running:
-                return self.remote.start()
-            return ""
-        self.remote.stop()
-        return ""
+                err = self.remote.start()
+        else:
+            self.remote.stop()
+        row = getattr(self, "side_rows", {}).get("phone")
+        if row is not None:
+            on = self.remote.running
+            row.set_hint("● " + tr("actif") if on else "off", OK if on else MUTED)
+        return err
+
+    def set_language(self, code: str):
+        """FR / EN : enregistre le choix et relance l'appli pour tout redessiner."""
+        if code == LANG or code not in ("fr", "en"):
+            return
+        self.cfg["lang"] = code
+        self.notify(tr("Redémarrage pour changer de langue…"))
+        QTimer.singleShot(500, self._restart_app)
 
     def open_remote(self):
         RemoteDialog(self).exec()
@@ -6936,109 +8009,114 @@ class MainWindow(QMainWindow):
 # Style
 # --------------------------------------------------------------------------
 
-def build_qss(accent: str = PERI, accent_text: str = "#0F0C1A") -> str:
-    grad = f"qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {TEAL}, stop:0.5 {PERI}, stop:1 {LAV})"
-    soft = ("qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 rgba(143,227,218,0.22), "
-            "stop:1 rgba(195,166,240,0.22))")
-    mono = '"Cascadia Mono", "Cascadia Code", "Consolas"'
+def build_qss(accent: str = PERI, accent_text: str = "#06120F") -> str:
+    """Feuille de style « Signal » : noir profond, filets fins, une couleur d'accent."""
+    mono = MONO_STACK
+    disp = DISPLAY_STACK
     return f"""
-    QWidget {{ font-family: "Segoe UI Variable Text", "Segoe UI"; font-size: 10pt;
-               color: {TEXT}; }}
+    QWidget {{ color: {TEXT}; }}
     QMainWindow, #root, QScrollArea, QScrollArea > QWidget > QWidget,
     QStackedWidget, QStatusBar {{ background: transparent; }}
-    QDialog, QMessageBox, QInputDialog, QFileDialog {{ background: #15122A; }}
-    QToolTip {{ background: #1C1832; color: {TEXT}; border: 1px solid rgba(195,166,240,0.35);
-                padding: 6px 9px; border-radius: 8px; }}
-    #mono, #toast {{ font-family: {mono}; font-size: 9pt; }}
-    #monoHint {{ font-family: {mono}; font-size: 8.5pt; color: {MUTED}; }}
-    #titleName {{ font-family: "Bahnschrift"; font-size: 11pt; font-weight: 600;
-                  letter-spacing: 1.5px; }}
-    #titleVersion {{ font-family: {mono}; color: {MUTED}; font-size: 8.5pt; }}
+    QDialog, QMessageBox, QInputDialog, QFileDialog {{ background: #0C0C12; }}
+    QToolTip {{ background: #111118; color: {TEXT}; border: 1px solid rgba(143,227,218,0.35);
+                padding: 6px 9px; border-radius: 6px; }}
+    #mono, #toast {{ font-family: {mono}; font-size: 8.5pt; }}
+    #monoHint {{ font-family: {mono}; font-size: 8pt; color: {MUTED}; }}
+    #verChip {{ border: 1px solid rgba(255,255,255,0.12); border-radius: 5px; padding: 1px 6px; }}
+    #statusPill {{ border: 1px solid rgba(255,255,255,0.09); border-radius: 12px;
+                   background: rgba(255,255,255,0.025); }}
+    #langToggle {{ border: 1px solid rgba(255,255,255,0.10); border-radius: 7px;
+                   background: rgba(0,0,0,0.30); }}
+    QPushButton#langBtn {{ background: transparent; border: none; border-radius: 5px;
+                   padding: 3px 8px; color: {MUTED}; min-height: 0; }}
+    QPushButton#langBtn:hover {{ color: white; background: transparent; border: none; }}
+    QPushButton#langBtn:checked {{ background: rgba(143,227,218,0.16); color: {TEAL};
+                   border: 1px solid rgba(143,227,218,0.45); }}
     QPushButton#winBtn, QPushButton#winClose {{ background: transparent; border: none;
-                  border-radius: 8px; padding: 0; color: {MUTED}; font-size: 11pt; }}
-    QPushButton#winBtn:hover {{ background: rgba(255,255,255,0.08); color: {TEXT}; }}
+                  border-radius: 6px; padding: 0; color: {MUTED}; font-size: 10pt; }}
+    QPushButton#winBtn:hover {{ background: rgba(255,255,255,0.07); color: {TEXT}; }}
     QPushButton#winClose:hover {{ background: rgba(240,98,126,0.85); color: white; }}
-    #side {{ background: rgba(255,255,255,0.018);
-             border-right: 1px solid rgba(255,255,255,0.06); }}
-    #pageTitle {{ font-family: "Bahnschrift"; font-size: 25pt; font-weight: 700;
-                  letter-spacing: 0.3px; color: white; }}
-    #sectionTitle {{ font-family: "Bahnschrift"; font-size: 12pt; font-weight: 600;
-                     color: {TEAL}; }}
+    #side {{ background: rgba(255,255,255,0.012);
+             border-right: 1px solid rgba(255,255,255,0.07); }}
+    #sideSep {{ background: rgba(255,255,255,0.07); border: none; }}
+    #pageTitle {{ font-family: {disp}; font-size: 28pt; font-weight: 600; color: white; }}
+    #subtitle {{ color: #A7A2BF; font-size: 10.5pt; }}
     #card {{ background: transparent; border: none; }}
-    #tileTitle {{ font-family: "Bahnschrift"; font-size: 10.5pt; font-weight: 600;
-                  color: {TEAL}; }}
-    #tileValue {{ font-family: "Bahnschrift"; font-size: 17pt; font-weight: 700;
-                  color: white; }}
-    #colHead {{ font-family: {mono}; color: {MUTED}; font-size: 8.5pt; }}
     #hint {{ color: {MUTED}; }}
-    #section {{ background: rgba(255,255,255,0.032); border: 1px solid rgba(255,255,255,0.075);
-                border-radius: 16px; }}
-    #popupCard {{ background: rgba(22,18,38,0.97); border: 1px solid rgba(195,166,240,0.32);
-                  border-radius: 16px; }}
+    #popupCard {{ background: rgba(12,12,18,0.98); border: 1px solid rgba(143,227,218,0.30);
+                  border-radius: 12px; }}
     #nav {{ background: transparent; border: none; outline: none; }}
-    #nav::item {{ padding: 10px 10px; border-radius: 10px; margin: 2px 0; color: {TEXT};
-                  border: 1px solid transparent; }}
-    #nav::item:selected {{ background: {soft}; color: {TEXT};
-                           border: 1px solid rgba(195,166,240,0.35); }}
-    #nav::item:hover:!selected {{ background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-                         stop:0 rgba(143,227,218,0.10), stop:1 rgba(195,166,240,0.04));
-                         border: 1px solid rgba(143,227,218,0.18); }}
-    QPushButton {{ background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.10);
-                   border-radius: 10px; padding: 8px 16px; }}
-    QPushButton:hover {{ background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-                         stop:0 rgba(143,227,218,0.16), stop:1 rgba(195,166,240,0.18));
-                         border: 1px solid rgba(195,166,240,0.55); color: white; }}
-    QPushButton:pressed {{ background: rgba(127,139,234,0.10); }}
-    QPushButton:focus {{ border: 1px solid {LAV}; }}
-    QPushButton:disabled {{ color: rgba(236,233,248,0.30); background: rgba(255,255,255,0.02);
+    #nav::item {{ background: transparent; border: none; }}
+    QPushButton#sideRow {{ background: transparent; border: none; border-radius: 8px;
+                   padding: 0; text-align: left; }}
+    QPushButton#sideRow:hover {{ background: rgba(255,255,255,0.045); border: none; }}
+    QPushButton#sideRow:pressed {{ background: rgba(143,227,218,0.08); }}
+    QPushButton {{ background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.13);
+                   border-radius: 8px; padding: 8px 16px; min-height: 22px; }}
+    QPushButton:hover {{ background: rgba(143,227,218,0.06);
+                         border: 1px solid rgba(143,227,218,0.55); color: white; }}
+    QPushButton:pressed {{ background: rgba(143,227,218,0.12); }}
+    QPushButton:focus {{ border: 1px solid rgba(143,227,218,0.70); }}
+    QPushButton:disabled {{ color: rgba(236,233,248,0.30); background: rgba(255,255,255,0.015);
                             border-color: rgba(255,255,255,0.05); }}
-    QPushButton#primary {{ background: {grad}; color: {accent_text}; font-weight: 600;
-                           border: 1px solid rgba(255,255,255,0.28); }}
-    QPushButton#primary:hover {{ border: 1px solid rgba(255,255,255,0.75); }}
-    QPushButton#primary:pressed {{ border: 1px solid rgba(255,255,255,0.35); }}
-    QPushButton#primary:disabled {{ background: rgba(127,139,234,0.14);
+    QPushButton#primary {{ background: {TEAL}; color: {accent_text}; font-weight: 600;
+                           border: 1px solid rgba(143,227,218,0.45); }}
+    QPushButton#primary:hover {{ background: #A9F0E8; border: 1px solid rgba(255,255,255,0.65); }}
+    QPushButton#primary:pressed {{ background: #7FD4CB; }}
+    QPushButton#primary:disabled {{ background: rgba(143,227,218,0.14);
                                     color: rgba(236,233,248,0.38);
                                     border: 1px solid rgba(255,255,255,0.06); }}
-    QPushButton#pill {{ border-radius: 14px; padding: 6px 14px; font-size: 9.5pt; }}
-    QPushButton#pill:checked {{ background: {grad}; color: {accent_text}; font-weight: 600;
-                                border: 1px solid rgba(255,255,255,0.35); }}
-    QComboBox, QSpinBox, QLineEdit {{ background: rgba(8,6,16,0.38);
-                   border: 1px solid rgba(255,255,255,0.10); border-radius: 9px;
+    QPushButton#danger {{ background: transparent; color: #C9C5DD;
+                          border: 1px solid rgba(255,255,255,0.13); }}
+    QPushButton#danger:hover {{ color: {ERR}; border: 1px solid rgba(243,139,160,0.60);
+                                background: rgba(243,139,160,0.07); }}
+    QPushButton#addSwatch {{ background: transparent; border: 1px dashed rgba(255,255,255,0.24);
+                             border-radius: 12px; color: {MUTED}; font-size: 15pt; padding: 0; }}
+    QPushButton#addSwatch:hover {{ border: 1px dashed {TEAL}; color: {TEAL};
+                                   background: rgba(143,227,218,0.05); }}
+    QPushButton#linkBtn {{ background: transparent; border: none; padding: 2px 0;
+                           color: {MUTED}; font-family: {mono}; font-size: 8pt; text-align: left; }}
+    QPushButton#linkBtn:hover {{ color: {TEAL}; background: transparent; border: none; }}
+    QPushButton#pill {{ border-radius: 8px; padding: 6px 13px; font-size: 9.5pt; }}
+    QPushButton#pill:checked {{ background: rgba(143,227,218,0.12); color: white; font-weight: 600;
+                                border: 1px solid rgba(143,227,218,0.70); }}
+    QComboBox, QSpinBox, QDoubleSpinBox, QLineEdit {{ background: rgba(0,0,0,0.30);
+                   border: 1px solid rgba(255,255,255,0.11); border-radius: 8px;
                    padding: 6px 9px; min-height: 22px; selection-background-color: {PERI}; }}
-    QComboBox:hover, QSpinBox:hover, QLineEdit:hover {{ border: 1px solid rgba(195,166,240,0.35); }}
-    QComboBox:focus, QSpinBox:focus, QLineEdit:focus {{ border: 1px solid {LAV}; }}
+    QComboBox:hover, QSpinBox:hover, QDoubleSpinBox:hover, QLineEdit:hover {{
+                   border: 1px solid rgba(143,227,218,0.40); }}
+    QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus, QLineEdit:focus {{
+                   border: 1px solid {TEAL}; }}
     QComboBox::drop-down {{ border: none; width: 24px; }}
-    QComboBox QAbstractItemView {{ background: #1A1630; border: 1px solid rgba(195,166,240,0.30);
-                   border-radius: 8px; selection-background-color: rgba(127,139,234,0.35);
+    QComboBox QAbstractItemView {{ background: #111118; border: 1px solid rgba(143,227,218,0.30);
+                   border-radius: 8px; selection-background-color: rgba(143,227,218,0.18);
                    outline: none; padding: 4px; }}
-    QSpinBox::up-button, QSpinBox::down-button {{ width: 18px; border: none;
-                   background: transparent; }}
-    QSlider::groove:horizontal {{ height: 4px; background: rgba(255,255,255,0.09);
+    QSpinBox::up-button, QSpinBox::down-button, QDoubleSpinBox::up-button,
+    QDoubleSpinBox::down-button {{ width: 18px; border: none; background: transparent; }}
+    QSlider::groove:horizontal {{ height: 2px; background: rgba(255,255,255,0.10); }}
+    QSlider::sub-page:horizontal {{ background: {TEAL}; }}
+    QSlider::handle:horizontal {{ background: white; width: 4px; height: 14px; margin: -6px 0;
                                   border-radius: 2px; }}
-    QSlider::sub-page:horizontal {{ background: {grad}; border-radius: 2px; }}
-    QSlider::handle:horizontal {{ background: {TEXT}; border: 3px solid {PERI};
-                   width: 10px; height: 10px; margin: -6px 0; border-radius: 8px; }}
-    QSlider::handle:horizontal:hover {{ border: 3px solid {LAV}; }}
     QCheckBox {{ spacing: 9px; padding: 2px 0; }}
     QCheckBox:hover {{ color: white; }}
-    QCheckBox::indicator {{ width: 17px; height: 17px; border-radius: 6px;
-                            border: 1px solid rgba(255,255,255,0.20); background: rgba(8,6,16,0.35); }}
-    QCheckBox::indicator:hover {{ border: 1px solid {LAV}; }}
-    QCheckBox::indicator:checked {{ background: {grad}; border: 1px solid rgba(255,255,255,0.35); }}
-    QProgressBar {{ background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08);
-                    border-radius: 9px; min-height: 18px; text-align: center; color: {TEXT};
-                    font-family: {mono}; font-size: 8.5pt; }}
-    QProgressBar::chunk {{ background: {grad}; border-radius: 8px; }}
+    QCheckBox::indicator {{ width: 16px; height: 16px; border-radius: 4px;
+                            border: 1px solid rgba(255,255,255,0.24); background: rgba(0,0,0,0.35); }}
+    QCheckBox::indicator:hover {{ border: 1px solid {TEAL}; }}
+    QCheckBox::indicator:checked {{ background: {TEAL}; border: 1px solid rgba(143,227,218,0.8); }}
+    QProgressBar {{ background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+                    border-radius: 6px; min-height: 16px; text-align: center; color: {TEXT};
+                    font-family: {mono}; font-size: 8pt; }}
+    QProgressBar::chunk {{ background: {TEAL}; border-radius: 5px; }}
     QScrollBar:vertical {{ background: transparent; width: 8px; margin: 6px 2px; }}
-    QScrollBar::handle:vertical {{ background: rgba(195,166,240,0.22); border-radius: 3px;
+    QScrollBar::handle:vertical {{ background: rgba(255,255,255,0.12); border-radius: 3px;
                                    min-height: 30px; }}
-    QScrollBar::handle:vertical:hover {{ background: rgba(195,166,240,0.40); }}
+    QScrollBar::handle:vertical:hover {{ background: rgba(143,227,218,0.45); }}
     QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; width: 0; }}
     QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
-    QMenu {{ background: #1A1630; border: 1px solid rgba(195,166,240,0.30); border-radius: 10px;
+    QMenu {{ background: #111118; border: 1px solid rgba(143,227,218,0.28); border-radius: 8px;
              padding: 5px; }}
-    QMenu::item {{ padding: 7px 18px; border-radius: 6px; }}
-    QMenu::item:selected {{ background: rgba(127,139,234,0.30); }}
+    QMenu::item {{ padding: 7px 18px; border-radius: 5px; }}
+    QMenu::item:selected {{ background: rgba(143,227,218,0.16); }}
     #toast {{ padding: 2px 0; color: {MUTED}; }}
     #footer {{ background: transparent; border-top: 1px solid rgba(255,255,255,0.06); }}
     QSizeGrip {{ width: 14px; height: 14px; }}
@@ -7086,8 +8164,18 @@ def main():
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Luminescent.App")
         except Exception:
             pass
+    load_fonts()
+    base = QFont("Segoe UI Variable Text")
+    base.setFamilies(["Segoe UI Variable Text", "Segoe UI"])
+    base.setPointSizeF(10)
+    app.setFont(base)        # police de base ; la feuille de style n'impose pas de police globale
     app.setStyleSheet(build_qss())
     app.setQuitOnLastWindowClosed(False)
+    font_job = None
+    if fonts_missing():           # Space Grotesk et JetBrains Mono, une seule fois
+        font_job = FontJob()
+        font_job.done.connect(lambda ok: ok and (load_fonts(), app.setStyleSheet(build_qss())))
+        font_job.start()
     app.installEventFilter(WheelGuard(app))   # la molette fait défiler les pages
     win = MainWindow()
     app.commitDataRequest.connect(lambda _m: getattr(win, "_session_ending", False) or (

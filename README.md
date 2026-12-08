@@ -31,6 +31,9 @@ Panneau de contrôle de l'éclairage RGB du PC et de l'écran LCD de la carte gr
 - **Recherche** (loupe du lecteur) : un style en un appui (Jazz, Lo-fi, Chill…) ou une recherche libre de titre, d'artiste ou de playlist sur YouTube Music ; le résultat se lance dans le navigateur du PC, après mise en pause du titre en cours.
 - **FR / EN** : sélecteur de langue en haut de la page.
 
+### Depuis l'extérieur (2.0)
+La télécommande ne répond qu'au réseau local. Pour l'utiliser dehors, installe **Tailscale** (gratuit) sur le PC et sur le téléphone, avec le même compte : ouvre alors la télécommande avec l'adresse Tailscale du PC (100.x.y.z). Rien n'est ouvert sur la box. N'ouvre jamais le port de la télécommande sur la box.
+
 ## Mises à jour
 
 **Depuis la 1.6.1, il suffit de télécharger le zip** (`luminescent-x.y.z.zip`) envoyé par Claude. Luminescent repère le fichier dans tes Téléchargements et te propose de l'installer. Après un clic sur **Oui**, il :
