@@ -109,6 +109,12 @@ def _make_logger():
 LOG = _make_logger()
 
 try:
+    import raceevents
+except Exception as _exc:
+    raceevents = None
+    LOG.warning("Module raceevents indisponible : %s", _exc)
+
+try:
     import rubans
 except Exception as _exc:            # fichier absent : le reste de l'appli fonctionne
     rubans = None
@@ -157,13 +163,13 @@ EFFECTS = [
 ]
 
 # Palette « Luminescent » : verre sombre et liserés irisés (turquoise, pervenche, lavande)
-TEXT = "#ECE9F8"
-MUTED = "#9A95B8"
-TEAL = "#8FE3DA"
-PERI = "#7F8BEA"
-LAV = "#C3A6F0"
-OK = "#7FE3B8"
-ERR = "#F38BA0"
+TEXT = "#ECEAF5"
+MUTED = "#8E89A8"
+TEAL = "#C3A0F5"
+PERI = "#A98CF5"
+LAV = "#E79AD3"
+OK = "#5BE49B"
+ERR = "#F29AAE"
 WARN = "#F2C17E"
 DEEP = QColor(8, 6, 14, 190)          # fond des aperçus (bande LED, écran LCD)
 GLASS_ALPHA_BLUR = 150                # opacité du fond quand le flou Windows est actif
@@ -602,7 +608,7 @@ def _font(name: str, size: int):
         return ImageFont.load_default()
 
 
-def lcd_text_frames(text, size=48, font="Bahnschrift", colors=((143, 227, 218),),
+def lcd_text_frames(text, size=48, font="Bahnschrift", colors=((195, 160, 245),),
                     animate=False, align="center", nframes=16, frame_ms=70):
     """Texte sur fond transparent en 320 × 170. Une couleur = uni ; plusieurs =
     dégradé, qui défile si `animate` (renvoie alors plusieurs images)."""
@@ -1261,6 +1267,7 @@ class Config:
             "rig_leds": [{"addr": "BE:68:73:00:0D:50", "name": "BLEDOM F6", "enabled": True},
                          {"addr": "BE:68:73:00:07:E7", "name": "BLEDOM 87", "enabled": True}],
             "rig_look": {},
+            "race": {},
         }
         try:
             src = CONFIG_FILE if CONFIG_FILE.exists() else _OLD_CONFIG
@@ -1618,7 +1625,7 @@ class UpdateCheck(QThread):
 # Petits composants
 # --------------------------------------------------------------------------
 
-SWATCHES = ["#8FE3DA", "#7F8BEA", "#C3A6F0", "#FFFFFF", "#FF3B5C", "#FF8A3D",
+SWATCHES = ["#C3A0F5", "#A98CF5", "#E79AD3", "#FFFFFF", "#FF3B5C", "#FF8A3D",
             "#FFD84D", "#5CFF8A", "#3DE0FF", "#3D6BFF", "#B84DFF", "#FF5CC8"]
 RECENT_COLORS: list[str] = []
 
@@ -1726,7 +1733,7 @@ class ColorPicker(QWidget):
     nuancier Luminescent et couleurs récentes. `colorChanged` suit le geste."""
     colorChanged = Signal(QColor)
 
-    def __init__(self, color="#8FE3DA", parent=None):
+    def __init__(self, color="#C3A0F5", parent=None):
         super().__init__(parent)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -2168,12 +2175,12 @@ class GlowCard(QFrame):
         qp.drawRoundedRect(r, 10, 10)
         if self.hover and self.spot is not None:
             g = QRadialGradient(QPointF(self.spot), 240)
-            g.setColorAt(0, QColor(143, 227, 218, 16))
-            g.setColorAt(1, QColor(143, 227, 218, 0))
+            g.setColorAt(0, QColor(195, 160, 245, 16))
+            g.setColorAt(1, QColor(195, 160, 245, 0))
             qp.setBrush(g)
             qp.drawRoundedRect(r, 10, 10)
         qp.setBrush(Qt.NoBrush)
-        qp.setPen(QPen(QColor(143, 227, 218, 64) if self.hover else QColor(255, 255, 255, 22), 1))
+        qp.setPen(QPen(QColor(195, 160, 245, 64) if self.hover else QColor(255, 255, 255, 22), 1))
         qp.drawRoundedRect(r, 10, 10)
         sweep_line(qp, r.left() + 12, r.right() - 12, r.top(), 8.0, self._phase, 120)
         qp.end()
@@ -2212,7 +2219,7 @@ def section(title: str, hint: str | None = None):
     lay.setContentsMargins(22, 18, 22, 20)
     lay.setSpacing(12)
     head = QHBoxLayout()
-    t = mono_label(tr(title), "#ECE9F8", 8.2)
+    t = mono_label(tr(title), "#ECEAF5", 8.2)
     t.setObjectName("sectionTitle")
     head.addWidget(t)
     head.addStretch(1)
@@ -2529,34 +2536,34 @@ class ChipButton(QAbstractButton):
         if on:
             for grow, a in ((4, 18), (2, 30)):          # halo
                 qp.setPen(Qt.NoPen)
-                qp.setBrush(QColor(143, 227, 218, a))
+                qp.setBrush(QColor(195, 160, 245, a))
                 qp.drawRoundedRect(r.adjusted(-grow, -grow, grow, grow), 8 + grow, 8 + grow)
             qp.setBrush(QColor(14, 20, 24, 250))
             ring = QConicalGradient(r.center(), -self.group.angle)
             ring.setColorAt(0.0, QColor(TEAL))
             ring.setColorAt(0.30, QColor(PERI))
             ring.setColorAt(0.55, QColor(LAV))
-            ring.setColorAt(0.75, QColor(143, 227, 218, 40))
+            ring.setColorAt(0.75, QColor(195, 160, 245, 40))
             ring.setColorAt(1.0, QColor(TEAL))
             qp.setPen(QPen(QBrush(ring), 1.3))
             qp.drawRoundedRect(r, 8, 8)
             inner = QRadialGradient(r.center(), r.width() * 0.6)
-            inner.setColorAt(0, QColor(143, 227, 218, 0))
-            inner.setColorAt(1, QColor(143, 227, 218, 22))
+            inner.setColorAt(0, QColor(195, 160, 245, 0))
+            inner.setColorAt(1, QColor(195, 160, 245, 22))
             qp.setPen(Qt.NoPen)
             qp.setBrush(inner)
             qp.drawRoundedRect(r.adjusted(1, 1, -1, -1), 7, 7)
         else:
-            qp.setBrush(QColor(143, 227, 218, 10) if hover else Qt.NoBrush)
-            qp.setPen(QPen(QColor(143, 227, 218, 95) if hover else QColor(255, 255, 255, 28), 1))
+            qp.setBrush(QColor(195, 160, 245, 10) if hover else Qt.NoBrush)
+            qp.setPen(QPen(QColor(195, 160, 245, 95) if hover else QColor(255, 255, 255, 28), 1))
             qp.drawRoundedRect(r, 8, 8)
         # voyant
         c = QPointF(r.left() + 15, r.center().y())
         if on:
             k = 0.5 + 0.5 * math.sin(t * 3.4)
             g = QRadialGradient(c, 8)
-            g.setColorAt(0, QColor(143, 227, 218, int(120 + 100 * k)))
-            g.setColorAt(1, QColor(143, 227, 218, 0))
+            g.setColorAt(0, QColor(195, 160, 245, int(120 + 100 * k)))
+            g.setColorAt(1, QColor(195, 160, 245, 0))
             qp.setPen(Qt.NoPen)
             qp.setBrush(g)
             qp.drawEllipse(c, 8, 8)
@@ -2618,14 +2625,14 @@ class ToggleSwitch(QAbstractButton):
         track = QRectF(4, 4, 52, 26)
         if k > 0.01:                                   # halo quand c'est allumé
             qp.setPen(Qt.NoPen)
-            qp.setBrush(QColor(143, 227, 218, int(34 * k)))
+            qp.setBrush(QColor(195, 160, 245, int(34 * k)))
             qp.drawRoundedRect(track.adjusted(-3, -3, 3, 3), 16, 16)
         off_fill, on_a = QColor(255, 255, 255, 9), int(70 * k)
         grad = QLinearGradient(track.topLeft(), track.topRight())
-        grad.setColorAt(0, QColor(143, 227, 218, on_a + int(9 * (1 - k))))
-        grad.setColorAt(1, QColor(195, 166, 240, int(56 * k) + int(9 * (1 - k))))
+        grad.setColorAt(0, QColor(195, 160, 245, on_a + int(9 * (1 - k))))
+        grad.setColorAt(1, QColor(231, 154, 211, int(56 * k) + int(9 * (1 - k))))
         qp.setBrush(grad if k > 0.01 else off_fill)
-        border = QColor(143, 227, 218, int(40 + 125 * k)) if k > 0.01 else QColor(255, 255, 255, 36)
+        border = QColor(195, 160, 245, int(40 + 125 * k)) if k > 0.01 else QColor(255, 255, 255, 36)
         qp.setPen(QPen(border, 1))
         qp.drawRoundedRect(track, 13, 13)
         # ombre intérieure en haut : la piste paraît creusée
@@ -2650,14 +2657,14 @@ class ToggleSwitch(QAbstractButton):
         knob = QRectF(x, track.top() + 3, 20, 20)
         if k > 0.01:
             glow = QRadialGradient(knob.center(), 16)
-            glow.setColorAt(0, QColor(143, 227, 218, int(150 * k)))
-            glow.setColorAt(1, QColor(143, 227, 218, 0))
+            glow.setColorAt(0, QColor(195, 160, 245, int(150 * k)))
+            glow.setColorAt(1, QColor(195, 160, 245, 0))
             qp.setBrush(glow)
             qp.drawEllipse(knob.center(), 16, 16)
         body = QRadialGradient(QPointF(knob.left() + 7, knob.top() + 6), 16)
         if k >= 0.5:
             body.setColorAt(0, QColor("#FFFFFF"))
-            body.setColorAt(1, QColor("#BFF4EE"))
+            body.setColorAt(1, QColor("#E6D3FF"))
         else:
             body.setColorAt(0, QColor("#9C97B5"))
             body.setColorAt(1, QColor("#4D4866"))
@@ -2744,7 +2751,7 @@ class SignalSlider(QSlider):
         qp.drawRoundedRect(QRectF(xv - 2, cy - 7, 4, 14), 2, 2)
         if self.hasFocus():
             qp.setBrush(Qt.NoBrush)
-            qp.setPen(QPen(QColor(143, 227, 218, 90), 1))
+            qp.setPen(QPen(QColor(195, 160, 245, 90), 1))
             qp.drawRoundedRect(QRectF(xv - 4, cy - 9, 8, 18), 3, 3)
         qp.end()
 
@@ -2889,7 +2896,7 @@ class DeviceRow(QWidget):
         qp = QPainter(self)
         r = QRectF(self.rect())
         if self.underMouse() and self.switch.isEnabled():
-            qp.fillRect(r, QColor(143, 227, 218, 8))
+            qp.fillRect(r, QColor(195, 160, 245, 8))
             qp.fillRect(QRectF(0, 0, 2, r.height()), QColor(TEAL))
         qp.fillRect(QRectF(0, r.height() - 1, r.width(), 1), QColor(255, 255, 255, 13))
         qp.end()
@@ -2947,8 +2954,8 @@ class NavDelegate(QStyledItemDelegate):
         hov = bool(opt.state & QStyle.StateFlag.State_MouseOver)
         if sel:
             g = QLinearGradient(box.topLeft(), box.topRight())
-            g.setColorAt(0, QColor(143, 227, 218, 34))
-            g.setColorAt(1, QColor(143, 227, 218, 0))
+            g.setColorAt(0, QColor(195, 160, 245, 34))
+            g.setColorAt(1, QColor(195, 160, 245, 0))
             qp.setPen(Qt.NoPen)
             qp.setBrush(g)
             qp.drawRoundedRect(box, 8, 8)
@@ -2957,8 +2964,8 @@ class NavDelegate(QStyledItemDelegate):
             bar.setAlpha(int(150 + 105 * k))
             qp.fillRect(QRectF(box.left(), box.top() + 4, 2, box.height() - 8), bar)
             glow = QLinearGradient(box.left(), 0, box.left() + 26, 0)
-            glow.setColorAt(0, QColor(143, 227, 218, int(40 * k)))
-            glow.setColorAt(1, QColor(143, 227, 218, 0))
+            glow.setColorAt(0, QColor(195, 160, 245, int(40 * k)))
+            glow.setColorAt(1, QColor(195, 160, 245, 0))
             qp.fillRect(QRectF(box.left() + 2, box.top() + 4, 26, box.height() - 8), glow)
         elif hov:
             qp.setPen(Qt.NoPen)
@@ -3068,9 +3075,9 @@ def sweep_line(qp, x0: float, x1: float, y: float, period: float, offset: float 
     span = 160.0
     x = x0 - span + (x1 - x0 + 2 * span) * k
     g = QLinearGradient(x - span, 0, x + span, 0)
-    g.setColorAt(0.0, QColor(143, 227, 218, 0))
-    g.setColorAt(0.5, QColor(143, 227, 218, alpha))
-    g.setColorAt(1.0, QColor(195, 166, 240, 0))
+    g.setColorAt(0.0, QColor(195, 160, 245, 0))
+    g.setColorAt(0.5, QColor(195, 160, 245, alpha))
+    g.setColorAt(1.0, QColor(231, 154, 211, 0))
     qp.setPen(QPen(QBrush(g), 1))
     qp.drawLine(QPointF(x0, y), QPointF(x1, y))
 
@@ -3082,7 +3089,7 @@ def hex_to_rgb(h: str):
 
 # Préréglages fournis (le fondu entre couleurs, sauf mention contraire)
 FX_PRESETS = [
-    {"name": "Phantum", "effect": "fade", "colors": ["#8FE3DA", "#7F8BEA", "#C3A6F0"],
+    {"name": "Phantum", "effect": "fade", "colors": ["#C3A0F5", "#A98CF5", "#E79AD3"],
      "speed": 25, "brightness": 90},
     {"name": "Noël", "effect": "fade", "colors": ["#E3262E", "#1FA855", "#F2C14E", "#FFF1D6"],
      "speed": 30, "brightness": 100},
@@ -3124,7 +3131,7 @@ def clean_preset(p: dict) -> dict | None:
         if not cols:
             return None
     elif need:
-        cols = cols[:1] or ["#8FE3DA"]
+        cols = cols[:1] or ["#C3A0F5"]
     else:
         cols = []
 
@@ -3153,7 +3160,7 @@ AMB_COLORS = [   # (mots, couleur) : les expressions longues d'abord
     (("dore", "gold", "golden"), "#F2C14E"), (("emeraude", "emerald"), "#00C281"),
     (("menthe", "mint"), "#7FFFD4"), (("vert", "green"), "#1FD15B"),
     (("turquoise", "teal"), "#40E0D0"), (("cyan",), "#00F0FF"), (("indigo",), "#4B2AD1"),
-    (("bleu", "blue"), "#1E6BFF"), (("lavande", "lavender", "lilas", "lilac"), "#C3A6F0"),
+    (("bleu", "blue"), "#1E6BFF"), (("lavande", "lavender", "lilas", "lilac"), "#E79AD3"),
     (("mauve",), "#B57EDC"), (("violet", "purple", "pourpre"), "#7A2FF7"),
 ]
 AMB_MOODS = [
@@ -3189,7 +3196,7 @@ def interpret_ambiance(text: str, current: dict) -> tuple[str, dict | None]:
     party = any(w in t for w in ("fete", "party", "soiree", " rave", "dance"))
     out = dict(base) if base else {
         "name": "Ambiance", "effect": current.get("effect", "fade"),
-        "colors": ["#%02X%02X%02X" % tuple(c) for c in current.get("colors", [])] or ["#8FE3DA"],
+        "colors": ["#%02X%02X%02X" % tuple(c) for c in current.get("colors", [])] or ["#C3A0F5"],
         "speed": current.get("speed", 35), "brightness": current.get("brightness", 100)}
     found, used = [], set()
     for words, col in AMB_COLORS:
@@ -3370,23 +3377,23 @@ class PresetChip(QAbstractButton):
         hover = self.underMouse()
         if self.kind == "ai":
             g = QLinearGradient(r.topLeft(), r.topRight())
-            g.setColorAt(0, QColor(143, 227, 218, 40 if hover else 24))
-            g.setColorAt(1, QColor(195, 166, 240, 40 if hover else 24))
+            g.setColorAt(0, QColor(195, 160, 245, 40 if hover else 24))
+            g.setColorAt(1, QColor(231, 154, 211, 40 if hover else 24))
             qp.setBrush(g)
-            qp.setPen(QPen(QColor(143, 227, 218, 170 if hover else 110), 1))
+            qp.setPen(QPen(QColor(195, 160, 245, 170 if hover else 110), 1))
         elif self.kind == "save":
-            qp.setBrush(QColor(143, 227, 218, 10) if hover else Qt.NoBrush)
-            pen = QPen(QColor(143, 227, 218, 150) if hover else QColor(255, 255, 255, 60), 1)
+            qp.setBrush(QColor(195, 160, 245, 10) if hover else Qt.NoBrush)
+            pen = QPen(QColor(195, 160, 245, 150) if hover else QColor(255, 255, 255, 60), 1)
             pen.setStyle(Qt.DashLine)
             qp.setPen(pen)
         else:
-            qp.setBrush(QColor(143, 227, 218, 16) if (self.active or hover) else QColor(255, 255, 255, 4))
-            qp.setPen(QPen(QColor(143, 227, 218, 200) if self.active else
-                           QColor(143, 227, 218, 110) if hover else QColor(255, 255, 255, 30), 1))
+            qp.setBrush(QColor(195, 160, 245, 16) if (self.active or hover) else QColor(255, 255, 255, 4))
+            qp.setPen(QPen(QColor(195, 160, 245, 200) if self.active else
+                           QColor(195, 160, 245, 110) if hover else QColor(255, 255, 255, 30), 1))
         qp.drawRoundedRect(r, 8, 8)
         x = r.left() + 10
         if self.kind == "preset":
-            cols = self.preset.get("colors") or ["#8FE3DA"]
+            cols = self.preset.get("colors") or ["#C3A0F5"]
             bar = QRectF(x, r.center().y() - 5, 26, 10)
             g = QLinearGradient(bar.topLeft(), bar.topRight())
             for i, c in enumerate(cols):
@@ -3490,7 +3497,7 @@ class AmbianceDialog(QDialog):
         w = QFrame()
         w.setStyleSheet(
             "QFrame { border-radius: 10px; border: 1px solid %s; background: %s; }"
-            % (("rgba(143,227,218,0.45)", "rgba(143,227,218,0.07)") if user
+            % (("rgba(195,160,245,0.45)", "rgba(195,160,245,0.07)") if user
                else ("rgba(255,255,255,0.09)", "rgba(255,255,255,0.025)")))
         bl = QVBoxLayout(w)
         bl.setContentsMargins(12, 9, 12, 10)
@@ -3728,7 +3735,7 @@ class ZoneDetectDialog(QDialog):
 # --------------------------------------------------------------------------
 
 class GlobalPage(QWidget):
-    DEFAULT_COLORS = ["#2A1460", "#5B2DD1", "#8FE3DA", "#C3A6F0"]
+    DEFAULT_COLORS = ["#2A1460", "#5B2DD1", "#C3A0F5", "#E79AD3"]
 
     def __init__(self, win):
         super().__init__()
@@ -4241,7 +4248,7 @@ class DevicePage(QWidget):
                            "pendant que tu choisis. Pour la garder sans l'appli, choisis "
                            "ensuite le mode Static et enregistre-le dans l'appareil.")
         qrow = QHBoxLayout()
-        self.quick = ColorPicker("#8FE3DA")
+        self.quick = ColorPicker("#C3A0F5")
         self.quick.setMaximumWidth(380)
         qrow.addWidget(self.quick)
         qside = QVBoxLayout()
@@ -4501,7 +4508,7 @@ class DevicePage(QWidget):
             state = QLabel()
             if n:
                 state.setText(f"● {n} LED{'s' if n > 1 else ''}")
-                state.setStyleSheet("color: #7FE3B8;")
+                state.setStyleSheet("color: #5BE49B;")
             else:
                 state.setText("○ rien de configuré")
                 state.setStyleSheet(f"color: {STEEL};")
@@ -4603,7 +4610,7 @@ class RigPage(QWidget):
     scanned = Signal(list, str)
 
     STATES = {"idle": ("en attente", MUTED), "connecting": ("connexion…", TEAL),
-              "ok": ("connecté", "#7BE0A0"), "busy": ("occupé : ferme Lotus Lantern sur le "
+              "ok": ("connecté", "#5BE49B"), "busy": ("occupé : ferme Lotus Lantern sur le "
               "téléphone", "#F3C27B"), "lost": ("hors de portée, nouvel essai…", "#F3C27B"),
               "disabled": ("désactivé", MUTED)}
 
@@ -4631,7 +4638,7 @@ class RigPage(QWidget):
         if not self.rig.available:
             warn = QLabel("Le module bleak manque (Bluetooth). Relance installer.bat pour "
                           "l'ajouter.")
-            warn.setStyleSheet("color: #F38BA0;")
+            warn.setStyleSheet("color: #F29AAE;")
             warn.setWordWrap(True)
             lay.addWidget(warn)
 
@@ -4678,6 +4685,33 @@ class RigPage(QWidget):
         self.speed.valueChanged.connect(self._speed)
         cl.addWidget(self.speed)
         lay.addWidget(cbox)
+
+        # --- étalonnage des teintes ---
+        kbox, kl = section("Étalonnage des teintes",
+                           "Affiche la même couleur sur le PC et sur les rubans, puis baisse le "
+                           "rouge, le vert ou le bleu des rubans jusqu'à ce que la teinte soit "
+                           "la même que celle des LEDs du PC.")
+        trow = QHBoxLayout()
+        for label, rgb in ((tr("Blanc"), (255, 255, 255)), (tr("Rouge"), (255, 0, 0)),
+                           (tr("Vert"), (0, 255, 0)), (tr("Bleu"), (0, 0, 255)),
+                           (tr("Orange"), (255, 120, 0)), (tr("Violet"), (91, 45, 209))):
+            b = QPushButton(label)
+            b.clicked.connect(lambda _=False, c=rgb: self.win.show_test_color(c))
+            trow.addWidget(b)
+        kl.addLayout(trow)
+        self.gain_sliders = []
+        for i, name in enumerate((tr("Rouge des rubans"), tr("Vert des rubans"),
+                                  tr("Bleu des rubans"))):
+            sl = LabeledSlider(name, int(round(self.rig.gain[i] * 100)), TEAL)
+            sl.slider.setRange(30, 100)
+            sl.setValue(int(round(self.rig.gain[i] * 100)))
+            sl.valueChanged.connect(self._gain)
+            kl.addWidget(sl)
+            self.gain_sliders.append(sl)
+        reset = QPushButton(tr("Réinitialiser l'étalonnage"))
+        reset.clicked.connect(self._gain_reset)
+        kl.addWidget(reset, 0, Qt.AlignLeft)
+        lay.addWidget(kbox)
 
         # --- recherche ---
         fbox, fl = section("Ajouter un ruban",
@@ -4809,6 +4843,19 @@ class RigPage(QWidget):
     def _speed(self, v):
         self._push(speed=int(v))
 
+    def _gain(self, _v=None):
+        if self._building:
+            return
+        self.rig.set_gain(*(sl.value() / 100.0 for sl in self.gain_sliders))
+        self.save_timer.start(500)
+
+    def _gain_reset(self):
+        self._building = True
+        for sl in self.gain_sliders:
+            sl.setValue(100)
+        self._building = False
+        self._gain()
+
     def _enable(self, addr, on):
         self.rig.set_enabled(addr, on)
         self.save_timer.start(500)
@@ -4851,6 +4898,191 @@ class RigPage(QWidget):
         self.find_label.setText(tr("Ruban ajouté."))
 
 
+class RacePage(QWidget):
+    """Lumières de course : les rubans (et le PC, en option) réagissent à LMU."""
+    status = Signal(dict)
+    pc_scene = Signal(object)
+
+    NAMES = {"red": "Drapeau rouge", "green": "Drapeau vert / reprise", "contact": "Contact",
+             "finish": "Damier (arrivée)", "penalty": "Pénalité", "fcy": "Neutralisation (FCY)",
+             "best_lap": "Meilleur tour personnel", "yellow": "Drapeau jaune", "blue": "Drapeau bleu"}
+    HINTS = {"red": "tant que la course est arrêtée", "green": "éclat au départ ou à la reprise",
+             "contact": "éclat après un choc", "finish": "éclat quand tu passes la ligne",
+             "penalty": "éclat quand une pénalité tombe", "fcy": "tant que la neutralisation dure",
+             "best_lap": "éclat quand tu bats ton meilleur temps",
+             "yellow": "jaune local ou sur ton secteur", "blue": "un plus rapide arrive"}
+    MODE_LABELS = (("static", "Fixe"), ("pulse", "Pulsé"), ("flash", "Clignotant"))
+    PHASES = {0: "avant la session", 1: "reconnaissance", 2: "grille", 3: "tour de formation",
+              4: "feux de départ", 5: "course (vert)", 6: "neutralisation", 7: "course arrêtée",
+              8: "session terminée", 9: "en pause"}
+
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        self.race = win.race
+        self.rows = {}
+        self._building = True
+        self.status.connect(self._status)
+        self.save_timer = QTimer(self)
+        self.save_timer.setSingleShot(True)
+        self.save_timer.timeout.connect(self._save)
+        cfg = self.race.cfg
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(30, 26, 30, 30)
+        lay.setSpacing(18)
+        lay.addLayout(page_header(
+            tr("04 — course"), tr("Lumières de course"),
+            tr("Les lumières changent selon ce qui se passe dans Le Mans Ultimate : drapeaux, "
+               "contacts, pénalités, meilleur tour. Lecture seule de la mémoire partagée du jeu.")))
+
+        if not self.race.available:
+            warn = QLabel("Lecture de LMU indisponible (Windows et fichier lmu_shm.py requis).")
+            warn.setStyleSheet("color: #F29AAE;")
+            warn.setWordWrap(True)
+            lay.addWidget(warn)
+
+        # --- état et réglages généraux ---
+        gbox, gl = section("État")
+        self.state_label = QLabel("")
+        self.state_label.setWordWrap(True)
+        gl.addWidget(self.state_label)
+        row = QHBoxLayout()
+        row.addWidget(mono_label(tr("Lumières de course")))
+        self.enabled = ToggleSwitch()
+        self.enabled.setChecked(cfg["enabled"])
+        self.enabled.clicked.connect(self._changed)
+        row.addWidget(self.enabled)
+        row.addSpacing(26)
+        row.addWidget(mono_label(tr("Rubans")))
+        self.t_rig = ToggleSwitch()
+        self.t_rig.setChecked(cfg["rig"])
+        self.t_rig.clicked.connect(self._changed)
+        row.addWidget(self.t_rig)
+        row.addSpacing(26)
+        row.addWidget(mono_label(tr("PC (couleur fixe)")))
+        self.t_pc = ToggleSwitch()
+        self.t_pc.setChecked(cfg["pc"])
+        self.t_pc.clicked.connect(self._changed)
+        row.addWidget(self.t_pc)
+        row.addStretch(1)
+        gl.addLayout(row)
+        row = QHBoxLayout()
+        row.addWidget(mono_label(tr("Sans fait de course")))
+        self.ambient = ChipGroup()
+        self.ambient.addItem(tr("Ma couleur"), "off")
+        self.ambient.addItem(tr("Respiration de ma couleur"), "breathe")
+        self.ambient.setCurrentIndex(max(0, self.ambient.findData(cfg["ambient"])))
+        self.ambient.currentIndexChanged.connect(self._changed)
+        row.addWidget(self.ambient, 1)
+        gl.addLayout(row)
+        row = QHBoxLayout()
+        row.addWidget(mono_label(tr("Sensibilité au contact")))
+        self.threshold = QSpinBox()
+        self.threshold.setRange(0, 20000)
+        self.threshold.setSingleStep(50)
+        self.threshold.setValue(int(cfg["contact_threshold"]))
+        self.threshold.valueChanged.connect(self._changed)
+        row.addWidget(self.threshold)
+        hint = QLabel(tr("plus bas = plus sensible ; à régler après quelques tours"))
+        hint.setObjectName("hint")
+        row.addWidget(hint, 1)
+        gl.addLayout(row)
+        lay.addWidget(gbox)
+
+        # --- un réglage par fait de course ---
+        ebox, el = section("Faits de course",
+                           "Active, choisis la couleur et l'effet. « Tester » joue la scène "
+                           "sur les rubans sans lancer le jeu.")
+        for name in sorted(raceevents.EVENTS, key=lambda n: -raceevents.EVENTS[n]["prio"]):
+            ec = cfg["events"][name]
+            r = QHBoxLayout()
+            sw = ToggleSwitch()
+            sw.setChecked(ec["on"])
+            sw.clicked.connect(self._changed)
+            title = QVBoxLayout()
+            nm = QLabel(tr(self.NAMES[name]))
+            nm.setStyleSheet("color: white; background: transparent;")
+            sub = QLabel(tr(self.HINTS[name]))
+            sub.setObjectName("hint")
+            title.addWidget(nm)
+            title.addWidget(sub)
+            col = ColorButton(QColor(*ec["color"]).name(), size=26)
+            col.colorChanged.connect(self._changed)
+            mode = QComboBox()
+            for data, label in self.MODE_LABELS:
+                mode.addItem(tr(label), data)
+            mode.setCurrentIndex(max(0, mode.findData(ec["mode"])))
+            mode.currentIndexChanged.connect(self._changed)
+            secs = None
+            if raceevents.EVENTS[name]["kind"] == "event":
+                secs = QSpinBox()
+                secs.setRange(1, 30)
+                secs.setSuffix(" s")
+                secs.setValue(int(round(ec["seconds"] or 4)))
+                secs.valueChanged.connect(self._changed)
+            test = QPushButton(tr("Tester"))
+            test.clicked.connect(lambda _=False, n=name: self._test(n))
+            r.addWidget(sw)
+            r.addLayout(title, 1)
+            r.addWidget(col)
+            r.addWidget(mode)
+            if secs is not None:
+                r.addWidget(secs)
+            else:
+                r.addSpacing(70)
+            r.addWidget(test)
+            holder = QWidget()
+            holder.setLayout(r)
+            r.setContentsMargins(0, 0, 0, 0)
+            el.addWidget(holder)
+            self.rows[name] = {"sw": sw, "col": col, "mode": mode, "secs": secs}
+        lay.addWidget(ebox)
+        lay.addStretch(1)
+        self._building = False
+        self._status({"connected": False, "phase": None, "scene": None, "track": ""})
+
+    def to_config(self) -> dict:
+        ev = {}
+        for name, r in self.rows.items():
+            c = r["col"].color()
+            ev[name] = {"on": r["sw"].isChecked(), "color": [c.red(), c.green(), c.blue()],
+                        "mode": r["mode"].currentData()}
+            if r["secs"] is not None:
+                ev[name]["seconds"] = r["secs"].value()
+        return {"enabled": self.enabled.isChecked(), "rig": self.t_rig.isChecked(),
+                "pc": self.t_pc.isChecked(), "ambient": self.ambient.currentData(),
+                "contact_threshold": self.threshold.value(), "events": ev}
+
+    def _changed(self, *_):
+        if self._building:
+            return
+        self.race.configure(self.to_config())
+        self.save_timer.start(600)
+
+    def _save(self):
+        self.win.cfg["race"] = self.to_config()
+
+    def _test(self, name):
+        self.race.configure(self.to_config())
+        self.race.test(name, 4.0)
+
+    def _status(self, st: dict):
+        if not self.race.available:
+            text, col = tr("Lecture de LMU impossible sur ce système."), MUTED
+        elif st.get("connected"):
+            phase = self.PHASES.get(st.get("phase"), "")
+            text = f"LMU connecté · {st.get('track') or '—'} · {tr(phase)}"
+            col = "#5BE49B"
+        else:
+            text, col = tr("LMU non détecté : lance le jeu, la lecture démarre toute seule."), MUTED
+        scene = st.get("scene")
+        if scene:
+            text += f"  ·  {tr('scène')} : {tr(self.NAMES.get(scene, scene))}"
+        self.state_label.setText(text)
+        self.state_label.setStyleSheet(f"color: {col}; background: transparent;")
+
+
 class LcdPage(QWidget):
     PREVIEW_SCALE = 1.5
 
@@ -4874,7 +5106,7 @@ class LcdPage(QWidget):
 
         if Image is None:
             warn = QLabel("Le module Pillow manque. Relance installer.bat pour l'ajouter.")
-            warn.setStyleSheet("color: #F38BA0;")
+            warn.setStyleSheet("color: #F29AAE;")
             lay.addWidget(warn)
 
         # --- média et aperçu ---
@@ -5015,7 +5247,7 @@ class LcdPage(QWidget):
         if LP is None:
             miss = QLabel("Le module de protocole de l'écran manque. Relance installer.bat. "
                           f"Détail : {LCD_PROTO_ERROR}")
-            miss.setStyleSheet("color: #F38BA0;")
+            miss.setStyleSheet("color: #F29AAE;")
             miss.setWordWrap(True)
             el.addWidget(miss)
         prow = QHBoxLayout()
@@ -5106,7 +5338,7 @@ class LcdPage(QWidget):
         self.stat_interval.setRange(1, 60)
         self.stat_interval.setValue(int(cfg.get("overlay_interval", 3)))
         self.stat_interval.setSuffix(" s")
-        self.stat_color = ColorButton(cfg.get("overlay_color", "#ECE9F8"))
+        self.stat_color = ColorButton(cfg.get("overlay_color", "#ECEAF5"))
         self.stat_x = QSpinBox()
         self.stat_x.setRange(0, LCD_W - 1)
         self.stat_y = QSpinBox()
@@ -5903,7 +6135,7 @@ REMOTE_PAGE = """<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#07060D">
+<meta name="theme-color" content="#08080C">
 <link rel="manifest" href="/manifest.webmanifest?k=__TOKEN__">
 <link rel="icon" href="/icon.png">
 <link rel="apple-touch-icon" href="/icon.png">
@@ -5915,7 +6147,7 @@ REMOTE_PAGE = """<!doctype html>
 @font-face{font-family:"LJM";src:url(/fonts/JetBrainsMono-400.ttf);font-weight:400}
 @font-face{font-family:"LJM";src:url(/fonts/JetBrainsMono-500.ttf);font-weight:500}
 @font-face{font-family:"LJM";src:url(/fonts/JetBrainsMono-600.ttf);font-weight:600}
-:root{--teal:#8FE3DA;--peri:#7F8BEA;--lav:#C3A6F0;--text:#ECE9F8;--muted:#8E89A8;--err:#F38BA0;--ok:#7FE3B8;
+:root{--teal:#C3A0F5;--peri:#A98CF5;--lav:#E79AD3;--text:#ECEAF5;--muted:#8E89A8;--err:#F29AAE;--ok:#5BE49B;
   --line:rgba(255,255,255,.08);--panel:rgba(9,9,14,.82);
   --disp:"LSG","Space Grotesk",system-ui,sans-serif;--mono:"LJM","JetBrains Mono",ui-monospace,Consolas,monospace}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -5925,8 +6157,8 @@ body{min-height:100vh;overflow-x:hidden}
 button{font:inherit;color:inherit}
 .bg{position:fixed;inset:0;z-index:0;pointer-events:none;background-color:#09090E;
   background-image:
-   radial-gradient(70% 45% at 0% 0%,rgba(143,227,218,.13),transparent 70%),
-   radial-gradient(70% 50% at 100% 100%,rgba(195,166,240,.12),transparent 70%),
+   radial-gradient(70% 45% at 0% 0%,rgba(195,160,245,.13),transparent 70%),
+   radial-gradient(70% 50% at 100% 100%,rgba(231,154,211,.12),transparent 70%),
    linear-gradient(rgba(255,255,255,.028) 1px,transparent 1px),
    linear-gradient(90deg,rgba(255,255,255,.028) 1px,transparent 1px);
   background-size:auto,auto,32px 32px,32px 32px}
@@ -5950,34 +6182,50 @@ h1{font:600 17px/1 var(--disp);letter-spacing:.01em;margin:0}
 .lang{display:flex;padding:2px;border:1px solid rgba(255,255,255,.1);border-radius:8px;background:rgba(0,0,0,.3)}
 .lang button{border:0;background:none;padding:4px 7px;border-radius:6px;color:var(--muted);
   font:600 10px var(--mono);letter-spacing:.1em;cursor:pointer}
-.lang button.on{background:rgba(143,227,218,.16);color:var(--teal);box-shadow:inset 0 0 0 1px rgba(143,227,218,.45)}
+.lang button.on{background:rgba(195,160,245,.16);color:var(--teal);box-shadow:inset 0 0 0 1px rgba(195,160,245,.45)}
 .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:18px 0 6px;padding:4px;border-radius:10px;
   border:1px solid var(--line);background:rgba(9,9,14,.6)}
 .tabs button{border:1px solid transparent;background:none;padding:10px;border-radius:7px;font:600 11px var(--mono);
   letter-spacing:.14em;text-transform:uppercase;color:var(--muted);cursor:pointer;display:flex;align-items:center;
   justify-content:center;gap:8px;transition:.2s}
 .tabs button svg{width:15px;height:15px}
-@media(max-width:420px){.tabs button{padding:10px 4px;letter-spacing:.06em;gap:5px;font-size:10px}}
+.tabs button .n{color:var(--teal)}
+.tabs button .hot{font:500 9px var(--mono);letter-spacing:.04em;color:var(--lav);border:1px solid rgba(231,154,211,.35);border-radius:999px;padding:2px 6px}
+.tabs button .hot:empty{display:none}
+.card:hover,.stat:hover,.lb:hover{border-color:rgba(195,160,245,.28);box-shadow:0 0 28px -14px rgba(195,160,245,.6)}
+@media(max-width:420px){.tabs button{padding:10px 3px;letter-spacing:.04em;gap:4px;font-size:10px}.tabs button .hot{padding:1px 4px}}
 .rstrip{display:flex;align-items:center;gap:10px;padding:6px 0;font:500 13px var(--mono)}
 .rstrip i{width:9px;height:9px;border-radius:50%;background:#6F6A88;flex:none}
-.rstrip.ok i{background:#7BE0A0;box-shadow:0 0 8px #7BE0A0}
+.rstrip.ok i{background:#5BE49B;box-shadow:0 0 8px #5BE49B}
 .rstrip.connecting i,.rstrip.lost i,.rstrip.busy i{background:#F3C27B}
 .rstrip small{margin-left:auto;color:var(--muted);font-size:11px;text-align:right}
+.lb{border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.02);padding:12px 14px;margin-top:10px}
+.lb.off .lt b{color:var(--muted)}
+.lh{display:flex;align-items:center;gap:12px;cursor:pointer;min-height:34px}
+.lt{flex:1;min-width:0}
+.lt b{display:block;font:600 13px var(--mono);color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lt small{color:var(--muted);font:500 10px var(--mono)}
+.lnone{color:var(--muted)}
+button.sw{padding:0;cursor:pointer;background:rgba(255,255,255,.04)}
+.lbody{display:none;margin-top:10px}.lb.open .lbody{display:block}
+.lsl{display:flex;align-items:center;gap:12px;margin-top:6px}
+.lsl b{font:500 11px var(--mono);color:var(--teal);min-width:38px;text-align:right}
+.lb.st-ok .lt small{color:#5BE49B}.lb.st-busy .lt small,.lb.st-lost .lt small,.lb.st-connecting .lt small{color:#F3C27B}
 .rmodes{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:14px 0 4px}
 .rmodes button{padding:11px 6px;border-radius:9px;border:1px solid var(--line);background:rgba(255,255,255,.02);
   color:var(--muted);font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
-.rmodes button.on{color:#fff;border-color:rgba(143,227,218,.65);background:rgba(143,227,218,.12)}
+.rmodes button.on{color:#fff;border-color:rgba(195,160,245,.65);background:rgba(195,160,245,.12)}
 .rsec{margin-top:16px;position:relative}
 .rsec>span{font:600 10px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
 .rsec>b{position:absolute;right:0;top:0;font:500 11px var(--mono);color:var(--teal)}
 .rcols{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
 .rcols button,.rcols label{width:38px;height:38px;border-radius:50%;border:2px solid rgba(255,255,255,.18);padding:0;cursor:pointer;position:relative;overflow:hidden}
-.rcols button.on{border-color:#fff;box-shadow:0 0 0 3px rgba(143,227,218,.35)}
+.rcols button.on{border-color:#fff;box-shadow:0 0 0 3px rgba(195,160,245,.35)}
 .rcols label{background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red)}
 .rcols input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
 .tabs button.on{color:#fff;border-color:transparent;
-  background:linear-gradient(#0E1418,#0E1418) padding-box,conic-gradient(from var(--a),var(--teal),var(--peri) 30%,var(--lav) 55%,rgba(143,227,218,.15) 75%,var(--teal)) border-box;
-  animation:rot 4s linear infinite;box-shadow:0 0 22px rgba(143,227,218,.14)}
+  background:linear-gradient(#0E1418,#0E1418) padding-box,conic-gradient(from var(--a),var(--teal),var(--peri) 30%,var(--lav) 55%,rgba(195,160,245,.15) 75%,var(--teal)) border-box;
+  animation:rot 4s linear infinite;box-shadow:0 0 22px rgba(195,160,245,.14)}
 .tabs button.on svg{color:var(--teal)}
 .page{display:none}.page.on{display:block;animation:fade .25s ease}
 @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
@@ -5985,14 +6233,14 @@ h1{font:600 17px/1 var(--disp);letter-spacing:.01em;margin:0}
 .kick .lbl{color:var(--teal)}
 .power{width:178px;height:178px;border-radius:50%;margin:20px auto 6px;display:grid;place-items:center;
   position:relative;border:0;color:var(--text);cursor:pointer;background:radial-gradient(circle at 50% 35%,#15151C,#0A0A0F 70%);
-  box-shadow:0 0 60px rgba(143,227,218,.12),inset 0 0 0 1px rgba(255,255,255,.06);transition:box-shadow .3s,transform .15s}
+  box-shadow:0 0 60px rgba(195,160,245,.12),inset 0 0 0 1px rgba(255,255,255,.06);transition:box-shadow .3s,transform .15s}
 .power:active{transform:scale(.97)}
 .power::before{content:"";position:absolute;inset:0;border-radius:50%;padding:1.5px;
-  background:conic-gradient(from var(--a),var(--teal),var(--peri) 30%,var(--lav) 55%,rgba(143,227,218,.1) 78%,var(--teal));
+  background:conic-gradient(from var(--a),var(--teal),var(--peri) 30%,var(--lav) 55%,rgba(195,160,245,.1) 78%,var(--teal));
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
   -webkit-mask-composite:xor;mask-composite:exclude;animation:rot 6s linear infinite}
 .power::after{content:"";position:absolute;inset:18px;border-radius:50%;border:1px dashed rgba(255,255,255,.07)}
-.power svg{width:56px;height:56px;color:#fff;filter:drop-shadow(0 0 12px rgba(143,227,218,.5))}
+.power svg{width:56px;height:56px;color:#fff;filter:drop-shadow(0 0 12px rgba(195,160,245,.5))}
 .power.armed{box-shadow:0 0 80px rgba(243,139,160,.35),inset 0 0 0 1px rgba(243,139,160,.3)}
 .power.armed::before{background:conic-gradient(from var(--a),var(--err),var(--lav),var(--err))}
 .power.armed svg{color:var(--err);filter:drop-shadow(0 0 12px rgba(243,139,160,.6))}
@@ -6002,16 +6250,14 @@ h1{font:600 17px/1 var(--disp);letter-spacing:.01em;margin:0}
   border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.04);box-shadow:inset 0 2px 5px rgba(0,0,0,.6);transition:.25s}
 .force input::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;
   background:radial-gradient(circle at 35% 30%,#9C97B5,#4D4866);transition:left .28s cubic-bezier(.3,1.5,.5,1),background .25s}
-.force input:checked{border-color:rgba(143,227,218,.65);background:linear-gradient(90deg,rgba(143,227,218,.3),rgba(195,166,240,.22));
-  box-shadow:inset 0 0 8px rgba(143,227,218,.25),0 0 14px rgba(143,227,218,.2)}
-.force input:checked::after{left:21px;background:radial-gradient(circle at 35% 30%,#fff,#BFF4EE);box-shadow:0 0 10px var(--teal)}
+.force input:checked{border-color:rgba(195,160,245,.65);background:linear-gradient(90deg,rgba(195,160,245,.3),rgba(231,154,211,.22));
+  box-shadow:inset 0 0 8px rgba(195,160,245,.25),0 0 14px rgba(195,160,245,.2)}
+.force input:checked::after{left:21px;background:radial-gradient(circle at 35% 30%,#fff,#E6D3FF);box-shadow:0 0 10px var(--teal)}
 .card{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:16px}
-.stats{display:grid;grid-template-columns:1fr 1fr;padding:0;overflow:hidden}
-.stat{padding:14px 16px;border-color:var(--line)}
-.stat:nth-child(odd){border-right:1px solid var(--line)}
-.stat:nth-child(-n+2){border-bottom:1px solid var(--line)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0;border:0;background:none}
+.stat{padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:var(--panel);transition:border-color .2s,box-shadow .25s}
 .stat span{display:block;font:500 10px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
-.stat b{font:600 24px var(--disp);letter-spacing:-.02em}
+.stat b{font:600 28px var(--disp);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 .stat small{color:var(--muted);font:11px var(--mono);margin-left:3px}
 .tap{cursor:pointer}
 .cost{margin-top:12px;display:flex;align-items:center;gap:14px;overflow:hidden;
@@ -6019,7 +6265,7 @@ h1{font:600 17px/1 var(--disp);letter-spacing:.01em;margin:0}
   transition:max-height .35s ease,opacity .3s ease,padding .35s ease,margin .35s ease}
 .cost.open{max-height:140px;padding:16px;opacity:1;border-width:1px}
 .cost:not(.open){margin-top:0}
-.cost .big{font:700 30px var(--disp);letter-spacing:-.02em;color:var(--teal);text-shadow:0 0 18px rgba(143,227,218,.35)}
+.cost .big{font:700 30px var(--disp);letter-spacing:-.02em;color:var(--teal);text-shadow:0 0 18px rgba(195,160,245,.35)}
 .cost span{display:block;font:500 10px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--teal);margin-bottom:4px}
 .cost small{display:block;color:var(--muted);font:11px var(--mono);margin-top:4px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
@@ -6027,7 +6273,7 @@ h1{font:600 17px/1 var(--disp);letter-spacing:.01em;margin:0}
   border:1px solid var(--line);border-radius:12px;padding:14px;cursor:pointer;
   color:var(--text);background:var(--panel);font-size:15px;font-weight:600;
   transition:border-color .2s,background .2s,transform .12s}
-.act:active{transform:scale(.97);border-color:rgba(143,227,218,.5)}
+.act:active{transform:scale(.97);border-color:rgba(195,160,245,.5)}
 .ic{width:36px;height:36px;border-radius:8px;display:grid;place-items:center;flex:none;
   border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.02)}
 .ic svg{width:18px;height:18px;stroke:var(--teal)}
@@ -6037,16 +6283,16 @@ h1{font:600 17px/1 var(--disp);letter-spacing:.01em;margin:0}
 .act.armed .ic svg{stroke:var(--err)}
 .act.wide{grid-column:1 / -1;flex-direction:row;align-items:center}
 .act.wide .grow{flex:1}
-.act.locked{border-color:rgba(195,166,240,.45);background:rgba(195,166,240,.06)}
+.act.locked{border-color:rgba(231,154,211,.45);background:rgba(231,154,211,.06)}
 .sw{width:54px;height:28px;border-radius:14px;position:relative;flex:none;border:1px solid rgba(255,255,255,.14);
   background:rgba(255,255,255,.035);box-shadow:inset 0 2px 6px rgba(0,0,0,.6);transition:.25s}
 .sw i{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;
   background:radial-gradient(circle at 35% 30%,#9C97B5,#4D4866);transition:left .3s cubic-bezier(.3,1.5,.5,1),background .25s,box-shadow .25s}
 .sw em{position:absolute;top:8px;right:8px;font:600 8px var(--mono);letter-spacing:.1em;color:#6F6A88;font-style:normal}
-.sw.on{border-color:rgba(143,227,218,.65);background:linear-gradient(90deg,rgba(143,227,218,.3),rgba(195,166,240,.22));
-  box-shadow:inset 0 0 10px rgba(143,227,218,.25),0 0 18px rgba(143,227,218,.22)}
-.sw.on i{left:29px;background:radial-gradient(circle at 35% 30%,#fff,#BFF4EE);box-shadow:0 0 0 3px rgba(143,227,218,.25),0 0 14px var(--teal)}
-.sw.on em{right:auto;left:9px;color:#DFFBF7}
+.sw.on{border-color:rgba(195,160,245,.65);background:linear-gradient(90deg,rgba(195,160,245,.3),rgba(231,154,211,.22));
+  box-shadow:inset 0 0 10px rgba(195,160,245,.25),0 0 18px rgba(195,160,245,.22)}
+.sw.on i{left:29px;background:radial-gradient(circle at 35% 30%,#fff,#E6D3FF);box-shadow:0 0 0 3px rgba(195,160,245,.25),0 0 14px var(--teal)}
+.sw.on em{right:auto;left:9px;color:#F3E9FF}
 .wol{margin-top:12px;font-size:13px;color:var(--muted);line-height:1.55}
 .wol b{color:var(--text);font-weight:600}
 .wol .mac{color:var(--text);font:12px var(--mono);filter:blur(5px);transition:filter .3s;cursor:pointer;
@@ -6057,7 +6303,7 @@ h1{font:600 17px/1 var(--disp);letter-spacing:.01em;margin:0}
 .mus::before{content:"";position:absolute;inset:-40px;background-image:var(--art,none);background-size:cover;
   background-position:center;filter:blur(42px) saturate(1.3);opacity:.22;transition:opacity .6s;z-index:-1}
 .mtop{display:flex;align-items:center;gap:14px}
-.art{width:80px;height:80px;border-radius:8px;flex:none;background:linear-gradient(135deg,#2A1460,#5B2DD1 55%,#8FE3DA);
+.art{width:80px;height:80px;border-radius:8px;flex:none;background:linear-gradient(135deg,#2A1460,#5B2DD1 55%,#C3A0F5);
   background-size:cover;background-position:center;box-shadow:0 0 0 1px rgba(255,255,255,.1),0 10px 28px rgba(0,0,0,.5)}
 .minfo{flex:1;min-width:0}
 .msrc{display:flex;align-items:center;gap:6px;font:500 10px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
@@ -6065,9 +6311,9 @@ h1{font:600 17px/1 var(--disp);letter-spacing:.01em;margin:0}
 .mtitle{font:600 17px var(--disp);letter-spacing:-.01em;margin:7px 0 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .martist{font-size:13px;color:#C9C5DD;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mplay{width:56px;height:56px;border-radius:50%;flex:none;cursor:pointer;display:grid;place-items:center;
-  border:1px solid rgba(143,227,218,.55);background:rgba(143,227,218,.1);color:var(--teal);
-  box-shadow:0 0 22px rgba(143,227,218,.18);transition:transform .12s,background .2s}
-.mplay:active{transform:scale(.93);background:rgba(143,227,218,.2)}
+  border:1px solid rgba(195,160,245,.55);background:rgba(195,160,245,.1);color:var(--teal);
+  box-shadow:0 0 22px rgba(195,160,245,.18);transition:transform .12s,background .2s}
+.mplay:active{transform:scale(.93);background:rgba(195,160,245,.2)}
 .mplay svg{width:22px;height:22px;fill:currentColor}
 .mbar{display:flex;align-items:center;gap:6px;margin-top:14px}
 .mic{width:40px;height:40px;border:0;border-radius:8px;background:none;cursor:pointer;display:grid;place-items:center;
@@ -6097,7 +6343,7 @@ input[type=range]:disabled{opacity:.4}
 .vhead b{display:block;font:600 15px var(--disp)}
 .vhead small{display:block;font:10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px}
-.vk{font:600 10px var(--mono);letter-spacing:.12em;color:var(--teal);border:1px solid rgba(143,227,218,.35);border-radius:6px;padding:3px 7px}
+.vk{font:600 10px var(--mono);letter-spacing:.12em;color:var(--teal);border:1px solid rgba(195,160,245,.35);border-radius:6px;padding:3px 7px}
 .vdb{text-align:center;margin:18px 0 8px;font:11px var(--mono);letter-spacing:.12em;color:var(--muted)}
 .vdb b{font:600 40px var(--disp);color:#fff;letter-spacing:-.03em;font-variant-numeric:tabular-nums;margin-right:4px}
 .vrow{display:flex;align-items:center;gap:12px}
@@ -6121,12 +6367,12 @@ input.vgain::-webkit-slider-runnable-track{background:
 .scrim.on{opacity:1;pointer-events:auto}
 .sheet{position:fixed;left:0;right:0;bottom:0;z-index:7;max-width:520px;margin:0 auto;max-height:84vh;overflow:auto;
   padding:10px 16px calc(env(safe-area-inset-bottom) + 20px);border-radius:16px 16px 0 0;
-  background:#0C0C12;border:1px solid rgba(143,227,218,.22);border-bottom:0;
+  background:#0C0C12;border:1px solid rgba(195,160,245,.22);border-bottom:0;
   box-shadow:0 -20px 60px rgba(0,0,0,.6);transform:translateY(105%);transition:transform .32s cubic-bezier(.2,.9,.3,1)}
 .sheet.on{transform:none}
 .shandle{width:40px;height:4px;border-radius:2px;background:rgba(255,255,255,.2);margin:0 auto 12px}
 .sbar{display:flex;align-items:center;gap:10px;padding:0 6px 0 14px;height:48px;border-radius:10px;
-  border:1px solid rgba(143,227,218,.45);background:rgba(0,0,0,.35);box-shadow:0 0 0 3px rgba(143,227,218,.08)}
+  border:1px solid rgba(195,160,245,.45);background:rgba(0,0,0,.35);box-shadow:0 0 0 3px rgba(195,160,245,.08)}
 .sbar svg{width:18px;height:18px;flex:none;fill:none;stroke:var(--teal);stroke-width:2;stroke-linecap:round}
 .sbar input{flex:1;min-width:0;border:0;outline:0;background:none;color:var(--text);font-size:16px}
 .sbar input::-webkit-search-cancel-button{display:none}
@@ -6138,13 +6384,13 @@ input.vgain::-webkit-slider-runnable-track{background:
 .chip::before{content:"";width:5px;height:5px;border-radius:50%;border:1px solid #6F6A88}
 .chip:active{transform:scale(.95)}
 .chip.busy{color:#fff;border-color:transparent;
-  background:linear-gradient(#0E1418,#0E1418) padding-box,conic-gradient(from var(--a),var(--teal),var(--peri) 30%,var(--lav) 55%,rgba(143,227,218,.15) 75%,var(--teal)) border-box;
+  background:linear-gradient(#0E1418,#0E1418) padding-box,conic-gradient(from var(--a),var(--teal),var(--peri) 30%,var(--lav) 55%,rgba(195,160,245,.15) 75%,var(--teal)) border-box;
   animation:rot 1.6s linear infinite}
 .chip.busy::before{border-color:var(--teal);background:var(--teal);box-shadow:0 0 8px var(--teal)}
 .chip.recent{color:var(--muted);border-style:dashed}
 .results{display:flex;flex-direction:column;gap:2px}
 .res{display:flex;align-items:center;gap:12px;padding:8px;border-radius:8px;border:0;background:none;text-align:left;cursor:pointer;width:100%}
-.res:active{background:rgba(143,227,218,.06)}
+.res:active{background:rgba(195,160,245,.06)}
 .res .th{width:48px;height:48px;border-radius:6px;flex:none;background:#15151C center/cover;position:relative;box-shadow:0 0 0 1px rgba(255,255,255,.08)}
 .res .th.pl::after{content:"♫";position:absolute;right:-4px;bottom:-4px;width:18px;height:18px;border-radius:5px;
   display:grid;place-items:center;font-size:11px;color:#06120F;background:var(--teal);box-shadow:0 0 0 2px #0C0C12}
@@ -6154,7 +6400,7 @@ input.vgain::-webkit-slider-runnable-track{background:
 .res .kd{font:600 9px var(--mono);letter-spacing:.12em;color:var(--teal);flex:none}
 .sempty{color:var(--muted);font-size:13px;padding:10px 4px}
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 22px);transform:translateX(-50%) translateY(20px);
-  opacity:0;transition:.25s;background:#0E0E15;border:1px solid rgba(143,227,218,.35);
+  opacity:0;transition:.25s;background:#0E0E15;border:1px solid rgba(195,160,245,.35);
   padding:10px 14px;border-radius:8px;font:500 11px var(--mono);letter-spacing:.06em;z-index:9;max-width:90vw}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 .veil{position:fixed;inset:0;z-index:4;display:none;place-items:center;text-align:center;
@@ -6179,11 +6425,11 @@ input.vgain::-webkit-slider-runnable-track{background:
 .view.fs{position:fixed;inset:0;z-index:8;height:auto;max-height:none;min-height:0;border-radius:0}
 .zbar{position:absolute;z-index:2;top:10px;right:10px;display:flex;gap:6px}
 .view.fs .zbar{top:calc(env(safe-area-inset-top) + 10px);right:calc(env(safe-area-inset-right) + 12px)}
-.zbar button{min-width:38px;height:38px;padding:0 9px;border-radius:10px;border:1px solid rgba(143,227,218,.42);
+.zbar button{min-width:38px;height:38px;padding:0 9px;border-radius:10px;border:1px solid rgba(195,160,245,.42);
   background:rgba(9,9,14,.74);color:var(--teal);font:600 15px var(--mono);cursor:pointer;
   backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .zbar #z_l{min-width:58px;font-size:11px;letter-spacing:.08em;color:#E9E6F5}
-.zbar button:active{background:rgba(143,227,218,.18)}
+.zbar button:active{background:rgba(195,160,245,.18)}
 .vhint{position:absolute;z-index:2;left:10px;right:10px;bottom:10px;padding:8px 10px;border-radius:9px;
   background:rgba(9,9,14,.78);color:#C9C5DD;font:500 10px var(--mono);letter-spacing:.06em;line-height:1.6;
   text-align:center;pointer-events:none;transition:opacity .5s}
@@ -6193,20 +6439,20 @@ input.vgain::-webkit-slider-runnable-track{background:
 @keyframes tapfx{from{transform:scale(.35);opacity:1}to{transform:scale(1.35);opacity:0}}
 .fsbar{position:fixed;z-index:9;right:12px;bottom:calc(env(safe-area-inset-bottom) + 12px);display:none;gap:8px}
 .fsbar.on{display:flex}
-.fsbar button.on{background:rgba(143,227,218,.2);border-color:var(--teal)}
-.fsbar button{width:44px;height:44px;border-radius:10px;border:1px solid rgba(143,227,218,.45);background:rgba(9,9,14,.75);
+.fsbar button.on{background:rgba(195,160,245,.2);border-color:var(--teal)}
+.fsbar button{width:44px;height:44px;border-radius:10px;border:1px solid rgba(195,160,245,.45);background:rgba(9,9,14,.75);
   color:var(--teal);font:600 15px var(--mono);cursor:pointer;backdrop-filter:blur(6px)}
-.pad{height:170px;border-radius:12px;border:1px dashed rgba(143,227,218,.28);touch-action:none;position:relative;
-  background:radial-gradient(60% 70% at 50% 50%,rgba(143,227,218,.06),transparent 70%),
+.pad{height:170px;border-radius:12px;border:1px dashed rgba(195,160,245,.28);touch-action:none;position:relative;
+  background:radial-gradient(60% 70% at 50% 50%,rgba(195,160,245,.06),transparent 70%),
    linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px);
   background-size:auto,16px 16px,16px 16px;display:grid;place-items:center;user-select:none;-webkit-user-select:none}
 .pad span{font:500 10px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:#5E5A75;pointer-events:none;text-align:center;line-height:1.8}
-.pad.active{border-color:rgba(143,227,218,.7);box-shadow:0 0 0 3px rgba(143,227,218,.08),inset 0 0 30px rgba(143,227,218,.08)}
+.pad.active{border-color:rgba(195,160,245,.7);box-shadow:0 0 0 3px rgba(195,160,245,.08),inset 0 0 30px rgba(195,160,245,.08)}
 .keys{display:grid;grid-template-columns:1fr 1fr 1fr 52px;gap:8px;margin-top:10px}
 .keys button,.kbar button{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:12px 6px;color:#C9C5DD;
   font:600 10px var(--mono);letter-spacing:.12em;text-transform:uppercase;cursor:pointer;transition:border-color .2s,background .2s}
-.keys button:active,.kbar button:active{border-color:var(--teal);background:rgba(143,227,218,.1);color:#fff}
-.keys button.on,.kbar button.on{border-color:rgba(143,227,218,.7);background:rgba(143,227,218,.12);color:var(--teal)}
+.keys button:active,.kbar button:active{border-color:var(--teal);background:rgba(195,160,245,.1);color:#fff}
+.keys button.on,.kbar button.on{border-color:rgba(195,160,245,.7);background:rgba(195,160,245,.12);color:var(--teal)}
 .kbar{display:none;flex-wrap:wrap;gap:6px;margin-top:10px}
 .kbar.on{display:flex}
 .kbar button{padding:10px 11px;flex:1 0 auto;min-width:46px}
@@ -6217,17 +6463,17 @@ input.vgain::-webkit-slider-runnable-track{background:
 <div class="bg"></div>
 <div class="wrap">
   <header>
-    <svg viewBox="24 8 88 112"><defs><linearGradient id="g" x1="32" y1="112" x2="104" y2="16" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#8FE3DA"/><stop offset=".55" stop-color="#7F8BEA"/><stop offset="1" stop-color="#C3A6F0"/></linearGradient></defs><path d="M40 24V88Q40 104 56 104H96" fill="none" stroke="url(#g)" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/><circle cx="92" cy="40" r="10" fill="url(#g)"/></svg>
+    <svg viewBox="24 8 88 112"><defs><linearGradient id="g" x1="32" y1="112" x2="104" y2="16" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#C3A0F5"/><stop offset=".55" stop-color="#A98CF5"/><stop offset="1" stop-color="#E79AD3"/></linearGradient></defs><path d="M40 24V88Q40 104 56 104H96" fill="none" stroke="url(#g)" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/><circle cx="92" cy="40" r="10" fill="url(#g)"/></svg>
     <div style="min-width:0"><h1>luminescent</h1><div class="ver" id="host">__HOST__</div></div>
     <div class="pill" id="pill"><b></b><span id="pilltxt"></span></div>
     <div class="lang"><button id="l_fr">FR</button><button id="l_en">EN</button></div>
   </header>
 
   <nav class="tabs">
-    <button id="t_pc" data-tab="pc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.6a8 8 0 1 0 11.4 0"/></svg><span data-i="tab_pc"></span></button>
-    <button id="t_scr" data-tab="scr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span data-i="tab_scr"></span></button>
-    <button id="t_rig" data-tab="rig"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/></svg><span data-i="tab_rig"></span></button>
-    <button id="t_son" data-tab="son"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg><span data-i="tab_son"></span></button>
+    <button id="t_pc" data-tab="pc"><span class="n">01</span><span data-i="tab_pc"></span></button>
+    <button id="t_rig" data-tab="rig"><span class="n">02</span><span data-i="tab_rig"></span><span class="hot" id="b_rig"></span></button>
+    <button id="t_son" data-tab="son"><span class="n">03</span><span data-i="tab_son"></span></button>
+    <button id="t_scr" data-tab="scr"><span class="n">04</span><span data-i="tab_scr"></span></button>
   </nav>
 
   <section class="page" id="p_pc">
@@ -6257,28 +6503,18 @@ input.vgain::-webkit-slider-runnable-track{background:
     <button class="act" data-a="bios" data-confirm="1"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg></span><span><span data-i="a_bios"></span><small data-i="dbl"></small></span></button>
     <button class="act" data-a="sleep" data-confirm="1"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/></svg></span><span><span data-i="a_sleep"></span><small data-i="dbl"></small></span></button>
     <button class="act" data-a="lock" id="lockbtn"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span><span id="locklbl"></span></button>
-    <button class="act wide" data-a="lights_toggle" id="ledbtn"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.4 1 2.5h6c0-1.1.4-1.9 1-2.5A6 6 0 0 0 12 3z"/></svg></span><span class="grow" id="ledlbl"></span><span class="sw" id="ledsw"><em></em><i></i></span></button>
   </div>
 
   <div class="wol card" id="wol"></div>
   </section>
 
   <section class="page" id="p_rig">
-    <div class="kick"><span class="lbl">01 — <span data-i="k_rig"></span></span><span class="lbl" id="r_count"></span></div>
-    <div class="card" id="r_card" style="margin-top:0">
-      <div id="r_strips"></div>
-      <button class="vmute" id="r_power"></button>
-      <div class="rmodes" id="r_modes"></div>
-      <div class="rsec" id="r_colors_s"><span data-i="r_color"></span>
-        <div class="rcols" id="r_colors"></div></div>
-      <div class="rsec"><span data-i="r_bright"></span><b id="r_bv">100%</b>
-        <input type="range" id="r_bright" min="0" max="100" step="1" value="100"></div>
-      <div class="rsec" id="r_speed_s"><span data-i="r_speed"></span><b id="r_sv">50%</b>
-        <input type="range" id="r_speed" min="0" max="100" step="1" value="50"></div>
-      <div class="rsec" id="r_fx_s"><span data-i="r_fx"></span><b id="r_fv">1</b>
-        <input type="range" id="r_fx" min="1" max="22" step="1" value="1"></div>
-      <button class="vmute" id="r_retry" data-i="r_retry" style="display:none"></button>
-    </div>
+    <div class="kick"><span class="lbl">01 — <span data-i="k_all"></span></span></div>
+    <div id="l_all"></div>
+    <div class="kick"><span class="lbl">02 — <span data-i="k_pcleds"></span></span></div>
+    <div id="l_pc"></div>
+    <div class="kick"><span class="lbl">03 — <span data-i="k_rig"></span></span><span class="lbl" id="r_count"></span></div>
+    <div id="l_rig"></div>
   </section>
 
   <section class="page" id="p_son">
@@ -6370,7 +6606,9 @@ const store = {get(k, d) { try { return localStorage.getItem(k) || d; } catch (e
                set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }};
 const I18N = {
  fr: {
-  tab_rig: "Rig", k_rig: "rubans du rig", r_on: "Rubans allumés", r_color: "couleur", r_bright: "luminosité", r_speed: "vitesse",
+  k_all: "ensemble", k_pcleds: "PC", l_all: "Tout allumer / régler", l_all_s: "PC + rig", l_pcall: "Tout le PC", l_comp: "composants",
+  l_riggrp: "Tout le rig", l_strips: "rubans", l_nopc: "Aucun composant RGB détecté (OpenRGB).",
+  tab_rig: "LEDs", k_rig: "rig", r_on: "Rubans allumés", r_color: "couleur", r_bright: "luminosité", r_speed: "vitesse",
   r_fx: "effet", r_none: "Aucun ruban configuré.", r_retry: "Reconnecter les rubans", r_retrying: "Reconnexion…",
   rs_idle: "en attente", rs_connecting: "connexion…", rs_ok: "connecté", rs_busy: "occupé (ferme Lotus Lantern)",
   rs_lost: "hors de portée", rs_disabled: "désactivé", rm_static: "Fixe", rm_breathe: "Respiration",
@@ -6412,7 +6650,9 @@ const I18N = {
   v_name: "Enceintes", v_mute: "Couper les enceintes", v_unmute: "Rétablir le son des enceintes",
   v_off: "Voicemeeter n'est pas lancé sur le PC"},
  en: {
-  tab_rig: "Rig", k_rig: "rig strips", r_on: "Strips on", r_color: "colour", r_bright: "brightness", r_speed: "speed",
+  k_all: "all", k_pcleds: "PC", l_all: "Everything", l_all_s: "PC + rig", l_pcall: "Whole PC", l_comp: "components",
+  l_riggrp: "Whole rig", l_strips: "strips", l_nopc: "No RGB component detected (OpenRGB).",
+  tab_rig: "LEDs", k_rig: "rig", r_on: "Strips on", r_color: "colour", r_bright: "brightness", r_speed: "speed",
   r_fx: "effect", r_none: "No strip set up.", r_retry: "Reconnect strips", r_retrying: "Reconnecting…",
   rs_idle: "waiting", rs_connecting: "connecting…", rs_ok: "connected", rs_busy: "busy (close Lotus Lantern)",
   rs_lost: "out of range", rs_disabled: "disabled", rm_static: "Solid", rm_breathe: "Breathe",
@@ -6499,7 +6739,7 @@ function setTab(name) {
     $("t_" + n).classList.toggle("on", name === n); $("p_" + n).classList.toggle("on", name === n);
   }
   if (name === "son") { media(); audio(); }
-  if (name === "rig") rigLoad();
+  if (name === "rig") ledsLoad();
   if (name === "scr") shotLoop();
 }
 $("t_rig").onclick = () => setTab("rig");
@@ -6513,10 +6753,6 @@ function renderStatus() {
   $("lockbtn").classList.toggle("locked", locked);
   $("locklbl").innerHTML = locked ? t("locked") + "<small>" + t("locked_s") + "</small>"
                                   : t("lock") + "<small>" + t("lock_s") + "</small>";
-  $("ledlbl").innerHTML = s.leds_on ? t("leds_on") + "<small>" + t("leds_on_s") + "</small>"
-                                    : t("leds_off") + "<small>" + t("leds_off_s") + "</small>";
-  $("ledsw").classList.toggle("on", !!s.leds_on);
-  $("ledsw").querySelector("em").textContent = s.leds_on ? "ON" : "OFF";
   $("s_leds").textContent = s.devices ? (s.leds_on ? t("on") : t("off")) : t("no_rgb");
   if (s.gpu_wh != null) {
     const eur = s.gpu_cost;
@@ -6536,6 +6772,7 @@ async function status() {
     last = await r.json();
     setPill("on", "online");
     ledsOn = last.leds_on; locked = !!last.locked;
+    if (last.rig) $("b_rig").textContent = last.rig[1] ? last.rig[0] + "/" + last.rig[1] : "";
     if (last.mac && last.mac !== mac) { mac = last.mac; if ($("mac")) $("mac").textContent = mac; }
     renderStatus();
     if (ending) return;
@@ -6767,61 +7004,113 @@ $("v_minus").onclick = () => { if (V && V.gain != null) paintGain(V.gain = Math.
 $("v_plus").onclick = () => { if (V && V.gain != null) paintGain(V.gain = Math.min(12, V.gain + 2)); vcmd("step", 2); };
 $("v_mute").onclick = () => { if (V && V.available) { V.mute = !V.mute; renderVm(); } vHold = Date.now() + 1500; vcmd("mute"); };
 
-/* ---------------- rubans du rig ---------------- */
-let R = null, rHold = 0, rTimer = 0;
+/* ---------------- LEDs : ensemble, PC, rig ---------------- */
+let LD = null, lHold = 0, lDrag = false;
+const lTimers = {}, lOpen = new Set(["all", "pc", "rig"]);
 const R_MODES = ["static", "breathe", "rainbow", "builtin"];
 const R_COLORS = [[255,255,255],[255,40,40],[255,120,0],[255,210,0],[40,220,80],[0,220,220],[40,90,255],[91,45,209],[220,40,200]];
 const hex = c => "#" + c.map(v => v.toString(16).padStart(2, "0")).join("");
-function renderRig() {
-  const s = R; if (!s) return;
-  const L = s.look;
-  $("r_count").textContent = s.strips.filter(x => x.state === "ok").length + "/" + s.strips.length;
-  $("r_strips").innerHTML = s.strips.map(x => "<div class='rstrip " + x.state + "'><i></i><span>" + x.name +
-    "</span><small>" + t("rs_" + x.state) + "</small></div>").join("") || "<small>" + t("r_none") + "</small>";
-  $("r_retry").style.display = s.strips.some(x => x.enabled && x.state !== "ok") ? "" : "none";
-  const pw = $("r_power"); pw.classList.toggle("on", L.power);
-  pw.innerHTML = "<span class='grow'>" + t("r_on") + "</span><span class='sw" + (L.power ? " on" : "") +
-    "'><em>" + (L.power ? "ON" : "OFF") + "</em><i></i></span>";
-  $("r_modes").innerHTML = R_MODES.map(m => "<button data-m='" + m + "' class='" + (L.mode === m ? "on" : "") + "'>" + t("rm_" + m) + "</button>").join("");
-  $("r_colors_s").style.display = (L.mode === "static" || L.mode === "breathe") ? "" : "none";
-  $("r_speed_s").style.display = L.mode === "static" ? "none" : "";
-  $("r_fx_s").style.display = L.mode === "builtin" ? "" : "none";
-  const cur = hex(L.color);
-  $("r_colors").innerHTML = R_COLORS.map(c => "<button data-c='" + c.join(",") + "' style='background:" + hex(c) + "' class='" +
-    (hex(c) === cur ? "on" : "") + "'></button>").join("") +
-    "<label><input type='color' id='r_pick' value='" + cur + "'></label>";
-  const sl = (id, v, label, suffix) => { if (!rDragging) { $(id).value = v; $(id).style.setProperty("--p", ((v - $(id).min) / ($(id).max - $(id).min) * 100) + "%"); } };
-  sl("r_bright", L.brightness); sl("r_speed", L.speed); sl("r_fx", L.builtin);
-  $("r_bv").textContent = $("r_bright").value + "%"; $("r_sv").textContent = $("r_speed").value + "%"; $("r_fv").textContent = $("r_fx").value;
+const rgbOf = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+function lBlock(key, name, sub, st, extra) {
+  const cur = hex(st.color);
+  return "<div class='lb" + (lOpen.has(key) ? " open" : "") + (st.on ? "" : " off") + "' data-k='" + key + "'>" +
+    "<div class='lh'><div class='lt'><b>" + name + "</b><small>" + (sub || "") + "</small></div>" +
+    "<button class='sw lsw" + (st.on ? " on" : "") + "' data-pw='" + key + "' aria-label='power'><em>" + (st.on ? "ON" : "OFF") + "</em><i></i></button></div>" +
+    "<div class='lbody'><div class='rcols'>" + R_COLORS.map(c => "<button data-c='" + c.join(",") + "' style='background:" + hex(c) + "' class='" +
+      (hex(c) === cur ? "on" : "") + "'></button>").join("") +
+    "<label><input type='color' data-pk='" + key + "' value='" + cur + "'></label></div>" +
+    "<div class='lsl'><input type='range' min='0' max='100' value='" + st.brightness + "' data-br='" + key + "'><b>" + st.brightness + "%</b></div>" +
+    (extra || "") + "</div></div>";
 }
-let rDragging = false;
-async function rigLoad() {
-  try { const r = await api("/api/rig"); if (!r.ok || Date.now() < rHold) return; R = await r.json(); renderRig(); } catch (e) {}
+function lAvg(list) {   // état de groupe quand un module ne le donne pas
+  return list.length ? list[0] : {on: false, color: [255, 255, 255], brightness: 100};
 }
-async function rigSend(look) {
-  if (!R) return;
-  Object.assign(R.look, look); rHold = Date.now() + 1500; renderRig();
+function renderLeds() {
+  const s = LD; if (!s) return;
+  $("l_all").innerHTML = lBlock("all", t("l_all"), t("l_all_s"), s.all);
+  const pcs = s.pc.devices;
+  $("l_pc").innerHTML = (pcs.length ? lBlock("pc", t("l_pcall"), pcs.length + " " + t("l_comp"), s.pc) +
+    pcs.map(d => lBlock(d.key, d.name, d.leds + " LED", d)).join("") : "<div class='lb'><small class='lnone'>" + t("l_nopc") + "</small></div>");
+  const rg = s.rig, L = rg.look;
+  $("r_count").textContent = rg.strips.filter(x => x.state === "ok").length + "/" + rg.strips.length;
+  const extra = "<div class='rmodes' id='r_modes'>" + R_MODES.map(m => "<button data-m='" + m + "' class='" + (L.mode === m ? "on" : "") + "'>" + t("rm_" + m) + "</button>").join("") + "</div>" +
+    (L.mode !== "static" ? "<div class='rsec'><span>" + t("r_speed") + "</span><b id='r_sv'>" + L.speed + "%</b><input type='range' id='r_speed' min='0' max='100' value='" + L.speed + "'></div>" : "") +
+    (L.mode === "builtin" ? "<div class='rsec'><span>" + t("r_fx") + "</span><b id='r_fv'>" + L.builtin + "</b><input type='range' id='r_fx' min='1' max='22' value='" + L.builtin + "'></div>" : "");
+  $("l_rig").innerHTML = lBlock("rig", t("l_riggrp"), rg.strips.length + " " + t("l_strips"), {on: L.power, color: L.color, brightness: L.brightness}, extra) +
+    rg.strips.map(x => lBlock(x.key, x.name, t("rs_" + x.state), x)).join("") +
+    (rg.strips.some(x => x.enabled && x.state !== "ok") ? "<button class='vmute' id='r_retry'>" + t("r_retry") + "</button>" : "");
+  document.querySelectorAll("#p_rig .lb").forEach(b => {
+    const st = (rg.strips.find(x => x.key === b.dataset.k) || {}).state;
+    if (st) b.classList.add("st-" + st);
+  });
+}
+function lEach(target, fn) {   // applique un réglage aux données locales, comme le fera le PC
+  const s = LD, rg = s.rig;
+  if (target === "all") { fn(s.all); fn(s.pc); s.pc.devices.forEach(fn); fn(rg.look, true); rg.strips.forEach(fn); }
+  else if (target === "pc") { fn(s.pc); s.pc.devices.forEach(fn); }
+  else if (target === "rig") { fn(rg.look, true); rg.strips.forEach(fn); }
+  else { const o = s.pc.devices.find(d => d.key === target) || rg.strips.find(d => d.key === target); if (o) fn(o); }
+}
+function lApply(target, cmd, value) {
+  lEach(target, (o, isLook) => {
+    if (cmd === "power") { if (isLook) o.power = value; else o.on = value; }
+    else if (cmd === "color") { o.color = value; if (isLook) { o.power = true; if (!["static", "breathe"].includes(o.mode)) o.mode = "static"; } else o.on = true; }
+    else o.brightness = value;
+  });
+  if (cmd === "color" && (target === "all" || target === "rig")) LD.rig.strips.forEach(x => x.on = true);
+}
+async function ledSend(target, cmd, value, redraw = true) {
+  lApply(target, cmd, value); lHold = Date.now() + 1200;
+  if (redraw) renderLeds();
   try {
-    const r = await api("/api/rig", {cmd: "set", look}); const s = await r.json();
+    const r = await api("/api/leds", {target, cmd, value}); const s = await r.json();
     if (!r.ok) toast(s.error || t("refused"));
-    if (s.rig) { R = s.rig; if (!rDragging) renderRig(); }
+    if (s.leds && !lDrag && Date.now() > lHold) { LD = s.leds; renderLeds(); }
   } catch (e) { toast(t("unreachable")); }
 }
-$("r_power").onclick = () => R && rigSend({power: !R.look.power});
-$("r_modes").onclick = e => { const b = e.target.closest("button"); if (b) rigSend({mode: b.dataset.m}); };
-$("r_colors").onclick = e => { const b = e.target.closest("button"); if (b) rigSend({color: b.dataset.c.split(",").map(Number)}); };
-$("r_colors").addEventListener("input", e => { if (e.target.id !== "r_pick") return;
-  const v = e.target.value; clearTimeout(rTimer);
-  rTimer = setTimeout(() => rigSend({color: [1, 3, 5].map(i => parseInt(v.slice(i, i + 2), 16))}), 150); });
-for (const [id, key] of [["r_bright", "brightness"], ["r_speed", "speed"], ["r_fx", "builtin"]]) {
-  $(id).oninput = e => { rDragging = true; rHold = Date.now() + 1500;
-    const v = +e.target.value; e.target.style.setProperty("--p", ((v - e.target.min) / (e.target.max - e.target.min) * 100) + "%");
-    $({r_bright: "r_bv", r_speed: "r_sv", r_fx: "r_fv"}[id]).textContent = v + (id === "r_fx" ? "" : "%");
-    clearTimeout(rTimer); rTimer = setTimeout(() => rigSend({[key]: v}), 120); };
-  $(id).onchange = e => { clearTimeout(rTimer); rDragging = false; rigSend({[key]: +e.target.value}); };
+async function ledsLoad() {
+  try { const r = await api("/api/leds"); if (!r.ok || lDrag || Date.now() < lHold) return; LD = await r.json(); renderLeds(); } catch (e) {}
 }
-$("r_retry").onclick = async () => { try { await api("/api/rig", {cmd: "reconnect"}); toast(t("r_retrying")); } catch (e) {} setTimeout(rigLoad, 2500); };
-setInterval(() => { if (tab === "rig" && !document.hidden && !rDragging) rigLoad(); }, 3000);
+async function rigSend(look) {
+  if (!LD) return;
+  Object.assign(LD.rig.look, look); lHold = Date.now() + 1500;
+  try { const r = await api("/api/rig", {cmd: "set", look}); const s = await r.json(); if (!r.ok) toast(s.error || t("refused")); } catch (e) { toast(t("unreachable")); }
+  lHold = 0; ledsLoad();
+}
+function lState(key) {
+  if (key === "all") return LD.all; if (key === "pc") return LD.pc;
+  if (key === "rig") return {on: LD.rig.look.power};
+  return LD.pc.devices.find(d => d.key === key) || LD.rig.strips.find(d => d.key === key);
+}
+const lRoot = $("p_rig");
+lRoot.addEventListener("click", e => {
+  if (!LD) return;
+  const pw = e.target.closest("[data-pw]");
+  if (pw) { e.stopPropagation(); const k = pw.dataset.pw; ledSend(k, "power", !lState(k).on); return; }
+  const c = e.target.closest(".rcols button[data-c]");
+  if (c) { ledSend(c.closest(".lb").dataset.k, "color", c.dataset.c.split(",").map(Number)); return; }
+  const m = e.target.closest("#r_modes button");
+  if (m) { rigSend({mode: m.dataset.m}); return; }
+  if (e.target.closest("#r_retry")) { api("/api/rig", {cmd: "reconnect"}); toast(t("r_retrying")); setTimeout(ledsLoad, 2500); return; }
+  const h = e.target.closest(".lh");
+  if (h) { const k = h.parentElement.dataset.k; lOpen.has(k) ? lOpen.delete(k) : lOpen.add(k); h.parentElement.classList.toggle("open"); }
+});
+lRoot.addEventListener("input", e => {
+  const el = e.target;
+  if (el.dataset.br) {
+    lDrag = true; lHold = Date.now() + 1500; el.nextElementSibling.textContent = el.value + "%";
+    const k = el.dataset.br, v = +el.value; lApply(k, "brightness", v);
+    clearTimeout(lTimers[k]); lTimers[k] = setTimeout(() => ledSend(k, "brightness", v, false), 120);
+  } else if (el.dataset.pk) {
+    const k = el.dataset.pk, v = rgbOf(el.value); clearTimeout(lTimers["c" + k]); lTimers["c" + k] = setTimeout(() => ledSend(k, "color", v, false), 150);
+  } else if (el.id === "r_speed" || el.id === "r_fx") {
+    lDrag = true; lHold = Date.now() + 1500;
+    const key = el.id === "r_speed" ? "speed" : "builtin"; el.previousElementSibling.textContent = el.value + (key === "speed" ? "%" : "");
+    clearTimeout(lTimers[key]); lTimers[key] = setTimeout(() => rigSend({[key]: +el.value}), 120);
+  }
+});
+lRoot.addEventListener("change", e => { if (e.target.type === "range") { lDrag = false; lHold = Date.now() + 600; setTimeout(ledsLoad, 700); } else if (e.target.dataset.pk) { renderLeds(); } });
+setInterval(() => { if (tab === "rig" && !document.hidden) ledsLoad(); }, 3000);
 
 /* ---------------- écran et contrôle à distance ---------------- */
 /* L'aperçu est une fenêtre sur l'écran du PC : pincer pour zoomer, glisser pour se déplacer.
@@ -7984,6 +8273,7 @@ class RemoteBridge(QObject):
     """Fait passer les ordres reçus par le serveur au fil principal de l'appli."""
     action = Signal(str, bool)
     rig = Signal()
+    leds = Signal(str, str, object)
 
 
 class RemoteServer:
@@ -7996,6 +8286,7 @@ class RemoteServer:
         self.bridge = RemoteBridge()
         self.bridge.action.connect(win.remote_action)
         self.bridge.rig.connect(win.rig_synced)
+        self.bridge.leds.connect(win.remote_leds)
         self.httpd = None
         self.thread = None
         self.mac = ""
@@ -8060,6 +8351,84 @@ class RemoteServer:
             self.win.rig_user_power = kw["power"]
         rig.set_look(**kw)
         self.bridge.rig.emit()
+        return True, ""
+
+    def leds_state(self) -> dict:
+        win = self.win
+        pl = win.phone_leds
+        off = bool(getattr(win, "lights_are_off", False))
+
+        def entry(key):
+            e = pl.get(key) or {}
+            return {"on": bool(e.get("on", not off)),
+                    "color": list(e.get("color", win.rig.look.color)),
+                    "brightness": int(e.get("brightness", 100))}
+        pc = [dict(key="pc:" + d.name, name=short_name(d.name), leds=len(d.leds),
+                   **entry("pc:" + d.name))
+              for d in win.backend.devices if len(d.leds)]
+        rig = self.rig_state()
+        for st in rig["strips"]:
+            look = win.rig.look_of(win.rig.find(st["addr"])).to_dict()
+            st.update(key="rig:" + st["addr"], on=look["power"], color=look["color"],
+                      brightness=look["brightness"])
+        return {"all": entry("all"), "pc": dict(devices=pc, **entry("pc")), "rig": rig}
+
+    def leds_command(self, body: dict) -> tuple[bool, str]:
+        win = self.win
+        target = str(body.get("target", "all"))
+        cmd = str(body.get("cmd", ""))
+        value = body.get("value")
+        if not (target in ("all", "pc", "rig") or target.startswith(("pc:", "rig:"))):
+            return False, "Cible inconnue."
+        try:
+            if cmd == "power":
+                value = bool(value)
+            elif cmd == "color":
+                value = [max(0, min(255, int(v))) for v in value][:3]
+                if len(value) != 3:
+                    raise ValueError
+            elif cmd == "brightness":
+                value = max(0, min(100, int(value)))
+            else:
+                return False, "Commande inconnue."
+        except (TypeError, ValueError):
+            return False, "Valeurs invalides."
+        # mémoire du réglage côté PC (couleur, luminosité, état) : mise à jour tout de suite
+        pc_keys = []
+        if target in ("all", "pc"):
+            pc_keys = ["pc"] + ["pc:" + d.name for d in win.backend.devices if len(d.leds)]
+            if target == "all":
+                pc_keys.append("all")
+        elif target.startswith("pc:"):
+            pc_keys = [target]
+        for k in pc_keys:
+            win.phone_leds.setdefault(k, {})[cmd == "power" and "on" or cmd] = value
+        if pc_keys:
+            win.phone_leds.setdefault("all", {})
+            self.bridge.leds.emit("pc" if target == "all" else target, cmd, value)
+        # rubans : le contrôleur Bluetooth accepte les appels de n'importe quel fil
+        if target in ("all", "rig") or target.startswith("rig:"):
+            addr = target[4:] if target.startswith("rig:") else None
+            if not win.rig.available:
+                if target.startswith("rig"):
+                    return False, "Bluetooth indisponible (module bleak manquant)."
+            else:
+                kw = {}
+                if cmd == "power":
+                    kw["power"] = value
+                    if addr is None:
+                        win.rig_user_power = value
+                elif cmd == "color":
+                    kw["color"] = tuple(value)
+                    strip = win.rig.find(addr) if addr else None
+                    cur = win.rig.look_of(strip) if strip else win.rig.look
+                    if cur.mode not in ("static", "breathe"):
+                        kw["mode"] = "static"
+                    kw["power"] = True
+                else:
+                    kw["brightness"] = value
+                win.rig.set_look(addr=addr, **kw)
+                self.bridge.rig.emit()
         return True, ""
 
     def control_on(self) -> bool:
@@ -8218,7 +8587,8 @@ class RemoteServer:
                 "leds_on": not getattr(win, "lights_are_off", False),
                 "locked": bool(getattr(win, "session_locked", False)),
                 "control": bool(win.cfg.data.get("remote_control")),
-                "gpu_temp": temp, "gpu_power": power, "mac": self.mac}
+                "gpu_temp": temp, "gpu_power": power, "mac": self.mac,
+                "rig": [sum(1 for x in win.rig.strips if x.state == "ok"), len(win.rig.strips)]}
 
     def _handler(self):
         import hmac
@@ -8308,7 +8678,7 @@ class RemoteServer:
                     return self._json(200, {
                         "name": "Luminescent", "short_name": "Luminescent",
                         "start_url": "/", "display": "standalone",
-                        "background_color": "#07060D", "theme_color": "#07060D",
+                        "background_color": "#08080C", "theme_color": "#08080C",
                         "icons": [{"src": "/icon.png", "sizes": "256x256", "type": "image/png"}]})
                 if url.path == "/api/status":
                     return self._json(200, server.status())
@@ -8329,6 +8699,8 @@ class RemoteServer:
                     return self._json(200, server.vm.status(server.vm_bus()))
                 if url.path == "/api/rig":
                     return self._json(200, server.rig_state())
+                if url.path == "/api/leds":
+                    return self._json(200, server.leds_state())
                 if url.path == "/api/screen":
                     if not server.control_on():
                         return self._json(403, {"error": "Contrôle à distance désactivé."})
@@ -8364,7 +8736,7 @@ class RemoteServer:
                     return self._json(403, {"error": "Code d'accès invalide."})
                 path = urlparse(self.path).path
                 if path not in ("/api/action", "/api/media", "/api/audio", "/api/music/play",
-                                "/api/input", "/api/rig"):
+                                "/api/input", "/api/rig", "/api/leds"):
                     return self._json(404, {"error": "Inconnu."})
                 try:
                     n = min(int(self.headers.get("Content-Length", 0)), 16384)
@@ -8380,6 +8752,11 @@ class RemoteServer:
                     if not isinstance(events, list):
                         return self._json(400, {"error": "Requête illisible."})
                     return self._json(200, {"ok": True, "done": server.handle_input(events)})
+                if path == "/api/leds":
+                    ok, msg = server.leds_command(body)
+                    if not ok:
+                        return self._json(409, {"error": msg, "leds": server.leds_state()})
+                    return self._json(200, {"ok": True, "leds": server.leds_state()})
                 if path == "/api/rig":
                     ok, msg = server.rig_command(body)
                     if not ok:
@@ -8808,8 +9185,8 @@ class GlassRoot(QWidget):
         qp.setPen(Qt.NoPen)
         qp.fillRect(r, QColor(9, 9, 14, self.alpha))
         w, h = r.width(), r.height()
-        for (cx, cy, col, a, k) in ((0.0, 0.0, (143, 227, 218), 30, 0.62),
-                                    (1.0, 1.0, (195, 166, 240), 28, 0.70)):
+        for (cx, cy, col, a, k) in ((0.0, 0.0, (195, 160, 245), 30, 0.62),
+                                    (1.0, 1.0, (231, 154, 211), 28, 0.70)):
             g = QRadialGradient(QPointF(w * cx, h * cy), max(w, h) * k)
             g.setColorAt(0, QColor(*col, a))
             g.setColorAt(1, QColor(*col, 0))
@@ -8831,9 +9208,9 @@ class GlassRoot(QWidget):
         qp.setPen(Qt.NoPen)
         if self.cursor is not None:
             g = QRadialGradient(QPointF(self.cursor), self.GLOW_R)
-            g.setColorAt(0, QColor(143, 227, 218, 22))
-            g.setColorAt(0.5, QColor(143, 227, 218, 7))
-            g.setColorAt(1, QColor(143, 227, 218, 0))
+            g.setColorAt(0, QColor(195, 160, 245, 22))
+            g.setColorAt(0.5, QColor(195, 160, 245, 7))
+            g.setColorAt(1, QColor(195, 160, 245, 0))
             qp.setBrush(g)
             qp.drawEllipse(QPointF(self.cursor), self.GLOW_R, self.GLOW_R)
         qp.fillRect(QRectF(0, 46, w, 1), QColor(255, 255, 255, 16))
@@ -8898,7 +9275,7 @@ class TitleBar(QWidget):
             logo.setPixmap(QIcon(str(mark)).pixmap(16, 20))
         lay.addWidget(logo)
         name = QLabel("luminescent")
-        name.setStyleSheet("color: #ECE9F8; background: transparent;")
+        name.setStyleSheet("color: #ECEAF5; background: transparent;")
         name.setFont(display_font(11.5, QFont.Weight.DemiBold))
         lay.addWidget(name)
         ver = mono_label(f"v{APP_VERSION}", MUTED, 7.2, upper=False)
@@ -9024,12 +9401,21 @@ class MainWindow(QMainWindow):
         self.global_scroll = scroll_page(self.global_page)
         self.lcd_page = LcdPage(self)
         self.lcd_scroll = scroll_page(self.lcd_page)
+        self.phone_leds = {}            # couleur, luminosité et état réglés depuis le téléphone
         self.rig = rubans.RigController(
             self.cfg["rig_leds"], rubans.Look.from_dict(self.cfg.data.get("rig_look")),
             on_change=lambda: self.rig_page.changed.emit(), log=LOG.info)
         self.rig_user_power = self.rig.look.power
+        g = self.cfg.data.get("rig_gain") or [1.0, 1.0, 1.0]
+        self.rig.set_gain(*g)
         self.rig_page = RigPage(self)
         self.rig_scroll = scroll_page(self.rig_page)
+        self.race = raceevents.RaceLights(
+            self.cfg.data.get("race"), self.race_apply,
+            on_status=lambda st: self.race_page.status.emit(st), log=LOG.info)
+        self.race_page = RacePage(self)
+        self.race_scroll = scroll_page(self.race_page)
+        self.race_page.pc_scene.connect(self.race_pc)
 
         footer = QFrame()
         footer.setObjectName("footer")
@@ -9046,6 +9432,8 @@ class MainWindow(QMainWindow):
         self.empty_page = self._make_empty_page()
         self.reload_ui()
         self.rig.start()
+        if self.race.available:
+            self.race.start()
 
         self.poll = QTimer(self)
         self.poll.timeout.connect(self._poll_hardware)
@@ -9338,7 +9726,8 @@ class MainWindow(QMainWindow):
                            if self.nav.currentItem() else None)
         devices = self.backend.devices
         self.device_signature = self._signature() if self.backend.client else None
-        persistent = (self.global_scroll, self.empty_page, self.lcd_scroll, self.rig_scroll)
+        persistent = (self.global_scroll, self.empty_page, self.lcd_scroll, self.rig_scroll,
+                      self.race_scroll)
 
         while self.stack.count():
             w = self.stack.widget(0)
@@ -9377,6 +9766,10 @@ class MainWindow(QMainWindow):
         row = add(self.rig_scroll, tr("Rubans du rig"), "__rig__", num="03",
                   meta=tr("Bluetooth"))
         if current == "__rig__":
+            select_row = row
+        row = add(self.race_scroll, tr("Lumières de course"), "__race__", num="04",
+                  meta=tr("LMU"))
+        if current == "__race__":
             select_row = row
 
         for i, d in enumerate(devices):
@@ -9783,6 +10176,108 @@ class MainWindow(QMainWindow):
             import ctypes
             ctypes.windll.powrprof.SetSuspendState(False, False, False)
 
+    # --- LEDs depuis le téléphone (fil principal) ---
+    def remote_leds(self, target, cmd, value):
+        """Commande de l'onglet LEDs du téléphone pour les composants du PC."""
+        if self.writes_blocked():
+            return
+        pl = self.phone_leds
+        every = [d for d in self.backend.devices if len(d.leds)]
+        devs = every if target in ("all", "pc") else [d for d in every
+                                                      if d.name == target[3:]]
+        if not devs:
+            return
+        group = target in ("all", "pc")
+        if group and cmd != "power":
+            self.engine.stop()
+        elif cmd != "power":
+            try:
+                if any(d in self.global_page.selected_devices() for d in devs):
+                    self.engine.stop()
+            except Exception:
+                pass
+        for d in devs:
+            e = pl.get("pc:" + d.name) or {}
+            col = e.get("color")
+            bright = e.get("brightness", 100) / 100.0
+            try:
+                if cmd == "power" and not value:
+                    d.set_custom_mode()
+                    d.set_colors([RGBColor(0, 0, 0)] * len(d.leds))
+                elif cmd == "power" and not col:
+                    state = self.cfg.data.get("last_state") or \
+                        self.cfg["profiles"].get(self.cfg["startup_profile"])
+                    st = (state or {}).get("devices", {}).get(d.name)
+                    if st:
+                        apply_state(self, {"_partial": True, "devices": {d.name: st}})
+                    else:
+                        d.set_custom_mode()
+                        d.set_colors([qcolor_to_rgb(QColor(*self.rig.look.color))] * len(d.leds))
+                else:
+                    c = tuple(col or self.rig.look.color)
+                    d.set_custom_mode()
+                    d.set_colors([RGBColor(*(int(v * bright) for v in c))] * len(d.leds))
+            except Exception as exc:
+                self.notify(f"{d.name} : {exc}", error=True)
+        if group and cmd == "power":
+            self.lights_are_off = not value
+
+    # --- lumières de course (appelé depuis le fil de lecture de LMU) ---
+    def race_apply(self, scene):
+        cfg = self.race.cfg
+        if cfg["rig"] and self.rig.available:
+            if scene is None:
+                self.rig.set_override(None)
+            elif scene["name"] == "ambient":
+                self.rig.set_override("pulse", None, 25)
+            else:
+                self.rig.set_override(scene["mode"], scene["color"],
+                                      100 if scene["mode"] == "pulse" else 70)
+        else:
+            self.rig.set_override(None)
+        self.race_page.pc_scene.emit(scene if cfg["pc"] else None)
+
+    def race_pc(self, scene):
+        """Composants du PC (fil principal) : couleur fixe pendant une scène, puis retour à
+        l'éclairage d'avant."""
+        if self.writes_blocked() or getattr(self, "lights_are_off", False):
+            return
+        devs = [d for d in self.backend.devices if len(d.leds)]
+        if scene is None or scene.get("color") is None:
+            if getattr(self, "_race_pc_on", False):
+                self._race_pc_on = False
+                state = self.cfg.data.get("last_state") or \
+                    self.cfg["profiles"].get(self.cfg["startup_profile"])
+                if state:
+                    try:
+                        apply_state(self, state)
+                    except Exception as exc:
+                        LOG.warning("Course : retour de l'éclairage PC impossible : %s", exc)
+            return
+        if not getattr(self, "_race_pc_on", False):
+            try:
+                self.cfg.data["last_state"] = capture_state(self)
+            except Exception:
+                pass
+        self._race_pc_on = True
+        self.engine.stop()
+        c = scene["color"]
+        for d in devs:
+            try:
+                d.set_custom_mode()
+                d.set_colors([RGBColor(*c)] * len(d.leds))
+            except Exception as exc:
+                LOG.warning("Course : %s : %s", d.name, exc)
+
+    def show_test_color(self, rgb):
+        """Même couleur sur le PC et sur les rubans, pour comparer les teintes."""
+        for k in ["pc", "all"] + ["pc:" + d.name for d in self.backend.devices]:
+            e = self.phone_leds.setdefault(k, {})
+            e["color"], e["brightness"], e["on"] = list(rgb), 100, True
+        self.remote_leds("pc", "color", list(rgb))
+        self.rig.set_look(color=tuple(rgb), mode="static", power=True, brightness=100)
+        self.rig_page.sync()
+
     def rig_synced(self):
         """Un réglage vient du téléphone : met la page à jour et l'enregistre."""
         self.rig_page.sync()
@@ -9793,6 +10288,7 @@ class MainWindow(QMainWindow):
         look = self.rig.look.to_dict()
         look["power"] = getattr(self, "rig_user_power", True)    # pas l'extinction automatique
         self.cfg.data["rig_look"] = look
+        self.cfg.data["rig_gain"] = list(self.rig.gain)
         self.cfg.save()
 
     def rig_power(self, on: bool):
@@ -9827,6 +10323,7 @@ class MainWindow(QMainWindow):
             return
         LOG.info("Extinction des LEDs (%s)", reason)
         self.lights_are_off = True
+        self.race.stop()                # avant l'extinction : sinon une scène rallumerait le PC
         self.rig_power(False)
         time.sleep(0.5)                 # laisse partir la trame Bluetooth avant la veille
         self.engine.stop()
@@ -9848,6 +10345,8 @@ class MainWindow(QMainWindow):
         if getattr(self, "rig_user_power", True):
             self.rig_power(True)
         self.rig.reconnect()
+        if self.race.available:
+            self.race.start()
         if self.backend.client is not None:
             self.poll.start(15000)
         if self.backend.client is None or not self.backend.server_up():
@@ -9956,6 +10455,7 @@ class MainWindow(QMainWindow):
         self.engine.stop()
         self.stop_stats()
         self.save_rig()
+        self.race.stop()
         self.rig.stop()
         if getattr(self, "remote", None) is not None:
             self.remote.stop()
@@ -9979,7 +10479,7 @@ def build_qss(accent: str = PERI, accent_text: str = "#06120F") -> str:
     QMainWindow, #root, QScrollArea, QScrollArea > QWidget > QWidget,
     QStackedWidget, QStatusBar {{ background: transparent; }}
     QDialog, QMessageBox, QInputDialog, QFileDialog {{ background: #0C0C12; }}
-    QToolTip {{ background: #111118; color: {TEXT}; border: 1px solid rgba(143,227,218,0.35);
+    QToolTip {{ background: #111118; color: {TEXT}; border: 1px solid rgba(195,160,245,0.35);
                 padding: 6px 9px; border-radius: 6px; }}
     #mono, #toast {{ font-family: {mono}; font-size: 8.5pt; }}
     #monoHint {{ font-family: {mono}; font-size: 8pt; color: {MUTED}; }}
@@ -9991,8 +10491,8 @@ def build_qss(accent: str = PERI, accent_text: str = "#06120F") -> str:
     QPushButton#langBtn {{ background: transparent; border: none; border-radius: 5px;
                    padding: 3px 8px; color: {MUTED}; min-height: 0; }}
     QPushButton#langBtn:hover {{ color: white; background: transparent; border: none; }}
-    QPushButton#langBtn:checked {{ background: rgba(143,227,218,0.16); color: {TEAL};
-                   border: 1px solid rgba(143,227,218,0.45); }}
+    QPushButton#langBtn:checked {{ background: rgba(195,160,245,0.16); color: {TEAL};
+                   border: 1px solid rgba(195,160,245,0.45); }}
     QPushButton#winBtn, QPushButton#winClose {{ background: transparent; border: none;
                   border-radius: 6px; padding: 0; color: {MUTED}; font-size: 10pt; }}
     QPushButton#winBtn:hover {{ background: rgba(255,255,255,0.07); color: {TEXT}; }}
@@ -10004,27 +10504,27 @@ def build_qss(accent: str = PERI, accent_text: str = "#06120F") -> str:
     #subtitle {{ color: #A7A2BF; font-size: 10.5pt; }}
     #card {{ background: transparent; border: none; }}
     #hint {{ color: {MUTED}; }}
-    #popupCard {{ background: rgba(12,12,18,0.98); border: 1px solid rgba(143,227,218,0.30);
+    #popupCard {{ background: rgba(12,12,18,0.98); border: 1px solid rgba(195,160,245,0.30);
                   border-radius: 12px; }}
     #nav {{ background: transparent; border: none; outline: none; }}
     #nav::item {{ background: transparent; border: none; }}
     QPushButton#sideRow {{ background: transparent; border: none; border-radius: 8px;
                    padding: 0; text-align: left; }}
     QPushButton#sideRow:hover {{ background: rgba(255,255,255,0.045); border: none; }}
-    QPushButton#sideRow:pressed {{ background: rgba(143,227,218,0.08); }}
+    QPushButton#sideRow:pressed {{ background: rgba(195,160,245,0.08); }}
     QPushButton {{ background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.13);
                    border-radius: 8px; padding: 8px 16px; min-height: 22px; }}
-    QPushButton:hover {{ background: rgba(143,227,218,0.06);
-                         border: 1px solid rgba(143,227,218,0.55); color: white; }}
-    QPushButton:pressed {{ background: rgba(143,227,218,0.12); }}
-    QPushButton:focus {{ border: 1px solid rgba(143,227,218,0.70); }}
+    QPushButton:hover {{ background: rgba(195,160,245,0.06);
+                         border: 1px solid rgba(195,160,245,0.55); color: white; }}
+    QPushButton:pressed {{ background: rgba(195,160,245,0.12); }}
+    QPushButton:focus {{ border: 1px solid rgba(195,160,245,0.70); }}
     QPushButton:disabled {{ color: rgba(236,233,248,0.30); background: rgba(255,255,255,0.015);
                             border-color: rgba(255,255,255,0.05); }}
     QPushButton#primary {{ background: {TEAL}; color: {accent_text}; font-weight: 600;
-                           border: 1px solid rgba(143,227,218,0.45); }}
+                           border: 1px solid rgba(195,160,245,0.45); }}
     QPushButton#primary:hover {{ background: #A9F0E8; border: 1px solid rgba(255,255,255,0.65); }}
     QPushButton#primary:pressed {{ background: #7FD4CB; }}
-    QPushButton#primary:disabled {{ background: rgba(143,227,218,0.14);
+    QPushButton#primary:disabled {{ background: rgba(195,160,245,0.14);
                                     color: rgba(236,233,248,0.38);
                                     border: 1px solid rgba(255,255,255,0.06); }}
     QPushButton#danger {{ background: transparent; color: #C9C5DD;
@@ -10034,23 +10534,23 @@ def build_qss(accent: str = PERI, accent_text: str = "#06120F") -> str:
     QPushButton#addSwatch {{ background: transparent; border: 1px dashed rgba(255,255,255,0.24);
                              border-radius: 12px; color: {MUTED}; font-size: 15pt; padding: 0; }}
     QPushButton#addSwatch:hover {{ border: 1px dashed {TEAL}; color: {TEAL};
-                                   background: rgba(143,227,218,0.05); }}
+                                   background: rgba(195,160,245,0.05); }}
     QPushButton#linkBtn {{ background: transparent; border: none; padding: 2px 0;
                            color: {MUTED}; font-family: {mono}; font-size: 8pt; text-align: left; }}
     QPushButton#linkBtn:hover {{ color: {TEAL}; background: transparent; border: none; }}
     QPushButton#pill {{ border-radius: 8px; padding: 6px 13px; font-size: 9.5pt; }}
-    QPushButton#pill:checked {{ background: rgba(143,227,218,0.12); color: white; font-weight: 600;
-                                border: 1px solid rgba(143,227,218,0.70); }}
+    QPushButton#pill:checked {{ background: rgba(195,160,245,0.12); color: white; font-weight: 600;
+                                border: 1px solid rgba(195,160,245,0.70); }}
     QComboBox, QSpinBox, QDoubleSpinBox, QLineEdit {{ background: rgba(0,0,0,0.30);
                    border: 1px solid rgba(255,255,255,0.11); border-radius: 8px;
                    padding: 6px 9px; min-height: 22px; selection-background-color: {PERI}; }}
     QComboBox:hover, QSpinBox:hover, QDoubleSpinBox:hover, QLineEdit:hover {{
-                   border: 1px solid rgba(143,227,218,0.40); }}
+                   border: 1px solid rgba(195,160,245,0.40); }}
     QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus, QLineEdit:focus {{
                    border: 1px solid {TEAL}; }}
     QComboBox::drop-down {{ border: none; width: 24px; }}
-    QComboBox QAbstractItemView {{ background: #111118; border: 1px solid rgba(143,227,218,0.30);
-                   border-radius: 8px; selection-background-color: rgba(143,227,218,0.18);
+    QComboBox QAbstractItemView {{ background: #111118; border: 1px solid rgba(195,160,245,0.30);
+                   border-radius: 8px; selection-background-color: rgba(195,160,245,0.18);
                    outline: none; padding: 4px; }}
     QSpinBox::up-button, QSpinBox::down-button, QDoubleSpinBox::up-button,
     QDoubleSpinBox::down-button {{ width: 18px; border: none; background: transparent; }}
@@ -10063,7 +10563,7 @@ def build_qss(accent: str = PERI, accent_text: str = "#06120F") -> str:
     QCheckBox::indicator {{ width: 16px; height: 16px; border-radius: 4px;
                             border: 1px solid rgba(255,255,255,0.24); background: rgba(0,0,0,0.35); }}
     QCheckBox::indicator:hover {{ border: 1px solid {TEAL}; }}
-    QCheckBox::indicator:checked {{ background: {TEAL}; border: 1px solid rgba(143,227,218,0.8); }}
+    QCheckBox::indicator:checked {{ background: {TEAL}; border: 1px solid rgba(195,160,245,0.8); }}
     QProgressBar {{ background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
                     border-radius: 6px; min-height: 16px; text-align: center; color: {TEXT};
                     font-family: {mono}; font-size: 8pt; }}
@@ -10071,13 +10571,13 @@ def build_qss(accent: str = PERI, accent_text: str = "#06120F") -> str:
     QScrollBar:vertical {{ background: transparent; width: 8px; margin: 6px 2px; }}
     QScrollBar::handle:vertical {{ background: rgba(255,255,255,0.12); border-radius: 3px;
                                    min-height: 30px; }}
-    QScrollBar::handle:vertical:hover {{ background: rgba(143,227,218,0.45); }}
+    QScrollBar::handle:vertical:hover {{ background: rgba(195,160,245,0.45); }}
     QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; width: 0; }}
     QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
-    QMenu {{ background: #111118; border: 1px solid rgba(143,227,218,0.28); border-radius: 8px;
+    QMenu {{ background: #111118; border: 1px solid rgba(195,160,245,0.28); border-radius: 8px;
              padding: 5px; }}
     QMenu::item {{ padding: 7px 18px; border-radius: 5px; }}
-    QMenu::item:selected {{ background: rgba(143,227,218,0.16); }}
+    QMenu::item:selected {{ background: rgba(195,160,245,0.16); }}
     #toast {{ padding: 2px 0; color: {MUTED}; }}
     #footer {{ background: transparent; border-top: 1px solid rgba(255,255,255,0.06); }}
     QSizeGrip {{ width: 14px; height: 14px; }}

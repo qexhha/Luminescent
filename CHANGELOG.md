@@ -1,5 +1,20 @@
 # Historique des versions
 
+## 2.5.0
+- **Lumières de course (Le Mans Ultimate)** : nouvelle page « Lumières de course ». Luminescent lit la mémoire partagée du jeu (lecture seule) et change la lumière des rubans, et en option du PC (couleur fixe), selon les faits de course :
+  - drapeau jaune, drapeau bleu, neutralisation (FCY) et drapeau rouge, tant qu'ils durent ;
+  - éclats pour le vert (départ ou reprise), un contact, une pénalité, un meilleur tour personnel, et l'arrivée (désactivée par défaut) ;
+  - chaque fait : activer, couleur, effet (fixe, pulsé, clignotant), durée de l'éclat ; bouton « Tester » ; sensibilité au contact réglable ;
+  - sans fait de course : ta couleur, ou une respiration de ta couleur.
+  - Un ruban éteint reste éteint, et le réglage habituel revient tout seul après chaque scène.
+- **Thème lilas et magenta** sur l'appli et sur la page du téléphone : onglets numérotés, pastille « rubans connectés » sur l'onglet LEDs, cartes de chiffres en grand, lueur au survol.
+- Nouveaux fichiers `raceevents.py` et `lmu_shm.py`.
+
+## 2.4.0
+- **Onglet « LEDs » sur le téléphone**, en trois niveaux : Tout (PC + rig), PC (tout ou composant par composant) et Rig (tout ou ruban par ruban). Pour chaque cible : allumer / éteindre, couleur, luminosité ; pour le rig, en plus, modes, vitesse et effets. Le bouton « LEDs » quitte l'onglet PC, réservé à l'alimentation et à la gestion du PC.
+- **Étalonnage des teintes** (page « Rubans du rig » sur le PC) : couleurs de test affichées en même temps sur le PC et sur les rubans, correction du rouge, du vert et du bleu des rubans pour que les teintes correspondent.
+- Chaque ruban peut maintenant avoir son propre réglage ; régler le groupe remet tous les rubans d'accord.
+
 ## 2.3.1
 - **Onglet « Rig » sur le téléphone** : état de chaque ruban, allumer / éteindre, modes (Fixe, Respiration, Arc-en-ciel, Effets ruban), couleurs rapides + sélecteur, luminosité, vitesse, numéro d'effet, bouton « Reconnecter ». Les réglages du téléphone et ceux du PC restent synchronisés.
 

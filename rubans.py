@@ -58,7 +58,7 @@ def cmd_speed(pct: int) -> bytes:
 # --------------------------------------------------------------------------
 # Réglage commun aux rubans
 # --------------------------------------------------------------------------
-MODES = ("static", "breathe", "rainbow", "builtin")
+MODES = ("static", "breathe", "rainbow", "builtin", "flash")
 
 
 @dataclass
@@ -81,7 +81,7 @@ class Look:
         return self
 
     def animated(self) -> bool:
-        return self.power and self.mode in ("breathe", "rainbow")
+        return self.power and self.mode in ("breathe", "rainbow", "flash")
 
     def to_dict(self) -> dict:
         d = asdict(self)
@@ -94,14 +94,16 @@ class Look:
         return Look(**{k: v for k, v in (d or {}).items() if k in keys}).clean()
 
 
-def frames_for(look: Look, t: float) -> list:
+def frames_for(look: Look, t: float, gain=(1.0, 1.0, 1.0)) -> list:
     """Trames à envoyer, sous forme (clé, octets). La clé sert à ne pas renvoyer deux fois
-    la même trame."""
+    la même trame. `gain` corrige la teinte du ruban (étalonnage rouge, vert, bleu)."""
     if not look.power:
         return [("power", cmd_power(False)), ("color", cmd_color(0, 0, 0))]
     out = [("power", cmd_power(True))]
     k = look.brightness / 100.0
-    r, g, b = look.color
+    gr, gg, gb = gain
+    r, g, b = (look.color[0] * gr, look.color[1] * gg, look.color[2] * gb)
+    r, g, b = (min(255.0, r), min(255.0, g), min(255.0, b))
     if look.mode == "static":
         out.append(("color", cmd_color(r * k, g * k, b * k)))
     elif look.mode == "breathe":
@@ -109,10 +111,15 @@ def frames_for(look: Look, t: float) -> list:
         f = 0.5 - 0.5 * math.cos(2 * math.pi * (t % period) / period)
         level = k * (0.06 + 0.94 * f)
         out.append(("color", cmd_color(r * level, g * level, b * level)))
+    elif look.mode == "flash":
+        period = 1.2 - 0.9 * look.speed / 100.0              # 1,2 s (lent) à 0,3 s (rapide)
+        on = (t % period) < period / 2
+        out.append(("color", cmd_color(r * k, g * k, b * k) if on else cmd_color(0, 0, 0)))
     elif look.mode == "rainbow":
         period = 30.0 - 26.0 * look.speed / 100.0            # 30 s à 4 s par tour
-        rr, gg, bb = colorsys.hsv_to_rgb((t % period) / period, 1.0, k)
-        out.append(("color", cmd_color(rr * 255, gg * 255, bb * 255)))
+        rr, g2, bb = colorsys.hsv_to_rgb((t % period) / period, 1.0, k)
+        out.append(("color", cmd_color(min(255, rr * 255 * gr), min(255, g2 * 255 * gg),
+                                       min(255, bb * 255 * gb))))
     else:                                                     # effet intégré du contrôleur
         out.append(("effect", cmd_effect(look.builtin)))
         out.append(("speed", cmd_speed(look.speed)))
@@ -130,6 +137,7 @@ class Strip:
         self.state = "idle" if enabled else "disabled"   # idle connecting ok busy lost disabled
         self.msg = ""
         self.client = None
+        self.look = None           # réglage propre à ce ruban (sinon celui du groupe)
         self.dirty = None          # réglage à renvoyer
         self.wake = None           # reconnexion demandée (activation, bouton)
         self.last = {}
@@ -147,6 +155,8 @@ class RigController:
         self.strips = [Strip(s["addr"], s.get("name", ""), s.get("enabled", True))
                        for s in strips]
         self.look = (look or Look()).clean()
+        self.gain = (1.0, 1.0, 1.0)
+        self.override = None       # scène imposée par la course (prioritaire, sans toucher au réglage)
         self.on_change = on_change or (lambda: None)
         self.log = log or (lambda *a: None)
         self.loop = None
@@ -212,11 +222,49 @@ class RigController:
                 s.dirty.set()
 
     # --- commandes (tous fils) ---
-    def set_look(self, **kw):
+    def set_look(self, addr: str | None = None, **kw):
+        """Sans `addr` : réglage du groupe (les réglages propres à un ruban sont effacés).
+        Avec `addr` : réglage de ce seul ruban."""
+        if addr:
+            s = self.find(addr)
+            if s is None:
+                return
+            if s.look is None:
+                s.look = Look.from_dict(self.look.to_dict())
+            target = s.look
+        else:
+            target = self.look
+            for s in self.strips:
+                s.look = None
         for k, v in kw.items():
-            if hasattr(self.look, k):
-                setattr(self.look, k, v)
-        self.look.clean()
+            if hasattr(target, k):
+                setattr(target, k, v)
+        target.clean()
+        self._call(self._mark_all)
+
+    def look_of(self, s: Strip) -> Look:
+        base = s.look or self.look
+        if self.override is not None and base.power:
+            return self.override
+        return base
+
+    def set_override(self, mode: str | None, color=None, speed: int = 70):
+        """Impose une scène (statique, pulsée ou clignotante) ; `mode=None` rend la main au
+        réglage de l'utilisateur. Un ruban éteint par l'utilisateur reste éteint."""
+        if mode is None:
+            self.override = None
+        else:
+            c = tuple(color) if color is not None else self.look.color
+            bright = self.look.brightness if color is None else 100
+            m = {"pulse": "breathe", "flash": "flash", "static": "static"}.get(mode, "static")
+            self.override = Look(power=True, mode=m, color=c, brightness=bright,
+                                 speed=speed).clean()
+        self._call(self._mark_all)
+
+    def set_gain(self, r: float, g: float, b: float):
+        self.gain = tuple(max(0.3, min(1.5, float(v))) for v in (r, g, b))
+        for s in self.strips:
+            s.last = {}
         self._call(self._mark_all)
 
     def set_enabled(self, addr: str, on: bool):
@@ -366,20 +414,22 @@ class RigController:
             if not s.client.is_connected:
                 self._set(s, "lost", "connexion perdue")
                 return
-            wait = ANIM_PERIOD if self.look.animated() else 2.0
+            look = self.look_of(s)
+            wait = ANIM_PERIOD if look.animated() else 2.0
             try:
                 await asyncio.wait_for(s.dirty.wait(), wait)
             except asyncio.TimeoutError:
-                if not self.look.animated():
+                if not look.animated():
                     continue                       # simple contrôle de la connexion
+            look = self.look_of(s)
             s.dirty.clear()
             if not s.enabled or self._stopping:
                 return
             await asyncio.sleep(0.04)              # regroupe les gestes rapprochés (curseurs)
-            if s.last_mode != self.look.mode:      # changement de mode : tout renvoyer
+            if s.last_mode != look.mode:           # changement de mode : tout renvoyer
                 s.last.clear()
-                s.last_mode = self.look.mode
-            for key, data in frames_for(self.look, time.monotonic() - self._t0):
+                s.last_mode = look.mode
+            for key, data in frames_for(look, time.monotonic() - self._t0, self.gain):
                 if s.last.get(key) != data:
                     await self._write(s, data)
                     s.last[key] = data
