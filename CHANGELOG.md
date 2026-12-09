@@ -1,5 +1,8 @@
 # Historique des versions
 
+## 2.5.1
+- Boutons, champs et page « Lumières de course » retravaillés dans le style de l'artefact : effets en pastilles, durée compacte, bouton principal lilas.
+
 ## 2.5.0
 - **Lumières de course (Le Mans Ultimate)** : nouvelle page « Lumières de course ». Luminescent lit la mémoire partagée du jeu (lecture seule) et change la lumière des rubans, et en option du PC (couleur fixe), selon les faits de course :
   - drapeau jaune, drapeau bleu, neutralisation (FCY) et drapeau rouge, tant qu'ils durent ;
@@ -8,6 +11,7 @@
   - sans fait de course : ta couleur, ou une respiration de ta couleur.
   - Un ruban éteint reste éteint, et le réglage habituel revient tout seul après chaque scène.
 - **Thème lilas et magenta** sur l'appli et sur la page du téléphone : onglets numérotés, pastille « rubans connectés » sur l'onglet LEDs, cartes de chiffres en grand, lueur au survol.
+- **Boutons façon artefact** : boutons de l'appli (contour fin, texte mono, bouton principal lilas) et de la page téléphone (pastilles, modes en magenta, éclat au toucher).
 - Nouveaux fichiers `raceevents.py` et `lmu_shm.py`.
 
 ## 2.4.0

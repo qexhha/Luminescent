@@ -4898,6 +4898,42 @@ class RigPage(QWidget):
         self.find_label.setText(tr("Ruban ajouté."))
 
 
+class SegMode(QWidget):
+    """Choix d'un effet en trois pastilles collées (même interface utile qu'un QComboBox)."""
+    currentIndexChanged = Signal(int)
+
+    def __init__(self, options, parent=None):
+        super().__init__(parent)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(4)
+        self.items = []
+        self.index = -1
+        for i, (data, label) in enumerate(options):
+            b = QPushButton(label)
+            b.setObjectName("pill")
+            b.setCheckable(True)
+            b.setCursor(Qt.PointingHandCursor)
+            b.clicked.connect(lambda _=False, i=i: self.setCurrentIndex(i))
+            lay.addWidget(b)
+            self.items.append((data, b))
+        self.setCurrentIndex(0)
+
+    def currentData(self):
+        return self.items[self.index][0] if self.index >= 0 else None
+
+    def findData(self, data):
+        return next((i for i, it in enumerate(self.items) if it[0] == data), -1)
+
+    def setCurrentIndex(self, i):
+        changed = i != self.index
+        self.index = i
+        for k, (_, b) in enumerate(self.items):
+            b.setChecked(k == i)
+        if changed:
+            self.currentIndexChanged.emit(i)
+
+
 class RacePage(QWidget):
     """Lumières de course : les rubans (et le PC, en option) réagissent à LMU."""
     status = Signal(dict)
@@ -4981,6 +5017,8 @@ class RacePage(QWidget):
         self.threshold = QSpinBox()
         self.threshold.setRange(0, 20000)
         self.threshold.setSingleStep(50)
+        self.threshold.setFixedWidth(90)
+        self.threshold.setAlignment(Qt.AlignCenter)
         self.threshold.setValue(int(cfg["contact_threshold"]))
         self.threshold.valueChanged.connect(self._changed)
         row.addWidget(self.threshold)
@@ -5009,19 +5047,21 @@ class RacePage(QWidget):
             title.addWidget(sub)
             col = ColorButton(QColor(*ec["color"]).name(), size=26)
             col.colorChanged.connect(self._changed)
-            mode = QComboBox()
-            for data, label in self.MODE_LABELS:
-                mode.addItem(tr(label), data)
+            mode = SegMode([(d, tr(l)) for d, l in self.MODE_LABELS])
             mode.setCurrentIndex(max(0, mode.findData(ec["mode"])))
             mode.currentIndexChanged.connect(self._changed)
             secs = None
             if raceevents.EVENTS[name]["kind"] == "event":
                 secs = QSpinBox()
+                secs.setButtonSymbols(QSpinBox.NoButtons)
+                secs.setAlignment(Qt.AlignCenter)
+                secs.setFixedWidth(62)
                 secs.setRange(1, 30)
                 secs.setSuffix(" s")
                 secs.setValue(int(round(ec["seconds"] or 4)))
                 secs.valueChanged.connect(self._changed)
             test = QPushButton(tr("Tester"))
+            test.setFixedWidth(84)
             test.clicked.connect(lambda _=False, n=name: self._test(n))
             r.addWidget(sw)
             r.addLayout(title, 1)
@@ -5030,7 +5070,7 @@ class RacePage(QWidget):
             if secs is not None:
                 r.addWidget(secs)
             else:
-                r.addSpacing(70)
+                r.addSpacing(66)
             r.addWidget(test)
             holder = QWidget()
             holder.setLayout(r)
@@ -6212,9 +6252,10 @@ button.sw{padding:0;cursor:pointer;background:rgba(255,255,255,.04)}
 .lsl b{font:500 11px var(--mono);color:var(--teal);min-width:38px;text-align:right}
 .lb.st-ok .lt small{color:#5BE49B}.lb.st-busy .lt small,.lb.st-lost .lt small,.lb.st-connecting .lt small{color:#F3C27B}
 .rmodes{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:14px 0 4px}
-.rmodes button{padding:11px 6px;border-radius:9px;border:1px solid var(--line);background:rgba(255,255,255,.02);
+.rmodes button{padding:11px 6px;border-radius:8px;border:1px solid var(--line);background:none;transition:border-color .15s,color .15s,box-shadow .2s;
   color:var(--muted);font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
-.rmodes button.on{color:#fff;border-color:rgba(195,160,245,.65);background:rgba(195,160,245,.12)}
+.rmodes button.on{color:var(--lav);border-color:rgba(231,154,211,.55);box-shadow:inset 0 0 14px rgba(231,154,211,.14)}
+.rmodes button:not(.on):active{border-color:var(--line2);color:var(--text)}
 .rsec{margin-top:16px;position:relative}
 .rsec>span{font:600 10px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
 .rsec>b{position:absolute;right:0;top:0;font:500 11px var(--mono);color:var(--teal)}
@@ -6269,11 +6310,13 @@ button.sw{padding:0;cursor:pointer;background:rgba(255,255,255,.04)}
 .cost span{display:block;font:500 10px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--teal);margin-bottom:4px}
 .cost small{display:block;color:var(--muted);font:11px var(--mono);margin-top:4px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
-.act{display:flex;flex-direction:column;align-items:flex-start;gap:12px;text-align:left;
-  border:1px solid var(--line);border-radius:12px;padding:14px;cursor:pointer;
+.act{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:flex-start;gap:12px;text-align:left;
+  border:1px solid var(--line);border-radius:10px;padding:14px;cursor:pointer;
   color:var(--text);background:var(--panel);font-size:15px;font-weight:600;
   transition:border-color .2s,background .2s,transform .12s}
-.act:active{transform:scale(.97);border-color:rgba(195,160,245,.5)}
+.act::after{content:"";position:absolute;top:0;bottom:0;left:-60%;width:40%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.10),transparent);transform:skewX(-18deg);transition:left .5s cubic-bezier(.2,.7,.2,1);pointer-events:none}
+.act:active{transform:scale(.97);border-color:rgba(195,160,245,.5);box-shadow:0 0 22px -8px rgba(195,160,245,.55)}
+.act:active::after{left:120%}
 .ic{width:36px;height:36px;border-radius:8px;display:grid;place-items:center;flex:none;
   border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.02)}
 .ic svg{width:18px;height:18px;stroke:var(--teal)}
@@ -6322,7 +6365,8 @@ button.sw{padding:0;cursor:pointer;background:rgba(255,255,255,.04)}
 .mic svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .mic.fill svg{fill:currentColor;stroke:none}
 .mic:disabled{opacity:.35}
-.mic.find{border:1px solid var(--line)}
+.mic.find{border:1px solid var(--line);border-radius:8px}
+.mic.find:active{border-color:rgba(195,160,245,.45)}
 .mic.find svg{stroke:var(--teal)}
 .mseek{flex:1;min-width:0}
 .mtimes{display:flex;justify-content:space-between;font:10px var(--mono);color:var(--muted);margin-top:2px}
@@ -6347,7 +6391,7 @@ input[type=range]:disabled{opacity:.4}
 .vdb{text-align:center;margin:18px 0 8px;font:11px var(--mono);letter-spacing:.12em;color:var(--muted)}
 .vdb b{font:600 40px var(--disp);color:#fff;letter-spacing:-.03em;font-variant-numeric:tabular-nums;margin-right:4px}
 .vrow{display:flex;align-items:center;gap:12px}
-.vbtn{width:46px;height:46px;border-radius:8px;border:1px solid rgba(255,255,255,.13);background:rgba(255,255,255,.02);
+.vbtn{width:46px;height:46px;border-radius:8px;border:1px solid var(--line);background:none;
   font:500 22px var(--disp);line-height:1;cursor:pointer;flex:none;transition:transform .12s,border-color .2s}
 .vbtn:active{transform:scale(.94);border-color:var(--teal);color:var(--teal)}
 input.vgain{flex:1;--fill:var(--teal)}
@@ -6376,13 +6420,14 @@ input.vgain::-webkit-slider-runnable-track{background:
 .sbar svg{width:18px;height:18px;flex:none;fill:none;stroke:var(--teal);stroke-width:2;stroke-linecap:round}
 .sbar input{flex:1;min-width:0;border:0;outline:0;background:none;color:var(--text);font-size:16px}
 .sbar input::-webkit-search-cancel-button{display:none}
-.sx{width:36px;height:36px;border:0;border-radius:8px;background:rgba(255,255,255,.06);color:var(--muted);cursor:pointer}
+.sx{width:36px;height:36px;border:1px solid var(--line);border-radius:8px;background:none;color:var(--muted);cursor:pointer}
+.sx:active{border-color:rgba(195,160,245,.45);color:var(--text)}
 .slabel{font:500 10px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:16px 2px 8px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
-.chip{border:1px solid rgba(255,255,255,.12);background:transparent;border-radius:8px;padding:8px 12px;
-  font-size:13px;color:#C9C5DD;cursor:pointer;transition:border-color .2s,background .2s,transform .12s;display:inline-flex;align-items:center;gap:8px}
+.chip{border:1px solid var(--line);background:transparent;border-radius:999px;padding:8px 13px;
+  font:500 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);cursor:pointer;transition:border-color .2s,background .2s,transform .12s;display:inline-flex;align-items:center;gap:8px}
 .chip::before{content:"";width:5px;height:5px;border-radius:50%;border:1px solid #6F6A88}
-.chip:active{transform:scale(.95)}
+.chip:active{transform:translateY(-2px);border-color:var(--line2);color:var(--text)}
 .chip.busy{color:#fff;border-color:transparent;
   background:linear-gradient(#0E1418,#0E1418) padding-box,conic-gradient(from var(--a),var(--teal),var(--peri) 30%,var(--lav) 55%,rgba(195,160,245,.15) 75%,var(--teal)) border-box;
   animation:rot 1.6s linear infinite}
@@ -6393,7 +6438,7 @@ input.vgain::-webkit-slider-runnable-track{background:
 .res:active{background:rgba(195,160,245,.06)}
 .res .th{width:48px;height:48px;border-radius:6px;flex:none;background:#15151C center/cover;position:relative;box-shadow:0 0 0 1px rgba(255,255,255,.08)}
 .res .th.pl::after{content:"♫";position:absolute;right:-4px;bottom:-4px;width:18px;height:18px;border-radius:5px;
-  display:grid;place-items:center;font-size:11px;color:#06120F;background:var(--teal);box-shadow:0 0 0 2px #0C0C12}
+  display:grid;place-items:center;font-size:11px;color:#160B22;background:var(--teal);box-shadow:0 0 0 2px #0C0C12}
 .res .tx{flex:1;min-width:0}
 .res b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .res small{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
@@ -10470,7 +10515,7 @@ class MainWindow(QMainWindow):
 # Style
 # --------------------------------------------------------------------------
 
-def build_qss(accent: str = PERI, accent_text: str = "#06120F") -> str:
+def build_qss(accent: str = PERI, accent_text: str = "#160B22") -> str:
     """Feuille de style « Signal » : noir profond, filets fins, une couleur d'accent."""
     mono = MONO_STACK
     disp = DISPLAY_STACK
@@ -10512,25 +10557,27 @@ def build_qss(accent: str = PERI, accent_text: str = "#06120F") -> str:
                    padding: 0; text-align: left; }}
     QPushButton#sideRow:hover {{ background: rgba(255,255,255,0.045); border: none; }}
     QPushButton#sideRow:pressed {{ background: rgba(195,160,245,0.08); }}
-    QPushButton {{ background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.13);
-                   border-radius: 8px; padding: 8px 16px; min-height: 22px; }}
+    QPushButton {{ background: transparent; border: 1px solid rgba(255,255,255,0.16);
+                   border-radius: 8px; padding: 8px 16px; min-height: 22px; color: {MUTED};
+                   font-family: {mono}; font-size: 8.5pt; }}
     QPushButton:hover {{ background: rgba(195,160,245,0.06);
-                         border: 1px solid rgba(195,160,245,0.55); color: white; }}
+                         border: 1px solid rgba(195,160,245,0.45); color: {TEXT}; }}
     QPushButton:pressed {{ background: rgba(195,160,245,0.12); }}
-    QPushButton:focus {{ border: 1px solid rgba(195,160,245,0.70); }}
-    QPushButton:disabled {{ color: rgba(236,233,248,0.30); background: rgba(255,255,255,0.015);
-                            border-color: rgba(255,255,255,0.05); }}
-    QPushButton#primary {{ background: {TEAL}; color: {accent_text}; font-weight: 600;
-                           border: 1px solid rgba(195,160,245,0.45); }}
-    QPushButton#primary:hover {{ background: #A9F0E8; border: 1px solid rgba(255,255,255,0.65); }}
-    QPushButton#primary:pressed {{ background: #7FD4CB; }}
-    QPushButton#primary:disabled {{ background: rgba(195,160,245,0.14);
-                                    color: rgba(236,233,248,0.38);
+    QPushButton:focus {{ border: 1px solid rgba(195,160,245,0.60); }}
+    QPushButton:disabled {{ color: rgba(236,234,245,0.30); background: transparent;
+                            border-color: rgba(255,255,255,0.06); }}
+    QPushButton#primary {{ background: {TEAL}; color: {accent_text}; font-family: {disp};
+                           font-size: 9.5pt; font-weight: 600; border: 1px solid {TEAL};
+                           border-radius: 8px; padding: 9px 20px; min-height: 24px; }}
+    QPushButton#primary:hover {{ background: #D4B8F8; border: 1px solid #E6D3FF; }}
+    QPushButton#primary:pressed {{ background: #AB86EA; border: 1px solid #AB86EA; }}
+    QPushButton#primary:disabled {{ background: rgba(195,160,245,0.12);
+                                    color: rgba(236,234,245,0.38);
                                     border: 1px solid rgba(255,255,255,0.06); }}
-    QPushButton#danger {{ background: transparent; color: #C9C5DD;
-                          border: 1px solid rgba(255,255,255,0.13); }}
-    QPushButton#danger:hover {{ color: {ERR}; border: 1px solid rgba(243,139,160,0.60);
-                                background: rgba(243,139,160,0.07); }}
+    QPushButton#danger {{ background: transparent; color: {MUTED};
+                          border: 1px solid rgba(255,255,255,0.16); }}
+    QPushButton#danger:hover {{ color: {ERR}; border: 1px solid rgba(242,154,174,0.55);
+                                background: rgba(242,154,174,0.07); }}
     QPushButton#addSwatch {{ background: transparent; border: 1px dashed rgba(255,255,255,0.24);
                              border-radius: 12px; color: {MUTED}; font-size: 15pt; padding: 0; }}
     QPushButton#addSwatch:hover {{ border: 1px dashed {TEAL}; color: {TEAL};
@@ -10538,16 +10585,17 @@ def build_qss(accent: str = PERI, accent_text: str = "#06120F") -> str:
     QPushButton#linkBtn {{ background: transparent; border: none; padding: 2px 0;
                            color: {MUTED}; font-family: {mono}; font-size: 8pt; text-align: left; }}
     QPushButton#linkBtn:hover {{ color: {TEAL}; background: transparent; border: none; }}
-    QPushButton#pill {{ border-radius: 8px; padding: 6px 13px; font-size: 9.5pt; }}
-    QPushButton#pill:checked {{ background: rgba(195,160,245,0.12); color: white; font-weight: 600;
-                                border: 1px solid rgba(195,160,245,0.70); }}
-    QComboBox, QSpinBox, QDoubleSpinBox, QLineEdit {{ background: rgba(0,0,0,0.30);
-                   border: 1px solid rgba(255,255,255,0.11); border-radius: 8px;
-                   padding: 6px 9px; min-height: 22px; selection-background-color: {PERI}; }}
+    QPushButton#pill {{ border-radius: 999px; padding: 6px 13px; font-size: 8.5pt; }}
+    QPushButton#pill:checked {{ background: rgba(195,160,245,0.10); color: {TEAL};
+                                border: 1px solid rgba(195,160,245,0.55); }}
+    QComboBox, QSpinBox, QDoubleSpinBox, QLineEdit {{ background: rgba(255,255,255,0.02);
+                   border: 1px solid rgba(255,255,255,0.16); border-radius: 8px;
+                   padding: 5px 10px; min-height: 20px; font-family: {mono}; font-size: 9pt;
+                   selection-background-color: {PERI}; }}
     QComboBox:hover, QSpinBox:hover, QDoubleSpinBox:hover, QLineEdit:hover {{
                    border: 1px solid rgba(195,160,245,0.40); }}
     QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus, QLineEdit:focus {{
-                   border: 1px solid {TEAL}; }}
+                   border: 1px solid rgba(195,160,245,0.60); background: rgba(195,160,245,0.04); }}
     QComboBox::drop-down {{ border: none; width: 24px; }}
     QComboBox QAbstractItemView {{ background: #111118; border: 1px solid rgba(195,160,245,0.30);
                    border-radius: 8px; selection-background-color: rgba(195,160,245,0.18);
