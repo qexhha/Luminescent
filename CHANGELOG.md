@@ -1,5 +1,8 @@
 # Historique des versions
 
+## 2.6.3
+- Page « Lumières de course » refaite : une carte par fait de course, avec liseré et halo de sa couleur, regroupées en « tant que ça dure » et « éclats ». Pastilles d'effet plus compactes, durée lisible, bouton ▶ Tester. Un fait désactivé s'éteint et ses réglages se grisent.
+
 ## 2.6.2
 - Page RaceControl : fond plus opaque (le bureau ne transparaît plus), site centré avec une largeur maximale sur les écrans très larges, adresse raccourcie dans la barre.
 

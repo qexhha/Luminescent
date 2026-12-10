@@ -4949,6 +4949,65 @@ class SegMode(QWidget):
             self.currentIndexChanged.emit(i)
 
 
+class EventCard(QFrame):
+    """Une ligne de la page Course : carte à liseré lumineux de la couleur du fait de course."""
+
+    def __init__(self, color: QColor, on: bool):
+        super().__init__()
+        self._color = QColor(color)
+        self._on = on
+        self._hover = False
+        self.setObjectName("evCard")
+        self.setAttribute(Qt.WA_Hover, True)
+        self.setMinimumHeight(64)
+
+    def set_color(self, c: QColor):
+        self._color = QColor(c)
+        self.update()
+
+    def set_on(self, on: bool):
+        self._on = on
+        self.update()
+
+    def enterEvent(self, e):
+        self._hover = True
+        self.update()
+        super().enterEvent(e)
+
+    def leaveEvent(self, e):
+        self._hover = False
+        self.update()
+        super().leaveEvent(e)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        c = QColor(self._color)
+        # halo de la couleur, côté gauche
+        g = QLinearGradient(r.left(), 0, r.left() + r.width() * 0.45, 0)
+        c1, c2 = QColor(c), QColor(c)
+        c1.setAlpha(46 if self._on else 12)
+        c2.setAlpha(0)
+        g.setColorAt(0, c1)
+        g.setColorAt(1, c2)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(255, 255, 255, 7))
+        p.drawRoundedRect(r, 10, 10)
+        p.setBrush(QBrush(g))
+        p.drawRoundedRect(r, 10, 10)
+        border = QColor(195, 160, 245, 72) if self._hover else QColor(255, 255, 255, 22)
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(border, 1))
+        p.drawRoundedRect(r, 10, 10)
+        # liseré de couleur
+        bar = QColor(c)
+        bar.setAlpha(255 if self._on else 70)
+        p.setPen(Qt.NoPen)
+        p.setBrush(bar)
+        p.drawRoundedRect(QRectF(r.left() + 1, r.top() + 11, 3, r.height() - 22), 1.5, 1.5)
+
+
 class RacePage(QWidget):
     """Lumières de course : les rubans (et le PC, en option) réagissent à LMU."""
     status = Signal(dict)
@@ -5047,51 +5106,72 @@ class RacePage(QWidget):
         ebox, el = section("Faits de course",
                            "Active, choisis la couleur et l'effet. « Tester » joue la scène "
                            "sur les rubans sans lancer le jeu.")
-        for name in sorted(raceevents.EVENTS, key=lambda n: -raceevents.EVENTS[n]["prio"]):
-            ec = cfg["events"][name]
-            r = QHBoxLayout()
-            sw = ToggleSwitch()
-            sw.setChecked(ec["on"])
-            sw.clicked.connect(self._changed)
-            title = QVBoxLayout()
-            nm = QLabel(tr(self.NAMES[name]))
-            nm.setStyleSheet("color: white; background: transparent;")
-            sub = QLabel(tr(self.HINTS[name]))
-            sub.setObjectName("hint")
-            title.addWidget(nm)
-            title.addWidget(sub)
-            col = ColorButton(QColor(*ec["color"]).name(), size=26)
-            col.colorChanged.connect(self._changed)
-            mode = SegMode([(d, tr(l)) for d, l in self.MODE_LABELS])
-            mode.setCurrentIndex(max(0, mode.findData(ec["mode"])))
-            mode.currentIndexChanged.connect(self._changed)
-            secs = None
-            if raceevents.EVENTS[name]["kind"] == "event":
-                secs = QSpinBox()
-                secs.setButtonSymbols(QSpinBox.NoButtons)
-                secs.setAlignment(Qt.AlignCenter)
-                secs.setFixedWidth(62)
-                secs.setRange(1, 30)
-                secs.setSuffix(" s")
-                secs.setValue(int(round(ec["seconds"] or 4)))
-                secs.valueChanged.connect(self._changed)
-            test = QPushButton(tr("Tester"))
-            test.setFixedWidth(84)
-            test.clicked.connect(lambda _=False, n=name: self._test(n))
-            r.addWidget(sw)
-            r.addLayout(title, 1)
-            r.addWidget(col)
-            r.addWidget(mode)
-            if secs is not None:
-                r.addWidget(secs)
-            else:
-                r.addSpacing(66)
-            r.addWidget(test)
-            holder = QWidget()
-            holder.setLayout(r)
-            r.setContentsMargins(0, 0, 0, 0)
-            el.addWidget(holder)
-            self.rows[name] = {"sw": sw, "col": col, "mode": mode, "secs": secs}
+        groups = (("// tant que ça dure", "state"), ("// éclats", "event"))
+        for title_text, kind in groups:
+            names = sorted((n for n in raceevents.EVENTS if raceevents.EVENTS[n]["kind"] == kind),
+                           key=lambda n: -raceevents.EVENTS[n]["prio"])
+            if not names:
+                continue
+            el.addSpacing(4)
+            el.addWidget(mono_label(title_text, TEAL, 8.2))
+            for name in names:
+                ec = cfg["events"][name]
+                card = EventCard(QColor(*ec["color"]), ec["on"])
+                r = QHBoxLayout(card)
+                r.setContentsMargins(18, 8, 14, 8)
+                r.setSpacing(12)
+                sw = ToggleSwitch()
+                sw.setChecked(ec["on"])
+                title = QVBoxLayout()
+                title.setSpacing(1)
+                nm = QLabel(tr(self.NAMES[name]))
+                nm.setStyleSheet("color: #ECEAF5; background: transparent; font-weight: 600;")
+                sub = QLabel(tr(self.HINTS[name]))
+                sub.setObjectName("hint")
+                title.addStretch(1)
+                title.addWidget(nm)
+                title.addWidget(sub)
+                title.addStretch(1)
+                col = ColorButton(QColor(*ec["color"]).name(), size=26)
+                mode = SegMode([(d, tr(l)) for d, l in self.MODE_LABELS])
+                mode.setCurrentIndex(max(0, mode.findData(ec["mode"])))
+                secs = None
+                if kind == "event":
+                    secs = QSpinBox()
+                    secs.setButtonSymbols(QSpinBox.NoButtons)
+                    secs.setAlignment(Qt.AlignCenter)
+                    secs.setFixedWidth(64)
+                    secs.setRange(1, 30)
+                    secs.setSuffix(" s")
+                    secs.setValue(int(round(ec["seconds"] or 4)))
+                    secs.setStyleSheet("QSpinBox { padding: 4px 4px; }")
+                test = QPushButton("▶  " + tr("Tester"))
+                test.setFixedWidth(96)
+                test.setStyleSheet("QPushButton { padding: 6px 10px; }")
+                controls = [col, mode, test] + ([secs] if secs is not None else [])
+
+                def _apply(on, card=card, controls=controls):
+                    card.set_on(on)
+                    for w in controls:
+                        w.setEnabled(on)
+
+                sw.clicked.connect(lambda on, f=_apply: f(bool(on)))
+                col.colorChanged.connect(lambda *_, c=col, card=card: card.set_color(c.color()))
+                sw.clicked.connect(self._changed)
+                col.colorChanged.connect(self._changed)
+                mode.currentIndexChanged.connect(self._changed)
+                if secs is not None:
+                    secs.valueChanged.connect(self._changed)
+                test.clicked.connect(lambda _=False, n=name: self._test(n))
+                r.addWidget(sw)
+                r.addLayout(title, 1)
+                r.addWidget(col)
+                r.addWidget(mode)
+                r.addWidget(secs) if secs is not None else r.addSpacing(64)
+                r.addWidget(test)
+                _apply(ec["on"])
+                el.addWidget(card)
+                self.rows[name] = {"sw": sw, "col": col, "mode": mode, "secs": secs}
         lay.addWidget(ebox)
         lay.addStretch(1)
         self._building = False
@@ -10828,7 +10908,7 @@ def build_qss(accent: str = PERI, accent_text: str = "#160B22") -> str:
     QPushButton#linkBtn {{ background: transparent; border: none; padding: 2px 0;
                            color: {MUTED}; font-family: {mono}; font-size: 8pt; text-align: left; }}
     QPushButton#linkBtn:hover {{ color: {TEAL}; background: transparent; border: none; }}
-    QPushButton#pill {{ border-radius: 999px; padding: 6px 13px; font-size: 8.5pt; }}
+    QPushButton#pill {{ border-radius: 999px; padding: 5px 11px; font-size: 8.5pt; min-height: 18px; }}
     QPushButton#pill:checked {{ background: rgba(195,160,245,0.10); color: {TEAL};
                                 border: 1px solid rgba(195,160,245,0.55); }}
     QComboBox, QSpinBox, QDoubleSpinBox, QLineEdit {{ background: rgba(255,255,255,0.02);
