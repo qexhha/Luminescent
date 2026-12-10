@@ -320,6 +320,105 @@ EN = {
     "Statistiques du GPU": "GPU stats", "Si l'écran se fige": "If the screen freezes",
 }
 
+EN.update({
+    # --- rubans du rig ---
+    "03 — rig": "03 — rig", "Rubans du rig": "Rig strips", "Bluetooth": "Bluetooth",
+    "Les rubans Lotus Lantern (Bluetooth) du groupe « rig » : un seul réglage pour tous. Ferme l'appli Lotus Lantern sur le téléphone, un ruban n'accepte qu'une connexion à la fois.":
+        "The Lotus Lantern (Bluetooth) strips of the “rig” group: one setting for all of them. Close the Lotus Lantern app on your phone, a strip only accepts one connection at a time.",
+    "Rubans": "Strips", "Réglage du groupe": "Group setting", "Allumés": "On", "Fixe": "Static",
+    "Effets du ruban": "Strip effects", "Couleur": "Colour", "Effet n°": "Effect no.",
+    "Étalonnage des teintes": "Hue calibration",
+    "Affiche la même couleur sur le PC et sur les rubans, puis baisse le rouge, le vert ou le bleu des rubans jusqu'à ce que la teinte soit la même que celle des LEDs du PC.":
+        "Shows the same colour on the PC and on the strips, then lowers the strips' red, green or blue until the hue matches the PC's LEDs.",
+    "Blanc": "White", "Rouge": "Red", "Vert": "Green", "Bleu": "Blue", "Orange": "Orange",
+    "Violet": "Purple", "Rouge des rubans": "Strips' red", "Vert des rubans": "Strips' green",
+    "Bleu des rubans": "Strips' blue", "Réinitialiser l'étalonnage": "Reset calibration",
+    "Ajouter un ruban": "Add a strip",
+    "Allume le ruban, ferme Lotus Lantern sur le téléphone, puis cherche.":
+        "Turn the strip on, close Lotus Lantern on your phone, then search.",
+    "Rechercher les rubans à proximité": "Search for nearby strips",
+    "Aucun ruban : utilise la recherche ci-dessous.": "No strip: use the search below.",
+    "Retirer": "Remove", "Recherche en cours (6 s)…": "Searching (6 s)…",
+    "Aucun nouveau ruban trouvé.": "No new strip found.", "Rubans trouvés :": "Strips found:",
+    "Ruban ajouté.": "Strip added.",
+    "en attente": "waiting", "connexion…": "connecting…", "connecté": "connected",
+    "occupé : ferme Lotus Lantern sur le téléphone": "busy: close Lotus Lantern on your phone",
+    "hors de portée, nouvel essai…": "out of range, retrying…", "désactivé": "disabled",
+    # --- lumières de course ---
+    "Lumières de course": "Race lights", "LMU": "LMU", "04 — course": "04 — race",
+    "Les lumières changent selon ce qui se passe dans Le Mans Ultimate : drapeaux, contacts, pénalités, meilleur tour. Lecture seule de la mémoire partagée du jeu.":
+        "The lights change with what happens in Le Mans Ultimate: flags, contacts, penalties, best lap. Read-only access to the game's shared memory.",
+    "État": "Status", "PC (couleur fixe)": "PC (solid colour)", "Sans fait de course": "No race event",
+    "Ma couleur": "My colour", "Respiration de ma couleur": "Breathing in my colour",
+    "Sensibilité au contact": "Contact sensitivity",
+    "plus bas = plus sensible ; à régler après quelques tours": "lower = more sensitive; adjust after a few laps",
+    "Faits de course": "Race events",
+    "Active, choisis la couleur et l'effet. « Tester » joue la scène sur les rubans sans lancer le jeu.":
+        "Switch on, pick the colour and the effect. “Test” plays the scene on the strips without starting the game.",
+    "Tester": "Test", "// tant que ça dure": "// while it lasts", "// éclats": "// flashes",
+    "Drapeau rouge": "Red flag", "Drapeau vert / reprise": "Green flag / restart", "Contact": "Contact",
+    "Damier (arrivée)": "Chequered flag (finish)", "Pénalité": "Penalty",
+    "Neutralisation (FCY)": "Full course yellow (FCY)", "Meilleur tour personnel": "Personal best lap",
+    "Drapeau jaune": "Yellow flag", "Drapeau bleu": "Blue flag",
+    "tant que la course est arrêtée": "while the race is stopped",
+    "éclat au départ ou à la reprise": "flash at the start or restart", "éclat après un choc": "flash after an impact",
+    "éclat quand tu passes la ligne": "flash when you cross the line",
+    "éclat quand une pénalité tombe": "flash when a penalty is given",
+    "tant que la neutralisation dure": "while the full course yellow lasts",
+    "éclat quand tu bats ton meilleur temps": "flash when you beat your best time",
+    "jaune local ou sur ton secteur": "local yellow or in your sector", "un plus rapide arrive": "a faster car is coming",
+    "Pulsé": "Pulsing", "Clignotant": "Flashing",
+    "avant la session": "before the session", "reconnaissance": "reconnaissance", "grille": "grid",
+    "tour de formation": "formation lap", "feux de départ": "start lights", "course (vert)": "race (green)",
+    "neutralisation": "full course yellow", "course arrêtée": "race stopped",
+    "session terminée": "session over", "en pause": "paused", "scène": "scene",
+    "LMU connecté": "LMU connected",
+    "Lecture de LMU impossible sur ce système.": "Reading LMU is not possible on this system.",
+    "LMU non détecté : lance le jeu, la lecture démarre toute seule.":
+        "LMU not detected: start the game, reading starts by itself.",
+    # --- RaceControl ---
+    "05 — en ligne": "05 — online", "en ligne": "online",
+    "Événements, inscriptions, stats et livrées du site officiel, sans quitter Luminescent. Tu te connectes une fois : la session est conservée.":
+        "Events, sign-ups, stats and liveries from the official site, without leaving Luminescent. Sign in once: the session is kept.",
+    "Le navigateur intégré n'est pas disponible (module QtWebEngine de PySide6 absent). Les boutons ouvrent le site dans ton navigateur.":
+        "The built-in browser is not available (PySide6's QtWebEngine module is missing). The buttons open the site in your browser.",
+    "Accueil": "Home", "Navigateur": "Browser", "Fenêtre séparée": "Separate window",
+    "Ouvrir RaceControl": "Open RaceControl",
+    "Où est Le Mans Ultimate ? (dossier « Le Mans Ultimate » de Steam)":
+        "Where is Le Mans Ultimate? (Steam's “Le Mans Ultimate” folder)",
+    "Téléchargement": "Downloading", "Téléchargement interrompu": "Download interrupted",
+    "Livrée installée": "Livery installed", "dans le sous-dossier": "in the subfolder",
+    "fichier(s)": "file(s)",
+    "un fichier de même nom existait : rien n'a été écrasé": "a file with the same name existed: nothing was overwritten",
+    "Dans le jeu, ouvre le showroom et appuie sur RELOAD.": "In the game, open the showroom and press RELOAD.",
+    "Pas installé dans le jeu": "Not installed in the game", "fichier rangé dans": "file saved in",
+    "ce n'est pas une livrée (.zip ou .tga)": "not a livery (.zip or .tga)",
+    "module livrées absent": "liveries module missing", "dossier du jeu introuvable": "game folder not found",
+    "archive illisible": "unreadable archive", "aucun fichier de livrée (.tga) dans l'archive": "no livery file (.tga) in the archive",
+    "format non géré": "unsupported format", "installation impossible": "installation failed",
+    # --- écran LCD et télécommande (textes déjà présents, manquants en anglais) ---
+    "Une couleur unie sur tout l'appareil, appliquée en direct pendant que tu choisis. Pour la garder sans l'appli, choisis ensuite le mode Static et enregistre-le dans l'appareil.":
+        "A solid colour on the whole device, applied live while you choose. To keep it without the app, then pick Static mode and save it in the device.",
+    "Écris un message : il remplace le média, et tu peux le placer et l'envoyer comme une image.":
+        "Write a message: it replaces the media, and you can place it and send it like an image.",
+    "Luminescent parle directement à l'écran de la carte graphique. Pendant l'envoi, les effets animés sont mis en pause : ne lance aucun autre logiciel RGB.":
+        "Luminescent talks directly to the graphics card's screen. While sending, animated effects are paused: do not run any other RGB software.",
+    "Les animations intégrées à l'écran, sans rien envoyer.": "The animations built into the screen, without sending anything.",
+    "Affichées par-dessus ton image ou ton GIF, en défilement, comme dans GCC. Luminescent envoie les valeurs une fois par seconde : il doit rester ouvert ou réduit près de l'horloge, sinon elles se figent.":
+        "Shown over your image or GIF, scrolling, like in GCC. Luminescent sends the values once a second: it must stay open or minimised near the clock, otherwise they freeze.",
+    "Clique sur « Animation d'origine ». Si l'écran ne répond plus du tout, éteins le PC et coupe l'interrupteur de l'alimentation 30 secondes : un simple redémarrage ne suffit pas, l'écran reste alimenté en veille.":
+        "Click “Original animation”. If the screen no longer responds at all, turn the PC off and switch off the power supply for 30 seconds: a simple restart is not enough, the screen stays powered in standby.",
+    "Télécommande": "Remote control",
+    "Éteins, redémarre, mets en veille, verrouille le PC ou gère les LEDs depuis ton téléphone, connecté au même réseau que le PC. Luminescent doit être lancé (il peut rester réduit près de l'horloge).":
+        "Turn off, restart, sleep, lock the PC or manage the LEDs from your phone, on the same network as the PC. Luminescent must be running (it can stay minimised near the clock).",
+    "Son depuis le téléphone": "Sound from the phone",
+    "L'onglet Son de la télécommande pilote la musique en cours (Brave, Spotify…) et le volume d'une sortie de Voicemeeter.":
+        "The remote's Sound tab controls the music playing (Brave, Spotify…) and the volume of a Voicemeeter output.",
+    "Allumer le PC depuis le téléphone": "Turn the PC on from the phone",
+    "Le PC éteint ne peut pas servir la page : pour l'allumer, il faut le Wake-on-LAN, un signal envoyé à la carte réseau. Le PC doit être branché en Ethernet.":
+        "A PC that is off cannot serve the page: to turn it on you need Wake-on-LAN, a signal sent to the network card. The PC must be connected by Ethernet.",
+})
+
 
 def tr(text: str) -> str:
     """Texte dans la langue choisie (le français reste la référence)."""
@@ -4797,8 +4896,9 @@ class RigPage(QWidget):
             r = self.rows.get(s.addr)
             if r is None:
                 continue
-            text, col = self.STATES.get(s.state, (s.state, MUTED))
-            if s.state in ("lost", "busy") and s.msg and "occupé" not in text:
+            raw, col = self.STATES.get(s.state, (s.state, MUTED))
+            text = tr(raw)
+            if s.state in ("lost", "busy") and s.msg and "occupé" not in raw:
                 text = f"{text} ({s.msg})" if len(s.msg) < 50 else text
             r["state"].setText(text)
             r["state"].setStyleSheet(f"color: {col}; background: transparent;")
@@ -5148,7 +5248,7 @@ class RacePage(QWidget):
                 test = QPushButton("▶  " + tr("Tester"))
                 test.setFixedWidth(96)
                 test.setStyleSheet("QPushButton { padding: 6px 10px; }")
-                controls = [col, mode, test] + ([secs] if secs is not None else [])
+                controls = [col, mode] + ([secs] if secs is not None else [])   # « Tester » reste actif
 
                 def _apply(on, card=card, controls=controls):
                     card.set_on(on)
@@ -5207,7 +5307,7 @@ class RacePage(QWidget):
             text, col = tr("Lecture de LMU impossible sur ce système."), MUTED
         elif st.get("connected"):
             phase = self.PHASES.get(st.get("phase"), "")
-            text = f"LMU connecté · {st.get('track') or '—'} · {tr(phase)}"
+            text = f"{tr('LMU connecté')} · {st.get('track') or '—'} · {tr(phase)}"
             col = "#5BE49B"
         else:
             text, col = tr("LMU non détecté : lance le jeu, la lecture démarre toute seule."), MUTED
@@ -5365,7 +5465,7 @@ class RaceControlPage(QWidget):
         item.setDownloadFileName(name)
         item.isFinishedChanged.connect(lambda it=item, n=name: self._download_done(it, tmp / n))
         item.accept()
-        self._say(f"Téléchargement : {name}…")
+        self._say(f"{tr('Téléchargement')} : {name}…")
 
     def _say(self, text: str, ok: bool = True):
         self.dl_label.setText(text)
@@ -5379,7 +5479,7 @@ class RaceControlPage(QWidget):
         except Exception:
             done = tmp_file.exists()
         if not done or not tmp_file.exists():
-            self._say(f"Téléchargement interrompu : {tmp_file.name}", False)
+            self._say(f"{tr('Téléchargement interrompu')} : {tmp_file.name}", False)
             return
         ext = tmp_file.suffix.lower()
         if liveries is None or ext not in (".zip", ".tga", ".dds"):
@@ -5398,17 +5498,20 @@ class RaceControlPage(QWidget):
             return
         res = liveries.install(tmp_file, dest)
         if res["ok"]:
-            where = f" dans le sous-dossier « {res['subdir']} »" if res["subdir"] else ""
-            note = " (un fichier de même nom existait : rien n'a été écrasé)" if res["subdir"] else ""
-            self._say(f"Livrée installée{where} : {len(res['files'])} fichier(s){note}. "
-                      "Dans le jeu, ouvre le showroom et appuie sur RELOAD.")
+            where = f" {tr('dans le sous-dossier')} « {res['subdir']} »" if res["subdir"] else ""
+            note = f" ({tr('un fichier de même nom existait : rien n' + chr(39) + 'a été écrasé')})" \
+                if res["subdir"] else ""
+            self._say(f"{tr('Livrée installée')}{where} : {len(res['files'])} {tr('fichier(s)')}"
+                      f"{note}. {tr('Dans le jeu, ouvre le showroom et appuie sur RELOAD.')}")
             LOG.info("RaceControl : livrée installée %s -> %s", tmp_file.name, res["files"])
             try:
                 tmp_file.unlink()
             except OSError:
                 pass
         else:
-            self._to_downloads(tmp_file, res["error"] or "installation impossible")
+            err = res["error"] or "installation impossible"
+            self._to_downloads(tmp_file, tr(err.split(" (")[0]) + (" (" + err.split(" (", 1)[1]
+                                                                     if " (" in err else ""))
 
     def _to_downloads(self, tmp_file: Path, why: str):
         import shutil
@@ -5423,7 +5526,8 @@ class RaceControlPage(QWidget):
             shutil.move(str(tmp_file), str(target))
         except OSError:
             target = tmp_file
-        self._say(f"Pas installé dans le jeu ({why}) : fichier rangé dans {target}", False)
+        self._say(f"{tr('Pas installé dans le jeu')} ({tr(why)}) : {tr('fichier rangé dans')} {target}",
+                  False)
         LOG.info("RaceControl : %s -> %s (%s)", tmp_file.name, target, why)
 
 
