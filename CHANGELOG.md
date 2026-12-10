@@ -1,5 +1,15 @@
 # Historique des versions
 
+## 2.6.1
+- Livrées téléchargées sur RaceControl : installation directe dans le jeu (voir 2.6.0 ci-dessous).
+
+## 2.6.0
+- **Page RaceControl** (05) : racecontrol.gg dans Luminescent, avec navigateur intégré. Événements, inscriptions, stats et livrées du site officiel ; tu te connectes une fois et la session est conservée.
+  - Précédent, suivant, recharger, accueil, ouverture dans ton navigateur, et « Fenêtre séparée » (même session) si l'affichage intégré posait problème.
+  - **Les livrées téléchargées sont installées directement dans le jeu** (`UserData\Liveries`, dossier de Le Mans Ultimate trouvé via Steam, ou demandé une fois). Un .zip est extrait (fichiers .tga), un fichier existant n'est jamais écrasé (sous-dossier au nom de l'archive en cas de doublon). Dans le jeu : showroom puis RELOAD. Autres fichiers : Téléchargements.
+  - Aucun appel automatique : le site est utilisé comme dans un navigateur, avec ta propre connexion.
+  - Utilise le module QtWebEngine de PySide6, déjà fourni par `pip install PySide6`.
+
 ## 2.5.1
 - Boutons, champs et page « Lumières de course » retravaillés dans le style de l'artefact : effets en pastilles, durée compacte, bouton principal lilas.
 
@@ -12,7 +22,7 @@
   - Un ruban éteint reste éteint, et le réglage habituel revient tout seul après chaque scène.
 - **Thème lilas et magenta** sur l'appli et sur la page du téléphone : onglets numérotés, pastille « rubans connectés » sur l'onglet LEDs, cartes de chiffres en grand, lueur au survol.
 - **Boutons façon artefact** : boutons de l'appli (contour fin, texte mono, bouton principal lilas) et de la page téléphone (pastilles, modes en magenta, éclat au toucher).
-- Nouveaux fichiers `raceevents.py` et `lmu_shm.py`.
+- Nouveaux fichiers `raceevents.py`, `lmu_shm.py` et `liveries.py`.
 
 ## 2.4.0
 - **Onglet « LEDs » sur le téléphone**, en trois niveaux : Tout (PC + rig), PC (tout ou composant par composant) et Rig (tout ou ruban par ruban). Pour chaque cible : allumer / éteindre, couleur, luminosité ; pour le rig, en plus, modes, vitesse et effets. Le bouton « LEDs » quitte l'onglet PC, réservé à l'alimentation et à la gestion du PC.

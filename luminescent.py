@@ -20,10 +20,10 @@ from dataclasses import replace as dc_replace
 from pathlib import Path
 
 from PySide6.QtCore import (QAbstractAnimation, QEasingCurve, QEvent, QObject, QPointF, QRect,
-                            QRectF, QSize, Qt, QThread, QTimer, QVariantAnimation, Signal)
+                            QRectF, QSize, QThread, QTimer, QUrl, QVariantAnimation, Signal, Qt)
 from PySide6.QtGui import (QBrush, QColor, QConicalGradient, QFont, QFontDatabase, QIcon, QImage,
                            QKeySequence, QLinearGradient, QPainter, QPen, QPixmap,
-                           QRadialGradient, QShortcut)
+                           QRadialGradient, QShortcut, QDesktopServices)
 from PySide6.QtWidgets import (
     QAbstractButton, QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
     QDoubleSpinBox,
@@ -107,6 +107,20 @@ def _make_logger():
 
 
 LOG = _make_logger()
+
+try:  # navigateur intégré (page RaceControl) : à importer avant la création de QApplication
+    from PySide6.QtWebEngineWidgets import QWebEngineView
+    from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
+    HAVE_WEB = True
+except Exception as _exc:
+    HAVE_WEB = False
+    LOG.warning("QtWebEngine indisponible : %s", _exc)
+
+try:
+    import liveries
+except Exception as _exc:
+    liveries = None
+    LOG.warning("Module liveries indisponible : %s", _exc)
 
 try:
     import raceevents
@@ -1268,6 +1282,7 @@ class Config:
                          {"addr": "BE:68:73:00:07:E7", "name": "BLEDOM 87", "enabled": True}],
             "rig_look": {},
             "race": {},
+            "lmu_dir": "",
         }
         try:
             src = CONFIG_FILE if CONFIG_FILE.exists() else _OLD_CONFIG
@@ -5121,6 +5136,217 @@ class RacePage(QWidget):
             text += f"  ·  {tr('scène')} : {tr(self.NAMES.get(scene, scene))}"
         self.state_label.setText(text)
         self.state_label.setStyleSheet(f"color: {col}; background: transparent;")
+
+
+class RaceControlPage(QWidget):
+    """RaceControl (racecontrol.gg) dans Luminescent : navigateur intégré, session conservée.
+
+    Aucun appel automatique : c'est le site, utilisé comme dans un navigateur, avec ta propre
+    connexion. Le navigateur n'est créé qu'à la première ouverture (mémoire, démarrage)."""
+    no_fade = True            # un fondu (effet graphique) abîme l'affichage d'un navigateur intégré
+    HOME = "https://racecontrol.gg/"
+
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        self.view = None
+        self.profile = None
+        self.extra = []
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(30, 26, 30, 22)
+        lay.setSpacing(12)
+        lay.addLayout(page_header(
+            tr("05 — en ligne"), tr("RaceControl"),
+            tr("Événements, inscriptions, stats et livrées du site officiel, sans quitter "
+               "Luminescent. Tu te connectes une fois : la session est conservée.")))
+        if not HAVE_WEB:
+            warn = QLabel(tr("Le navigateur intégré n'est pas disponible (module QtWebEngine "
+                             "de PySide6 absent). Les boutons ouvrent le site dans ton navigateur."))
+            warn.setWordWrap(True)
+            warn.setStyleSheet(f"color: {WARN}; background: transparent;")
+            lay.addWidget(warn)
+        bar = QHBoxLayout()
+        bar.setSpacing(8)
+        self.btns = {}
+        for key, label, slot in (("back", "◀", self._back), ("fwd", "▶", self._fwd),
+                                 ("reload", "⟳", self._reload), ("home", tr("Accueil"), self._home),
+                                 ("ext", tr("Navigateur"), self._external),
+                                 ("win", tr("Fenêtre séparée"), self._separate)):
+            b = QPushButton(label)
+            b.clicked.connect(lambda _=False, s=slot: s())
+            if key in ("back", "fwd", "reload"):
+                b.setFixedWidth(44)
+            bar.addWidget(b)
+            self.btns[key] = b
+        self.url_label = QLabel(self.HOME)
+        self.url_label.setStyleSheet(f"color: {MUTED}; background: transparent;")
+        self.url_label.setFont(mono_font(8.5))
+        bar.addWidget(self.url_label, 1)
+        lay.addLayout(bar)
+        self.dl_label = QLabel("")
+        self.dl_label.setStyleSheet(f"color: {OK}; background: transparent;")
+        self.dl_label.setFont(mono_font(8.5))
+        self.dl_label.hide()
+        lay.addWidget(self.dl_label)
+        self.holder = QVBoxLayout()
+        self.holder.setContentsMargins(0, 0, 0, 0)
+        lay.addLayout(self.holder, 1)
+        if not HAVE_WEB:
+            self.btns["home"].setText(tr("Ouvrir RaceControl"))
+            for k in ("back", "fwd", "reload", "win"):
+                self.btns[k].setEnabled(False)
+
+    # --- navigateur ---
+    def _make_profile(self):
+        if self.profile is None:
+            path = CONFIG_DIR / "webview"
+            path.mkdir(parents=True, exist_ok=True)
+            self.profile = QWebEngineProfile("luminescent-racecontrol", self)
+            self.profile.setPersistentStoragePath(str(path / "data"))
+            self.profile.setCachePath(str(path / "cache"))
+            self.profile.setPersistentCookiesPolicy(
+                QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies)
+            self.profile.downloadRequested.connect(self._download)
+        return self.profile
+
+    def _new_view(self, parent=None):
+        view = QWebEngineView(parent)
+        page = _RcPage(self._make_profile(), view)
+        page.setBackgroundColor(QColor("#08080C"))
+        view.setPage(page)
+        view.setMinimumHeight(420)
+        return view
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        if HAVE_WEB and self.view is None:
+            self.view = self._new_view(self)
+            self.view.urlChanged.connect(lambda u: self.url_label.setText(u.toString()))
+            self.holder.addWidget(self.view, 1)
+            self.view.setUrl(QUrl(self.HOME))
+
+    def _back(self):
+        if self.view:
+            self.view.back()
+
+    def _fwd(self):
+        if self.view:
+            self.view.forward()
+
+    def _reload(self):
+        if self.view:
+            self.view.reload()
+
+    def _home(self):
+        if self.view:
+            self.view.setUrl(QUrl(self.HOME))
+        else:
+            self._external()
+
+    def _external(self):
+        url = self.view.url().toString() if self.view else self.HOME
+        QDesktopServices.openUrl(QUrl(url or self.HOME))
+
+    def _separate(self):
+        """Même session dans une fenêtre normale : repli si l'affichage intégré est noir."""
+        if not HAVE_WEB:
+            return
+        w = QWidget()
+        w.setWindowTitle("RaceControl")
+        w.resize(1280, 860)
+        v = QVBoxLayout(w)
+        v.setContentsMargins(0, 0, 0, 0)
+        view = self._new_view(w)
+        v.addWidget(view)
+        view.setUrl(self.view.url() if self.view else QUrl(self.HOME))
+        w.setAttribute(Qt.WA_DeleteOnClose)
+        self.extra = [x for x in self.extra if x.isVisible()] + [w]
+        w.show()
+
+    # --- téléchargements : les livrées partent directement dans le jeu ---
+    def _download(self, item):
+        tmp = CONFIG_DIR / "webview" / "downloads"
+        tmp.mkdir(parents=True, exist_ok=True)
+        name = item.downloadFileName() or "racecontrol.download"
+        item.setDownloadDirectory(str(tmp))
+        item.setDownloadFileName(name)
+        item.isFinishedChanged.connect(lambda it=item, n=name: self._download_done(it, tmp / n))
+        item.accept()
+        self._say(f"Téléchargement : {name}…")
+
+    def _say(self, text: str, ok: bool = True):
+        self.dl_label.setText(text)
+        self.dl_label.setStyleSheet(f"color: {OK if ok else WARN}; background: transparent;")
+        self.dl_label.setWordWrap(True)
+        self.dl_label.show()
+
+    def _download_done(self, item, tmp_file: Path):
+        try:
+            done = item.state() == type(item).DownloadState.DownloadCompleted
+        except Exception:
+            done = tmp_file.exists()
+        if not done or not tmp_file.exists():
+            self._say(f"Téléchargement interrompu : {tmp_file.name}", False)
+            return
+        ext = tmp_file.suffix.lower()
+        if liveries is None or ext not in (".zip", ".tga", ".dds"):
+            self._to_downloads(tmp_file, "ce n'est pas une livrée (.zip ou .tga)"
+                               if ext not in (".zip", ".tga", ".dds") else "module livrées absent")
+            return
+        dest = liveries.find_liveries_dir(self.win.cfg.data.get("lmu_dir"))
+        if dest is None:
+            folder = QFileDialog.getExistingDirectory(
+                self, tr("Où est Le Mans Ultimate ? (dossier « Le Mans Ultimate » de Steam)"))
+            dest = liveries.find_liveries_dir(folder) if folder else None
+            if dest is not None:
+                self.win.cfg["lmu_dir"] = str(dest.parent.parent)
+        if dest is None:
+            self._to_downloads(tmp_file, "dossier du jeu introuvable")
+            return
+        res = liveries.install(tmp_file, dest)
+        if res["ok"]:
+            where = f" dans le sous-dossier « {res['subdir']} »" if res["subdir"] else ""
+            note = " (un fichier de même nom existait : rien n'a été écrasé)" if res["subdir"] else ""
+            self._say(f"Livrée installée{where} : {len(res['files'])} fichier(s){note}. "
+                      "Dans le jeu, ouvre le showroom et appuie sur RELOAD.")
+            LOG.info("RaceControl : livrée installée %s -> %s", tmp_file.name, res["files"])
+            try:
+                tmp_file.unlink()
+            except OSError:
+                pass
+        else:
+            self._to_downloads(tmp_file, res["error"] or "installation impossible")
+
+    def _to_downloads(self, tmp_file: Path, why: str):
+        import shutil
+        folder = Path.home() / "Downloads"
+        folder.mkdir(parents=True, exist_ok=True)
+        target = folder / tmp_file.name
+        n = 1
+        while target.exists():
+            target = folder / f"{tmp_file.stem} ({n}){tmp_file.suffix}"
+            n += 1
+        try:
+            shutil.move(str(tmp_file), str(target))
+        except OSError:
+            target = tmp_file
+        self._say(f"Pas installé dans le jeu ({why}) : fichier rangé dans {target}", False)
+        LOG.info("RaceControl : %s -> %s (%s)", tmp_file.name, target, why)
+
+
+if HAVE_WEB:
+    class _RcPage(QWebEnginePage):
+        """Garde la navigation dans la même vue (liens target=_blank, fenêtres de connexion)."""
+
+        def createWindow(self, _type):
+            helper = QWebEnginePage(self.profile(), self)
+            helper.urlChanged.connect(lambda u, h=helper: self._follow(u, h))
+            return helper
+
+        def _follow(self, url, helper):
+            if not url.isEmpty() and url.toString() != "about:blank":
+                self.setUrl(url)
+                helper.deleteLater()
 
 
 class LcdPage(QWidget):
@@ -9461,6 +9687,7 @@ class MainWindow(QMainWindow):
         self.race_page = RacePage(self)
         self.race_scroll = scroll_page(self.race_page)
         self.race_page.pc_scene.connect(self.race_pc)
+        self.rc_page = RaceControlPage(self)
 
         footer = QFrame()
         footer.setObjectName("footer")
@@ -9772,7 +9999,7 @@ class MainWindow(QMainWindow):
         devices = self.backend.devices
         self.device_signature = self._signature() if self.backend.client else None
         persistent = (self.global_scroll, self.empty_page, self.lcd_scroll, self.rig_scroll,
-                      self.race_scroll)
+                      self.race_scroll, self.rc_page)
 
         while self.stack.count():
             w = self.stack.widget(0)
@@ -9815,6 +10042,9 @@ class MainWindow(QMainWindow):
         row = add(self.race_scroll, tr("Lumières de course"), "__race__", num="04",
                   meta=tr("LMU"))
         if current == "__race__":
+            select_row = row
+        row = add(self.rc_page, "RaceControl", "__rc__", num="05", meta=tr("en ligne"))
+        if current == "__rc__":
             select_row = row
 
         for i, d in enumerate(devices):
@@ -9885,7 +10115,7 @@ class MainWindow(QMainWindow):
         if 0 <= row < self.stack.count():
             self.stack.setCurrentIndex(row)
             page = self.stack.currentWidget()
-            if page is not None and Ambient.get().enabled:
+            if page is not None and Ambient.get().enabled and not getattr(page, "no_fade", False):
                 self._fade_in(page)
             it = self.nav.item(row)
             if it is not None and hasattr(self, "titlebar"):
