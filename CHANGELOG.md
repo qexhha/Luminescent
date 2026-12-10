@@ -1,5 +1,8 @@
 # Historique des versions
 
+## 2.6.2
+- Page RaceControl : fond plus opaque (le bureau ne transparaît plus), site centré avec une largeur maximale sur les écrans très larges, adresse raccourcie dans la barre.
+
 ## 2.6.1
 - Livrées téléchargées sur RaceControl : installation directe dans le jeu (voir 2.6.0 ci-dessous).
 

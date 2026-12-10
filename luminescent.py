@@ -5145,9 +5145,13 @@ class RaceControlPage(QWidget):
     connexion. Le navigateur n'est créé qu'à la première ouverture (mémoire, démarrage)."""
     no_fade = True            # un fondu (effet graphique) abîme l'affichage d'un navigateur intégré
     HOME = "https://racecontrol.gg/"
+    MAX_WIDTH = 1500          # le site reste lisible sur un écran très large
 
     def __init__(self, win):
         super().__init__()
+        self.setObjectName("rcPage")
+        self.setAttribute(Qt.WA_StyledBackground, True)
+        self.setStyleSheet("#rcPage { background: rgba(8, 8, 12, 0.96); }")
         self.win = win
         self.view = None
         self.profile = None
@@ -5188,7 +5192,7 @@ class RaceControlPage(QWidget):
         self.dl_label.setFont(mono_font(8.5))
         self.dl_label.hide()
         lay.addWidget(self.dl_label)
-        self.holder = QVBoxLayout()
+        self.holder = QHBoxLayout()
         self.holder.setContentsMargins(0, 0, 0, 0)
         lay.addLayout(self.holder, 1)
         if not HAVE_WEB:
@@ -5215,15 +5219,24 @@ class RaceControlPage(QWidget):
         page.setBackgroundColor(QColor("#08080C"))
         view.setPage(page)
         view.setMinimumHeight(420)
+        view.setStyleSheet("background: #08080C;")
         return view
 
     def showEvent(self, e):
         super().showEvent(e)
         if HAVE_WEB and self.view is None:
             self.view = self._new_view(self)
-            self.view.urlChanged.connect(lambda u: self.url_label.setText(u.toString()))
-            self.holder.addWidget(self.view, 1)
+            self.view.urlChanged.connect(self._url_changed)
+            self.view.setMaximumWidth(self.MAX_WIDTH)
+            self.holder.addStretch(1)
+            self.holder.addWidget(self.view, 100)
+            self.holder.addStretch(1)
             self.view.setUrl(QUrl(self.HOME))
+
+    def _url_changed(self, u):
+        text = u.toString()
+        self.url_label.setText(text if len(text) <= 90 else text[:89] + "…")
+        self.url_label.setToolTip(text)
 
     def _back(self):
         if self.view:
