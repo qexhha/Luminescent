@@ -349,6 +349,7 @@ class RaceLights:
         last_open_try = 0.0
         last_change = time.monotonic()
         last_tick = None
+        last_et = None
         while not self._stop.is_set():
             now = time.monotonic()
             snap = None
@@ -356,8 +357,9 @@ class RaceLights:
                 last_open_try = now
                 snap = self.reader.read()
             if snap is not None:
-                if snap["scoring_tick"] != last_tick:
-                    last_tick, last_change = snap["scoring_tick"], now
+                key = (snap["scoring_tick"], round(snap["et"], 1))
+                if key != last_tick or snap["et"] != last_et:
+                    last_tick, last_et, last_change = key, snap["et"], now
                 elif now - last_change > 3.0:     # le jeu ne publie plus : fermé ou en pause
                     snap = None
             with self._lock:
@@ -374,8 +376,10 @@ class RaceLights:
                 self._emit(scene if enabled else None)
             connected = snap is not None
             phase = snap["phase"] if snap else None
-            if connected != self.status["connected"] or phase != self.status["phase"]:
-                self.status.update(connected=connected, phase=phase,
+            opened = self.reader.obj is not None      # la zone existe, même sans données utiles
+            if (connected != self.status["connected"] or phase != self.status["phase"]
+                    or opened != self.status.get("opened")):
+                self.status.update(connected=connected, phase=phase, opened=opened,
                                    track=snap["track"] if snap else "")
                 self.on_status(dict(self.status))
             self._stop.wait(POLL)

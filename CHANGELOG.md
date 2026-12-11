@@ -1,5 +1,8 @@
 # Historique des versions
 
+## 2.6.6
+- Lumières de course : la page distingue « LMU non détecté » de « LMU détecté, en attente d'une session » (zone mémoire ouverte mais menus, chargement ou pause), et la détection de session tient compte du temps de course en plus du compteur de scoring.
+
 ## 2.6.5
 - Anglais : les pages Rubans du rig, Lumières de course et RaceControl, ainsi que plusieurs textes de l'écran LCD et de la télécommande, sont maintenant traduits quand l'appli est en anglais.
 

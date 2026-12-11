@@ -373,6 +373,8 @@ EN.update({
     "neutralisation": "full course yellow", "course arrêtée": "race stopped",
     "session terminée": "session over", "en pause": "paused", "scène": "scene",
     "LMU connecté": "LMU connected",
+    "LMU détecté, en attente d'une session (menus, chargement ou pause).":
+        "LMU detected, waiting for a session (menus, loading or pause).",
     "Lecture de LMU impossible sur ce système.": "Reading LMU is not possible on this system.",
     "LMU non détecté : lance le jeu, la lecture démarre toute seule.":
         "LMU not detected: start the game, reading starts by itself.",
@@ -5309,6 +5311,8 @@ class RacePage(QWidget):
             phase = self.PHASES.get(st.get("phase"), "")
             text = f"{tr('LMU connecté')} · {st.get('track') or '—'} · {tr(phase)}"
             col = "#5BE49B"
+        elif st.get("opened"):
+            text, col = tr("LMU détecté, en attente d'une session (menus, chargement ou pause)."), MUTED
         else:
             text, col = tr("LMU non détecté : lance le jeu, la lecture démarre toute seule."), MUTED
         scene = st.get("scene")
