@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 2.7.1
+- Fenêtre du PC : fond plein comme sur le téléphone (opacité à 100 % au premier lancement ; le curseur d'opacité des Réglages reste disponible).
+- Arrêt du PC : Luminescent attend maintenant la confirmation que chaque ruban connecté a reçu l'ordre d'extinction (jusqu'à 2,5 s) avant de laisser Windows s'éteindre, au lieu d'une pause fixe de 0,5 s.
+
 ## 2.7.0
 - Téléphone, onglet Écran refait : la vue occupe toute la hauteur libre, boutons plus grands, un seul bouton de mode (toucher : navigation et clic là où tu touches ; souris : l'écran entier sert de pavé tactile), le pavé séparé disparaît.
 - Tourner le téléphone en paysage ouvre le plein écran tout seul ; le redresser revient à la page.

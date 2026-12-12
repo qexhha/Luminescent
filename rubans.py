@@ -242,6 +242,24 @@ class RigController:
         target.clean()
         self._call(self._mark_all)
 
+    def flush_off(self, timeout: float = 2.5) -> bool:
+        """Attend que chaque ruban connecté ait reçu l'ordre d'extinction (arrêt du PC :
+        les prises USB de la multiprise restent alimentées, les rubans resteraient allumés).
+        Renvoie vrai si tous les rubans joignables sont éteints."""
+        off_power, off_color = cmd_power(False), cmd_color(0, 0, 0)
+        end = time.monotonic() + timeout
+        while True:
+            pending = [s for s in self.strips
+                       if s.enabled and s.client is not None and s.state == "ok"
+                       and (s.last.get("power") != off_power or s.last.get("color") != off_color)]
+            if not pending:
+                return True
+            if time.monotonic() >= end:
+                self.log("Extinction des rubans non confirmée : %s",
+                         ", ".join(s.name for s in pending))
+                return False
+            time.sleep(0.05)
+
     def look_of(self, s: Strip) -> Look:
         base = s.look or self.look
         if self.override is not None and base.power:

@@ -6456,7 +6456,7 @@ class SettingsDialog(QDialog):
         self.win = win
         self.setWindowTitle("Réglages")
         self.setMinimumWidth(520)
-        self._initial_opacity = int(win.cfg.data.get("glass_opacity", 45))
+        self._initial_opacity = int(win.cfg.data.get("glass_opacity", 100))
         lay = QVBoxLayout(self)
         form = QFormLayout()
         prow = QHBoxLayout()
@@ -6481,7 +6481,7 @@ class SettingsDialog(QDialog):
         self.glass_box.setChecked(win.cfg.data.get("glass", True))
         form.addRow("", self.glass_box)
         self.opacity = PercentSlider("Transparent", "Opaque",
-                                     int(win.cfg.data.get("glass_opacity", 45)))
+                                     int(win.cfg.data.get("glass_opacity", 100)))
         self.opacity.slider.setRange(25, 100)
         self.opacity.valueChanged.connect(self._preview_opacity)
         form.addRow("Opacité du fond", self.opacity)
@@ -9654,7 +9654,7 @@ class GlassRoot(QWidget):
         super().__init__(parent)
         import random
         rnd = random.Random(7)
-        self.alpha = GLASS_ALPHA_SOLID
+        self.alpha = 255
         self.animated = True
         self.t0 = time.monotonic()
         self.cursor = None
@@ -9835,6 +9835,9 @@ class MainWindow(QMainWindow):
         self.cfg = Config()
         global LANG
         LANG = self.cfg.data.get("lang") if self.cfg.data.get("lang") in ("fr", "en") else "fr"
+        if not self.cfg.data.get("opaque_bg_v2"):      # fond plein, comme sur le téléphone
+            self.cfg.data["glass_opacity"] = 100
+            self.cfg["opaque_bg_v2"] = True
         self.backend = Backend(self.cfg)
         self.engine = EffectEngine(lambda msg: self.notify(msg, error=True))
         self.device_signature = None
@@ -9983,7 +9986,7 @@ class MainWindow(QMainWindow):
 
     def apply_opacity(self):
         """Opacité du fond : réglable avec le flou, presque opaque sans."""
-        pct = int(self.cfg.data.get("glass_opacity", 45))
+        pct = int(self.cfg.data.get("glass_opacity", 100))
         alpha = int(255 * pct / 100)
         if not getattr(self, "glass_on", False):
             alpha = max(alpha, 215)   # sans flou, trop de transparence nuit à la lecture
@@ -10837,7 +10840,10 @@ class MainWindow(QMainWindow):
         self.lights_are_off = True
         self.race.stop()                # avant l'extinction : sinon une scène rallumerait le PC
         self.rig_power(False)
-        time.sleep(0.5)                 # laisse partir la trame Bluetooth avant la veille
+        try:                            # attend la confirmation d'envoi aux rubans (Bluetooth)
+            self.rig.flush_off(2.5)
+        except Exception as exc:
+            LOG.warning("Rubans : %s", exc)
         self.engine.stop()
         self.stop_stats()
         self.poll.stop()
