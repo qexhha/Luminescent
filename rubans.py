@@ -142,6 +142,7 @@ class Strip:
         self.wake = None           # reconnexion demandée (activation, bouton)
         self.last = {}
         self.last_mode = None
+        self.resend_at = 0.0
 
     def to_dict(self) -> dict:
         return {"addr": self.addr, "name": self.name, "enabled": self.enabled}
@@ -401,6 +402,7 @@ class RigController:
                 s.client = client
                 s.last = {}
                 s.last_mode = None
+                s.resend_at = time.monotonic() + 1.5      # certains rubans ignorent les ordres juste après la connexion
                 self._set(s, "ok")
                 backoff = 3.0
                 s.dirty.set()
@@ -438,7 +440,10 @@ class RigController:
                 await asyncio.wait_for(s.dirty.wait(), wait)
             except asyncio.TimeoutError:
                 if not look.animated():
-                    continue                       # simple contrôle de la connexion
+                    if time.monotonic() < s.resend_at:
+                        continue                   # simple contrôle de la connexion
+                    s.last.clear()                 # on réaffirme l'état : télécommande, autre appli, ordre ignoré
+                    s.resend_at = time.monotonic() + 20.0
             look = self.look_of(s)
             s.dirty.clear()
             if not s.enabled or self._stopping:

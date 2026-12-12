@@ -1,5 +1,8 @@
 # Historique des versions
 
+## 2.7.3
+- Rubans : l'état (allumé, couleur) est renvoyé 1,5 s après la connexion puis toutes les 20 s. Corrige un ruban indiqué « connecté » mais resté éteint (ordre ignoré juste après la connexion, ou ruban éteint par sa télécommande ou une autre appli).
+
 ## 2.7.2
 - Téléphone, onglet Écran : un écran ultra-large est recadré en 16:9 (centré par défaut) au lieu d'être envoyé en entier. Les clics et le curseur suivent cette zone. Réglable dans l'onglet Téléphone du PC : centré, à gauche, à droite ou écran entier.
 
