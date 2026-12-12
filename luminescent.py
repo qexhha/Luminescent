@@ -373,6 +373,9 @@ EN.update({
     "neutralisation": "full course yellow", "course arrêtée": "race stopped",
     "session terminée": "session over", "en pause": "paused", "scène": "scene",
     "LMU connecté": "LMU connected",
+    "Zone de l'écran envoyée au téléphone": "Screen area sent to the phone",
+    "16:9 centré": "16:9 centred", "16:9 à gauche": "16:9 left", "16:9 à droite": "16:9 right",
+    "Écran entier": "Whole screen", "pour un écran ultra-large": "for an ultra-wide screen",
     "LMU détecté, en attente d'une session (menus, chargement ou pause).":
         "LMU detected, waiting for a session (menus, loading or pause).",
     "Lecture de LMU impossible sur ce système.": "Reading LMU is not possible on this system.",
@@ -8732,6 +8735,16 @@ class InputInjector:
         return True
 
 
+def crop_area(sw: int, sh: int, mode: str = "center"):
+    """Zone de l'écran montrée au téléphone : (x, y, l, h) en pixels de l'écran. Un écran
+    ultra-large est ramené à un 16:9 (centré, à gauche ou à droite) ; sinon tout l'écran."""
+    if mode == "off" or sw * 9 <= sh * 16 * 1.02:
+        return 0, 0, sw, sh
+    aw = round(sh * 16 / 9)
+    x = {"left": 0, "right": sw - aw}.get(mode, (sw - aw) // 2)
+    return x, 0, aw, sh
+
+
 class ScreenFeed:
     """Captures de l'écran principal en JPEG, réduites pour le téléphone. Une même
     image sert à plusieurs demandes rapprochées."""
@@ -8739,6 +8752,7 @@ class ScreenFeed:
     def __init__(self):
         self.lock = threading.Lock()
         self.last = (0.0, None)                # instant, capture entière de l'écran
+        self.mode = "center"                   # zone envoyée : voir crop_area
 
     def cursor(self):
         if sys.platform != "win32":
@@ -8762,7 +8776,11 @@ class ScreenFeed:
                 if shot.mode != "RGB":
                     shot = shot.convert("RGB")
                 self.last = (time.monotonic(), shot)
-        sw, sh = shot.size
+        fw, fh = shot.size
+        ax, ay, sw, sh = crop_area(fw, fh, self.mode)       # le « écran » du téléphone
+        if (ax, ay, sw, sh) != (0, 0, fw, fh):
+            shot = shot.crop((ax, ay, ax + sw, ay + sh))
+        self.origin = (ax, ay)
         x, y, w, h = 0, 0, sw, sh
         if region:
             rx, ry, rw, rh = (int(round(float(v))) for v in region)
@@ -8775,6 +8793,11 @@ class ScreenFeed:
         out = io.BytesIO()
         img.save(out, "JPEG", quality=int(quality))
         return out.getvalue(), (sw, sh), (x, y, w, h)
+
+    def to_screen(self, nx: float, ny: float, full_w: int, full_h: int):
+        """Position normalisée dans la zone du téléphone -> pixels de l'écran entier."""
+        ax, ay, aw, ah = crop_area(full_w, full_h, self.mode)
+        return ax + nx * (aw - 1), ay + ny * (ah - 1)
 
 
 class RemoteBridge(QObject):
@@ -8964,7 +8987,9 @@ class RemoteServer:
                     h = ctypes.windll.user32.GetSystemMetrics(1)
                     x = min(1.0, max(0.0, float(ev.get("x", 0))))
                     y = min(1.0, max(0.0, float(ev.get("y", 0))))
-                    inj.move_to(x * (w - 1), y * (h - 1))
+                    self.screen.mode = self.win.cfg.data.get("remote_crop", "center")
+                    px, py = self.screen.to_screen(x, y, w, h)
+                    inj.move_to(px, py)
                     if ev.get("click") in ("left", "right"):
                         inj.button(ev["click"], "click")
                 elif kind == "button":
@@ -9218,6 +9243,7 @@ class RemoteServer:
                         region = None
                         if all(k in q for k in ("x", "y", "cw", "ch")):
                             region = tuple(float(q[k][0]) for k in ("x", "y", "cw", "ch"))
+                        server.screen.mode = server.win.cfg.data.get("remote_crop", "center")
                         data, (sw, sh), view = server.screen.frame(width, region)
                     except ValueError:
                         return self._json(400, {"error": "Zone invalide."})
@@ -9231,7 +9257,10 @@ class RemoteServer:
                     self.send_header("X-Screen", f"{sw},{sh}")
                     self.send_header("X-View", ",".join(str(int(v)) for v in view))
                     if cur and sw and sh:
-                        self.send_header("X-Cursor", f"{cur[0] / sw:.4f},{cur[1] / sh:.4f}")
+                        ox, oy = getattr(server.screen, "origin", (0, 0))
+                        nx, ny = (cur[0] - ox) / sw, (cur[1] - oy) / sh
+                        if 0 <= nx <= 1 and 0 <= ny <= 1:      # curseur hors de la zone : masqué
+                            self.send_header("X-Cursor", f"{nx:.4f},{ny:.4f}")
                     self.end_headers()
                     self.wfile.write(data)
                     return
@@ -9389,6 +9418,20 @@ class RemoteDialog(QDialog):
                                 "l'écran de verrouillage restent hors d'atteinte.")
         self.control.toggled.connect(lambda on: self.win.cfg.__setitem__("remote_control", on))
         bl.addWidget(self.control)
+        crow = QHBoxLayout()
+        crow.addWidget(QLabel(tr("Zone de l'écran envoyée au téléphone")))
+        self.crop = QComboBox()
+        for label, key in (("16:9 centré", "center"), ("16:9 à gauche", "left"),
+                           ("16:9 à droite", "right"), ("Écran entier", "off")):
+            self.crop.addItem(tr(label), key)
+        self.crop.setCurrentIndex(max(0, self.crop.findData(cfg.get("remote_crop", "center"))))
+        self.crop.currentIndexChanged.connect(
+            lambda _i: self.win.cfg.__setitem__("remote_crop", self.crop.currentData()))
+        crow.addWidget(self.crop)
+        ctip = QLabel(tr("pour un écran ultra-large"))
+        ctip.setObjectName("hint")
+        crow.addWidget(ctip, 1)
+        bl.addLayout(crow)
         self.short_url = QCheckBox("Adresse courte, sans « :8765 » (port 80)")
         self.short_url.setChecked(int(cfg.get("remote_port", REMOTE_DEFAULT_PORT)) == 80)
         self.short_url.setToolTip("Ensuite, reclique sur « Autoriser dans le pare-feu Windows » "

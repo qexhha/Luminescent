@@ -1,5 +1,8 @@
 # Historique des versions
 
+## 2.7.2
+- Téléphone, onglet Écran : un écran ultra-large est recadré en 16:9 (centré par défaut) au lieu d'être envoyé en entier. Les clics et le curseur suivent cette zone. Réglable dans l'onglet Téléphone du PC : centré, à gauche, à droite ou écran entier.
+
 ## 2.7.1
 - Fenêtre du PC : fond plein comme sur le téléphone (opacité à 100 % au premier lancement ; le curseur d'opacité des Réglages reste disponible).
 - Arrêt du PC : Luminescent attend maintenant la confirmation que chaque ruban connecté a reçu l'ordre d'extinction (jusqu'à 2,5 s) avant de laisser Windows s'éteindre, au lieu d'une pause fixe de 0,5 s.
