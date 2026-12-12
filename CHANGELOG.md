@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 2.7.0
+- Téléphone, onglet Écran refait : la vue occupe toute la hauteur libre, boutons plus grands, un seul bouton de mode (toucher : navigation et clic là où tu touches ; souris : l'écran entier sert de pavé tactile), le pavé séparé disparaît.
+- Tourner le téléphone en paysage ouvre le plein écran tout seul ; le redresser revient à la page.
+- Le zoom par défaut est recalculé une fois la vue stabilisée.
+
 ## 2.6.6
 - Lumières de course : la page distingue « LMU non détecté » de « LMU détecté, en attente d'une session » (zone mémoire ouverte mais menus, chargement ou pause), et la détection de session tient compte du temps de course en plus du compteur de scoring.
 

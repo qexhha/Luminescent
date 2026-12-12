@@ -6885,7 +6885,7 @@ input.vgain::-webkit-slider-runnable-track{background:
 @keyframes spin{to{transform:rotate(360deg)}}
 /* --- écran et contrôle --- */
 .scr{padding:0;overflow:hidden;position:relative}
-.view{position:relative;background:#000;height:clamp(260px,56vh,660px);overflow:hidden;touch-action:none;
+.view{position:relative;background:#000;height:min(70vh,560px);min-height:260px;overflow:hidden;touch-action:none;
   user-select:none;-webkit-user-select:none}
 .view img{position:absolute;left:0;top:0;display:block;max-width:none;transform-origin:0 0;will-change:transform;
   -webkit-user-drag:none;pointer-events:none}
@@ -6894,13 +6894,16 @@ input.vgain::-webkit-slider-runnable-track{background:
 .view .off{position:absolute;inset:0;z-index:3;display:none;place-items:center;text-align:center;padding:20px;color:var(--muted);
   font-size:13px;line-height:1.5;background:rgba(9,9,14,.92)}
 .view.blocked .off{display:grid}
-.view.fs{position:fixed;inset:0;z-index:8;height:auto;max-height:none;min-height:0;border-radius:0}
+.view.fs{position:fixed;inset:0;z-index:8;height:auto !important;max-height:none;min-height:0;border-radius:0}
 .zbar{position:absolute;z-index:2;top:10px;right:10px;display:flex;gap:6px}
+.view.pad::after{content:"";position:absolute;inset:0;pointer-events:none;border:2px solid rgba(195,160,245,.55);border-radius:0;z-index:2}
+.view.fs .vhint{right:230px}
 .view.fs .zbar{top:calc(env(safe-area-inset-top) + 10px);right:calc(env(safe-area-inset-right) + 12px)}
-.zbar button{min-width:38px;height:38px;padding:0 9px;border-radius:10px;border:1px solid rgba(195,160,245,.42);
+.zbar button{min-width:46px;height:46px;padding:0 10px;border-radius:12px;border:1px solid rgba(195,160,245,.42);
   background:rgba(9,9,14,.74);color:var(--teal);font:600 15px var(--mono);cursor:pointer;
   backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
-.zbar #z_l{min-width:58px;font-size:11px;letter-spacing:.08em;color:#E9E6F5}
+.zbar #z_l{min-width:64px;font-size:12px;letter-spacing:.08em;color:#E9E6F5}
+.zbar{gap:8px}
 .zbar button:active{background:rgba(195,160,245,.18)}
 .vhint{position:absolute;z-index:2;left:10px;right:10px;bottom:10px;padding:8px 10px;border-radius:9px;
   background:rgba(9,9,14,.78);color:#C9C5DD;font:500 10px var(--mono);letter-spacing:.06em;line-height:1.6;
@@ -6912,7 +6915,7 @@ input.vgain::-webkit-slider-runnable-track{background:
 .fsbar{position:fixed;z-index:9;right:12px;bottom:calc(env(safe-area-inset-bottom) + 12px);display:none;gap:8px}
 .fsbar.on{display:flex}
 .fsbar button.on{background:rgba(195,160,245,.2);border-color:var(--teal)}
-.fsbar button{width:44px;height:44px;border-radius:10px;border:1px solid rgba(195,160,245,.45);background:rgba(9,9,14,.75);
+.fsbar button{width:50px;height:50px;border-radius:10px;border:1px solid rgba(195,160,245,.45);background:rgba(9,9,14,.75);
   color:var(--teal);font:600 15px var(--mono);cursor:pointer;backdrop-filter:blur(6px)}
 .pad{height:170px;border-radius:12px;border:1px dashed rgba(195,160,245,.28);touch-action:none;position:relative;
   background:radial-gradient(60% 70% at 50% 50%,rgba(195,160,245,.06),transparent 70%),
@@ -6920,7 +6923,8 @@ input.vgain::-webkit-slider-runnable-track{background:
   background-size:auto,16px 16px,16px 16px;display:grid;place-items:center;user-select:none;-webkit-user-select:none}
 .pad span{font:500 10px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:#5E5A75;pointer-events:none;text-align:center;line-height:1.8}
 .pad.active{border-color:rgba(195,160,245,.7);box-shadow:0 0 0 3px rgba(195,160,245,.08),inset 0 0 30px rgba(195,160,245,.08)}
-.keys{display:grid;grid-template-columns:1fr 1fr 1fr 52px;gap:8px;margin-top:10px}
+.keys{display:grid;grid-template-columns:1.5fr 1fr 1fr 54px;gap:8px;margin-top:10px}
+.keys button{min-height:50px}
 .keys button,.kbar button{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:12px 6px;color:#C9C5DD;
   font:600 10px var(--mono);letter-spacing:.12em;text-transform:uppercase;cursor:pointer;transition:border-color .2s,background .2s}
 .keys button:active,.kbar button:active{border-color:var(--teal);background:rgba(195,160,245,.1);color:#fff}
@@ -7030,15 +7034,13 @@ input.vgain::-webkit-slider-runnable-track{background:
   </section>
 
   <section class="page" id="p_scr">
-    <div class="kick"><span class="lbl">01 — <span data-i="k_screen"></span></span><span class="lbl" id="k_fps"></span></div>
     <div class="card scr"><div class="view" id="view"><img id="shot" alt=""><i class="cur" id="cur"></i>
       <div class="zbar"><button id="z_out" aria-label="Zoom -">−</button><button id="z_l"></button><button id="z_in" aria-label="Zoom +">+</button></div>
       <div class="vhint" id="vhint"></div>
       <div class="off" id="scr_off"></div></div></div>
-    <div class="kick"><span class="lbl">02 — <span data-i="k_pad"></span></span></div>
-    <div class="pad" id="pad"><span id="pad_hint"></span></div>
-    <div class="keys">
-      <button data-btn="left" data-i="click_l"></button>
+    <span id="k_fps" hidden></span>
+    <div class="keys" id="keys">
+      <button id="m_btn"></button>
       <button data-btn="right" data-i="click_r"></button>
       <button id="kb_btn" data-i="kbd"></button>
       <button id="fs_btn" aria-label="Fullscreen">⛶</button>
@@ -7086,8 +7088,9 @@ const I18N = {
   rs_lost: "hors de portée", rs_disabled: "désactivé", rm_static: "Fixe", rm_breathe: "Respiration",
   rm_rainbow: "Arc-en-ciel", rm_builtin: "Effets ruban",
   tab_pc: "PC", tab_son: "Son", tab_scr: "Écran", k_screen: "écran", k_pad: "pavé tactile", z_fit: "tout",
-  v_hint: "pincer : zoom · glisser : se déplacer<br>toucher : clic · appui long : clic droit",
-  pad_hint: "1 doigt : souris · toucher : clic<br>2 doigts : défiler · clic droit<br>appui long : glisser",
+  v_hint: "mode toucher : toucher = clic · glisser = se déplacer<br>pincer = zoom · appui long = clic droit",
+  pad_hint: "mode souris : 1 doigt = souris · toucher = clic<br>2 doigts = défiler · appui long = glisser",
+  m_touch: "☝ toucher", m_pad: "◎ souris",
   click_l: "clic", click_r: "clic droit", kbd: "clavier",
   scr_off: "Écran et contrôle à distance désactivés. Active-les dans Luminescent, onglet Téléphone.",
   k_power: "alimentation", k_actions: "actions",
@@ -7130,8 +7133,9 @@ const I18N = {
   rs_lost: "out of range", rs_disabled: "disabled", rm_static: "Solid", rm_breathe: "Breathe",
   rm_rainbow: "Rainbow", rm_builtin: "Strip effects",
   tab_pc: "PC", tab_son: "Sound", tab_scr: "Screen", k_screen: "screen", k_pad: "touchpad", z_fit: "fit",
-  v_hint: "pinch: zoom · drag: move around<br>tap: click · long press: right click",
-  pad_hint: "1 finger: mouse · tap: click<br>2 fingers: scroll · right click<br>long press: drag",
+  v_hint: "touch mode: tap = click · drag = move around<br>pinch = zoom · long press = right click",
+  pad_hint: "mouse mode: 1 finger = mouse · tap = click<br>2 fingers = scroll · long press = drag",
+  m_touch: "☝ touch", m_pad: "◎ mouse",
   click_l: "click", click_r: "right click", kbd: "keyboard",
   scr_off: "Screen and remote control are off. Turn them on in Luminescent, Phone tab.",
   k_power: "power", k_actions: "actions",
@@ -7198,7 +7202,7 @@ function applyLang() {
   $("wol").innerHTML = t("wol").replace("MAC", "<span id='mac' class='mac' title='tap'></span>");
   $("mac").textContent = mac || t("mac_na");
   $("v_name").textContent = t("v_name");
-  $("pad_hint").innerHTML = t("pad_hint"); $("vhint").innerHTML = t("v_hint"); if (typeof layout === "function") layout(); $("scr_off").textContent = t("scr_off");
+  if (typeof setMode === "function") setMode(padOn, true); if (typeof layout === "function") layout(); $("scr_off").textContent = t("scr_off");
   renderStatus(); renderMedia(); renderVm();
   if ($("sheet").classList.contains("on")) renderChips();
 }
@@ -7212,7 +7216,7 @@ function setTab(name) {
   }
   if (name === "son") { media(); audio(); }
   if (name === "rig") ledsLoad();
-  if (name === "scr") shotLoop();
+  if (name === "scr") { window.scrollTo(0, 0); fitView(); setMode(padOn, true); showHint(); shotLoop(); orient(); }
 }
 $("t_rig").onclick = () => setTab("rig");
 $("t_pc").onclick = () => setTab("pc"); $("t_son").onclick = () => setTab("son"); $("t_scr").onclick = () => setTab("scr");
@@ -7587,7 +7591,7 @@ setInterval(() => { if (tab === "rig" && !document.hidden) ledsLoad(); }, 3000);
 /* ---------------- écran et contrôle à distance ---------------- */
 /* L'aperçu est une fenêtre sur l'écran du PC : pincer pour zoomer, glisser pour se déplacer.
    Le PC n'envoie que la zone visible, à pleine netteté. */
-let shotBusy = false, shotW = 1280, shotUrl = "", fsMode = false, fsPad = false, frames = 0, fpsAt = Date.now();
+let shotBusy = false, shotW = 1280, shotUrl = "", fsMode = false, padOn = store.get("lum_pad", "") === "1", frames = 0, fpsAt = Date.now(), autoFs = false;
 let S = null, shown = null, curPx = null, padAt = 0, zPrev = 0, tw = null;
 const cam = {cx: 0, cy: 0, z: 1};
 const SMAX = 2.5;                  /* zoom maxi : 1 pixel du PC = 2,5 pixels du téléphone */
@@ -7633,6 +7637,7 @@ function layout() {
 }
 function zoomAt(clientX, clientY, f) {
   if (!S) return;
+  zPending = false;
   const p = toScreen(clientX, clientY), r = viewEl.getBoundingClientRect(), v = vsize();
   cam.z = Math.max(1, Math.min(zmax(), cam.z * f));
   const s = scale();
@@ -7675,8 +7680,32 @@ function follow() {                /* le pavé tactile emmène l'aperçu avec le
   else if (curPx.y > vis.y + vis.h * (1 - m)) y += curPx.y - (vis.y + vis.h * (1 - m));
   if (x !== cam.cx || y !== cam.cy) glideTo(x, y);
 }
-function hideHint() { $("vhint").classList.add("gone"); store.set("lum_vhint", "1"); }
-if (store.get("lum_vhint", "")) $("vhint").classList.add("gone");
+let hintT = null;
+function hideHint() { clearTimeout(hintT); $("vhint").classList.add("gone"); }
+function showHint() { clearTimeout(hintT); $("vhint").classList.remove("gone"); hintT = setTimeout(hideHint, 5000); }
+function setMode(on, quiet) {       /* toucher : on navigue et on clique là où on touche ; souris : l'écran est un pavé tactile */
+  padOn = !!on; store.set("lum_pad", padOn ? "1" : "0");
+  $("m_btn").textContent = t(padOn ? "m_pad" : "m_touch"); $("m_btn").classList.toggle("on", padOn);
+  viewEl.classList.toggle("pad", padOn);
+  $("fs_pad").classList.toggle("on", padOn);
+  $("vhint").innerHTML = t(padOn ? "pad_hint" : "v_hint");
+  if (!quiet) { vib(); showHint(); }
+}
+function fitView() {                /* la vue prend toute la hauteur libre, sous les onglets et au-dessus des boutons */
+  if (fsMode || tab !== "scr") return;
+  const top = viewEl.getBoundingClientRect().top;
+  const h = Math.max(260, Math.round(window.innerHeight - top - $("keys").offsetHeight - 30));
+  viewEl.style.height = h + "px";
+}
+function orient() {                 /* téléphone tourné : plein écran tout seul ; redressé : on revient */
+  if (tab !== "scr") return;
+  const land = window.innerWidth > window.innerHeight;
+  if (land && !fsMode) { autoFs = true; setFs(true); }
+  else if (!land && fsMode && autoFs) { autoFs = false; setFs(false); }
+  fitView();
+}
+window.addEventListener("resize", orient);
+window.addEventListener("orientationchange", () => setTimeout(orient, 150));
 $("z_in").onclick = () => zoomBy(1.5);
 $("z_out").onclick = () => zoomBy(1 / 1.5);
 $("z_l").onclick = () => {          /* écran entier, puis retour au zoom précédent autour du curseur */
@@ -7686,7 +7715,13 @@ $("z_l").onclick = () => {          /* écran entier, puis retour au zoom préc�
   else { cam.z = zPrev || zDefault(); if (curPx) { cam.cx = curPx.x; cam.cy = curPx.y; } }
   clampCam(); layout(); saveZ();
 };
-if (window.ResizeObserver) new ResizeObserver(() => { clampCam(); layout(); }).observe(viewEl);
+let zPending = false;               /* au tout début, la taille de la vue bouge encore : on recalcule le zoom par défaut */
+function settleZoom() { zPending = true; setTimeout(() => { zPending = false; }, 1500); }
+if (window.ResizeObserver) new ResizeObserver(() => {
+  if (zPending && S) { cam.z = loadZ(); if (curPx) { cam.cx = curPx.x; cam.cy = curPx.y; } }
+  clampCam(); layout();
+}).observe(viewEl);
+$("m_btn").onclick = () => setMode(!padOn);
 
 async function shotLoop() {
   if (shotBusy) return;
@@ -7720,7 +7755,7 @@ async function shotLoop() {
         S = {w: sz[0], h: sz[1]};
         shown = vv.length === 4 && vv[2] > 0 ? {x: vv[0], y: vv[1], w: vv[2], h: vv[3]} : {x: 0, y: 0, w: S.w, h: S.h};
         curPx = cur.length === 2 && !isNaN(cur[0]) ? {x: cur[0] * S.w, y: cur[1] * S.h} : null;
-        if (first) { cam.z = loadZ(); cam.cx = curPx ? curPx.x : S.w / 2; cam.cy = curPx ? curPx.y : S.h / 2; clampCam(); }
+        if (first) { cam.z = loadZ(); cam.cx = curPx ? curPx.x : S.w / 2; cam.cy = curPx ? curPx.y : S.h / 2; clampCam(); settleZoom(); }
         follow(); layout();
       }
       frames++;
@@ -7793,11 +7828,10 @@ function bindPad(el, when) {
     last = null;
   }, {passive: false});
 }
-bindPad($("pad"));
 
 /* gestes sur l'aperçu : toucher = clic à cet endroit, appui long = clic droit,
    glisser = se déplacer, pincer = zoomer (en plein écran, le bouton souris en fait un pavé tactile) */
-function padMode() { return fsMode && fsPad; }
+function padMode() { return padOn; }
 function ripple(clientX, clientY) {
   const r = viewEl.getBoundingClientRect(), d = document.createElement("i");
   d.className = "tapfx"; d.style.left = (clientX - r.left) + "px"; d.style.top = (clientY - r.top) + "px";
@@ -7861,6 +7895,7 @@ document.querySelectorAll("[data-btn]").forEach(b => b.onclick = () => { vib(); 
 /* plein écran : l'aperçu remplit le téléphone, avec son propre zoom */
 bindPad(viewEl, padMode);
 function setFs(on) {
+  if (on === fsMode) return;
   if (S) saveZ();
   fsMode = on;
   viewEl.classList.toggle("fs", on); $("fsbar").classList.toggle("on", on);
@@ -7872,13 +7907,14 @@ function setFs(on) {
   } else if (document.fullscreenElement) {
     document.exitFullscreen().catch(() => {});
   }
-  clampCam(); layout();
-  setTimeout(() => { clampCam(); layout(); }, 350);
+  if (!on) viewEl.style.height = "";
+  clampCam(); layout(); fitView();
+  setTimeout(() => { fitView(); clampCam(); layout(); }, 350);
 }
-$("fs_btn").onclick = () => setFs(true);
-$("fs_x").onclick = () => setFs(false);
+$("fs_btn").onclick = () => { autoFs = false; setFs(true); };
+$("fs_x").onclick = () => { autoFs = false; setFs(false); };
 $("fs_r").onclick = () => { vib(); queue({type: "button", button: "right", action: "click"}); };
-$("fs_pad").onclick = () => { fsPad = !fsPad; $("fs_pad").classList.toggle("on", fsPad); vib(); };
+$("fs_pad").onclick = () => setMode(!padOn);
 document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && fsMode) setFs(false); });
 
 /* clavier du téléphone : chaque lettre part tout de suite, l'autocorrection est suivie */
