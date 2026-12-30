@@ -30,8 +30,8 @@ from PySide6.QtWidgets import (
     QFileDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QInputDialog,
     QLabel, QLayout, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
     QProgressBar,
-    QPushButton, QScrollArea, QSlider, QSpinBox, QStackedWidget, QStyle, QStyledItemDelegate,
-    QVBoxLayout, QWidget,
+    QPushButton, QScrollArea, QSizePolicy, QSlider, QSpinBox, QStackedWidget, QStyle,
+    QStyledItemDelegate, QVBoxLayout, QWidget,
 )
 
 try:
@@ -110,7 +110,7 @@ LOG = _make_logger()
 
 try:  # navigateur intégré (page RaceControl) : à importer avant la création de QApplication
     from PySide6.QtWebEngineWidgets import QWebEngineView
-    from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
+    from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
     HAVE_WEB = True
 except Exception as _exc:
     HAVE_WEB = False
@@ -127,6 +127,12 @@ try:
 except Exception as _exc:
     raceevents = None
     LOG.warning("Module raceevents indisponible : %s", _exc)
+
+try:
+    import simr
+except Exception as _exc:             # sans lui, l'onglet SpaceRace n'a pas de lanceur
+    simr = None
+    LOG.warning("Module simr indisponible : %s", _exc)
 
 try:
     import rubans
@@ -193,6 +199,123 @@ GRAPHITE = TEXT
 STEEL = MUTED
 HAIRLINE = "#3A3550"
 DEFAULT_ACCENT = PERI
+
+# --------------------------------------------------------------------------
+# Thèmes : SpaceRace garde la palette d'origine (verre noir, violet) ; l'onglet Luminescent
+# est clair. Les couleurs de l'interface passent par uc()/uq()/uh() : avec le thème
+# d'origine elles sont renvoyées telles quelles, avec le thème clair elles sont traduites.
+# Les couleurs de LED (aperçus, pastilles, profils) ne passent jamais par là.
+# --------------------------------------------------------------------------
+class Theme:
+    def __init__(self, name: str, dark: bool, tokens: dict, rgbmap=None, hexmap=None,
+                 bg=(9, 9, 14), accent_text="#160B22"):
+        self.name, self.dark = name, dark
+        self.__dict__.update(tokens)
+        self.rgbmap = dict(rgbmap or {})
+        self.hexmap = {k.upper(): v for k, v in (hexmap or {}).items()}
+        self.bg = bg
+        self.accent_text = accent_text
+
+    def c(self, r, g, b, a=255) -> QColor:
+        m = self.rgbmap.get((r, g, b))
+        if m is None:
+            return QColor(r, g, b, a)
+        (r2, g2, b2), k = m
+        return QColor(r2, g2, b2, max(0, min(255, int(round(a * k)))))
+
+    def q(self, r, g, b, a=1.0) -> str:
+        m = self.rgbmap.get((r, g, b))
+        if m is not None:
+            (r, g, b), k = m
+            a = max(0.0, min(1.0, a * k))
+        return "rgba(%d,%d,%d,%s)" % (r, g, b, ("%.3f" % a).rstrip("0").rstrip("."))
+
+    def h(self, s: str) -> str:
+        return self.hexmap.get(s.upper(), s)
+
+    def bg_color(self, alpha: int) -> QColor:
+        return QColor(self.bg[0], self.bg[1], self.bg[2], alpha)
+
+
+SPACERACE_THEME = Theme("spacerace", True, dict(
+    text=TEXT, muted=MUTED, teal=TEAL, peri=PERI, lav=LAV, ok=OK, err=ERR, warn=WARN,
+    hairline=HAIRLINE))
+
+# Clair : perle bleutée, cartes blanches translucides, accent azur et turquoise
+LIGHT_THEME = Theme("luminescent", False, dict(
+    text="#151B2E", muted="#5A6478", teal="#1F66DB", peri="#2F7BF5", lav="#0E9488",
+    ok="#0F7A50", err="#B52F49", warn="#9A5B0E", hairline="#CBD3E1"),
+    rgbmap={
+        (255, 255, 255): ((24, 34, 60), 2.0),      # voiles blancs -> encre
+        (0, 0, 0): ((24, 34, 60), 0.5),
+        (195, 160, 245): ((43, 120, 240), 1.15),   # lavande -> azur
+        (231, 154, 211): ((16, 166, 152), 1.1),    # rose -> turquoise
+        (9, 9, 14): ((255, 255, 255), 0.82),       # cartes
+        (6, 6, 9): ((255, 255, 255), 1.0),
+        (14, 20, 24): ((255, 255, 255), 1.0),
+        (8, 8, 12): ((247, 249, 253), 1.0),
+        (12, 12, 18): ((255, 255, 255), 1.0),
+        (111, 106, 136): ((124, 135, 155), 1.0),
+        (240, 98, 126): ((214, 69, 100), 1.0),
+        (242, 154, 174): ((181, 47, 73), 1.0),
+        (236, 234, 245): ((21, 27, 46), 1.0),
+    },
+    hexmap={
+        "#ECEAF5": "#151B2E", "#FFFFFF": "#0A1020", "WHITE": "#0A1020",
+        "#B9B4D0": "#4A5469", "#C9C5DD": "#38425A", "#A7A2BF": "#566178",
+        "#8E89A8": "#5A6478", "#6F6A88": "#7C879B",
+        "#C3A0F5": "#1F66DB", "#A98CF5": "#2F7BF5", "#E79AD3": "#0E9488",
+        "#5BE49B": "#0F7A50", "#F29AAE": "#B52F49", "#F3C27B": "#9A5B0E", "#F2C17E": "#9A5B0E",
+        "#D4B8F8": "#4F92F7", "#E6D3FF": "#BCD6FF", "#AB86EA": "#1F5FCB", "#160B22": "#FFFFFF",
+        "#0C0C12": "#F6F8FC", "#111118": "#FFFFFF", "#08080C": "#EEF2F8", "#3A3550": "#CBD3E1",
+        "#9C97B5": "#F2F5FA", "#4D4866": "#BAC4D6",
+    },
+    bg=(238, 242, 249), accent_text="#FFFFFF")
+
+THEME = SPACERACE_THEME
+
+
+def uc(r, g, b, a=255) -> QColor:
+    """Couleur d'interface (QColor) dans le thème actif."""
+    return THEME.c(r, g, b, a)
+
+
+def uq(r, g, b, a=1.0) -> str:
+    """Couleur d'interface au format « rgba() » d'une feuille de style."""
+    return THEME.q(r, g, b, a)
+
+
+def uh(s: str) -> str:
+    """Couleur d'interface en hexadécimal (ou « white ») dans le thème actif."""
+    return THEME.h(s)
+
+
+def set_theme(t: Theme) -> Theme:
+    """Change le thème actif : palette du module et conversions. Renvoie l'ancien."""
+    global THEME, TEXT, MUTED, TEAL, PERI, LAV, OK, ERR, WARN, HAIRLINE
+    global GRAPHITE, STEEL, DEFAULT_ACCENT
+    old = THEME
+    THEME = t
+    TEXT, MUTED, TEAL, PERI, LAV = t.text, t.muted, t.teal, t.peri, t.lav
+    OK, ERR, WARN, HAIRLINE = t.ok, t.err, t.warn, t.hairline
+    GRAPHITE, STEEL, DEFAULT_ACCENT = t.text, t.muted, t.peri
+    return old
+
+
+class theme_scope:
+    """with theme_scope(LIGHT_THEME): ... construit des widgets avec ce thème, puis revient au précédent."""
+
+    def __init__(self, t: Theme):
+        self.t = t
+
+    def __enter__(self):
+        self.old = set_theme(self.t)
+        return self.t
+
+    def __exit__(self, *exc):
+        set_theme(self.old)
+        return False
+
 
 # --------------------------------------------------------------------------
 # Langue de l'interface (FR par défaut, EN au choix dans la barre de titre)
@@ -422,6 +545,95 @@ EN.update({
     "Allumer le PC depuis le téléphone": "Turn the PC on from the phone",
     "Le PC éteint ne peut pas servir la page : pour l'allumer, il faut le Wake-on-LAN, un signal envoyé à la carte réseau. Le PC doit être branché en Ethernet.":
         "A PC that is off cannot serve the page: to turn it on you need Wake-on-LAN, a signal sent to the network card. The PC must be connected by Ethernet.",
+})
+
+
+EN.update({
+    # --- onglet SpaceRace ---
+    "// séance": "// session", "// éclairage": "// lighting", "// outils": "// tools",
+    "01 — session": "01 — session", "02 — rig": "02 — rig", "03 — course": "03 — race",
+    "04 — voix": "04 — voice", "Session": "Session", "lancement": "launch", "voix": "voice",
+    "Lancer la session": "Start the session", "Tout lancer": "Launch everything",
+    "▶  Tout lancer": "▶  Launch everything",
+    "Un clic démarre, dans l'ordre, le casque sans fil, VNM SimCenter, GoFast, VoiceRace… puis Le Mans Ultimate par Steam. Ce sont de simples lancements, comme un double-clic : rien n'est lu ni modifié dans le jeu.":
+        "One click starts, in order, the wireless headset link, VNM SimCenter, GoFast, VoiceRace… then Le Mans Ultimate through Steam. They are plain launches, like a double-click: nothing is read or changed in the game.",
+    "Coche les logiciels voulus, puis lance.": "Tick the programs you want, then launch.",
+    "Logiciels de la session": "Session programs",
+    "Les cases cochées démarrent avec « Tout lancer », dans l'ordre de la liste ; Le Mans Ultimate part toujours en dernier. Un logiciel déjà ouvert est laissé tranquille.":
+        "Ticked programs start with “Launch everything”, in list order; Le Mans Ultimate always goes last. A program that is already open is left alone.",
+    "Ajouter un logiciel…": "Add a program…", "Réglages de ce logiciel": "This program's settings",
+    "Plus haut dans l'ordre": "Earlier in the order", "Plus bas dans l'ordre": "Later in the order",
+    "Lancer": "Launch", "Lancement": "Launching", "Lancé": "Launched", "Ignoré": "Skipped",
+    "Rien à lancer": "Nothing to launch", "Relevé de l'état…": "Checking status…", "Relevé…": "Checking…",
+    "en cours": "running", "prêt": "ready", "introuvable": "not found", "non installé": "not installed",
+    "déjà lancé": "already running", "lancement refusé": "launch refused",
+    "Runtime OpenXR actif": "Active OpenXR runtime",
+    "Runtime OpenXR : non détecté. Active celui de ton casque (Virtual Desktop Streamer, Meta Quest Link ou SteamVR).":
+        "OpenXR runtime: not detected. Activate your headset's (Virtual Desktop Streamer, Meta Quest Link or SteamVR).",
+    "Lien sans fil vers le Quest : à lancer avant le jeu.": "Wireless link to the Quest: start it before the game.",
+    "Ouvert en arrière-plan : sans lui, le retour de force est parfois absent.":
+        "Opened in the background: without it, force feedback is sometimes missing.",
+    "Overlays dans le casque et à l'écran.": "Overlays in the headset and on screen.",
+    "Tablette dans le casque (facultatif si GoFast te suffit).": "Kneeboard in the headset (optional if GoFast is enough).",
+    "Dictée vocale FR/EN vers un texte anglais pour le chat.": "French/English voice dictation into English text for the chat.",
+    "Routage audio (micro, casque, sorties).": "Audio routing (mic, headset, outputs).",
+    "Enregistrement ou diffusion de la course.": "Recording or streaming the race.",
+    "Tableaux de bord et télémétrie.": "Dashboards and telemetry.",
+    "Lancé par Steam, en dernier, quand tout le reste tourne.": "Started through Steam, last, once everything else is running.",
+    "Emplacement": "Location", "Arguments": "Arguments", "Nom": "Name",
+    "Détecté tout seul s'il est installé": "Found automatically if installed",
+    "Parcourir…": "Browse…", "Annuler": "Cancel", "Choisir le programme": "Choose the program",
+    "Tous les fichiers": "All files", "Choisis le programme à lancer.": "Choose the program to launch.",
+    "Lancer réduit (arrière-plan)": "Launch minimised (background)",
+    "Attente avant le suivant": "Wait before the next one", "Retirer de la liste": "Remove from the list",
+    "Options de lancement": "Launch options",
+    "vide : les options déjà réglées dans Steam": "empty: the options already set in Steam",
+    "Le jeu est lancé par Steam (comme un double-clic dans ta bibliothèque), en dernier. Pour le mode VR / OpenXR, le plus sûr est de régler les options de lancement dans Steam (clic droit sur le jeu, Propriétés) : Luminescent les réutilise telles quelles. Tu peux aussi les écrire ici, elles sont alors transmises à Steam.":
+        "The game is started through Steam (like a double-click in your library), last. For VR / OpenXR mode, the safest way is to set the launch options in Steam (right-click the game, Properties): Luminescent reuses them as they are. You can also type them here, they are then passed to Steam.",
+    "VoiceRace s'installe et se règle depuis son onglet.": "VoiceRace is installed and set up from its own page.",
+    # --- VoiceRace ---
+    "Tu parles en français ou en anglais, VoiceRace écrit le texte en anglais et le met dans le presse-papiers : tu colles (Ctrl+V) dans le chat du jeu et tu valides toi-même. Rien n'est envoyé tout seul. Tout reste sur ton PC.":
+        "You speak French or English, VoiceRace writes the text in English and puts it on the clipboard: you paste (Ctrl+V) in the game chat and send it yourself. Nothing is sent automatically. Everything stays on your PC.",
+    "Commandes": "Controls", "Démarrer": "Start", "Arrêter": "Stop", "Arrêté": "Stopped",
+    "Non installé": "Not installed", "Démarrage…": "Starting…", "Arrêt…": "Stopping…",
+    "VoiceRace n'est pas installé.": "VoiceRace is not installed.",
+    "Clique sur « Démarrer » (ou « Tout lancer » dans Session). Le premier chargement du modèle prend quelques secondes.":
+        "Click “Start” (or “Launch everything” in Session). The first model load takes a few seconds.",
+    "Clique sur « Installer / mettre à jour » : une fenêtre d'installation s'ouvre (environ 1 Go, une seule fois).":
+        "Click “Install / update”: an installer window opens (about 1 GB, once).",
+    "Installer / mettre à jour": "Install / update",
+    "L'installeur s'est ouvert dans une fenêtre : suis-la jusqu'au bout.": "The installer opened in a window: follow it to the end.",
+    "Installeur introuvable dans le dossier de Luminescent.": "Installer not found in Luminescent's folder.",
+    "Ouvrir la page d'affichage": "Open the display page", "Copier l'adresse": "Copy the address",
+    "Adresse copiée.": "Address copied.", "Page d'affichage": "Display page",
+    "Page web locale : à mettre dans GoFast ou OpenKneeboard pour voir le texte dans le casque.":
+        "Local web page: add it to GoFast or OpenKneeboard to see the text in the headset.",
+    "Outils : micro, bouton du volant…": "Tools: microphone, wheel button…",
+    "Réglages en cours": "Current settings", "Parler": "Talk", "Modèle": "Model",
+    "maintenu": "hold", "bascule": "toggle",
+    "Lus dans le fichier config.json de VoiceRace. Le bouton du volant se choisit avec « Outils » (détection automatique).":
+        "Read from VoiceRace's config.json. The wheel button is picked with “Tools” (automatic detection).",
+    "La frappe automatique est activée dans config.json. Ne l'utilise pas en course en ligne tant que Studio 397 n'a pas confirmé qu'elle est acceptée : le plus sûr est de coller toi-même.":
+        "Automatic typing is enabled in config.json. Do not use it in online races until Studio 397 has confirmed it is accepted: the safest is to paste yourself.",
+    "chargement du modèle": "loading the model", "écoute": "listening", "traduction": "translating",
+    "texte copié": "text copied", "erreur": "error",
+    # --- RaceControl ---
+    "Événements, inscriptions, stats et livrées du site officiel. Tu te connectes une fois : la session est conservée.":
+        "Events, sign-ups, stats and liveries from the official site. Sign in once: the session is kept.",
+    "Précédent (Alt+←)": "Back (Alt+←)", "Suivant (Alt+→)": "Forward (Alt+→)",
+    "Recharger (F5)": "Reload (F5)", "Accueil RaceControl": "RaceControl home",
+    "Arrêter le chargement": "Stop loading",
+    "Adresse (Entrée pour y aller, Ctrl+L pour la sélectionner)": "Address (Enter to go, Ctrl+L to select it)",
+    "Zoom arrière (Ctrl+−)": "Zoom out (Ctrl+−)", "Zoom à 100 % (Ctrl+0)": "Reset zoom to 100% (Ctrl+0)",
+    "Zoom avant (Ctrl++)": "Zoom in (Ctrl++)", "Ouvrir dans ton navigateur": "Open in your browser",
+    "Fenêtre séparée : même session, grande fenêtre normale": "Separate window: same session, a big normal window",
+    "Plein espace : cache le menu (Échap pour revenir)": "Full space: hides the menu (Esc to come back)",
+    "Le navigateur intégré n'est pas disponible (module QtWebEngine de PySide6 absent). Le bouton ↗ ouvre le site dans ton navigateur.":
+        "The built-in browser is not available (PySide6's QtWebEngine module is missing). The ↗ button opens the site in your browser.",
+    "La page n'a pas pu se charger. Vérifie ta connexion, puis recharge avec ⟳ (ou ouvre-la avec ↗ dans ton navigateur).":
+        "The page could not load. Check your connection, then reload with ⟳ (or open it with ↗ in your browser).",
+    "Le moteur web s'est arrêté : rechargement…": "The web engine stopped: reloading…",
+    "Seules les adresses http et https sont ouvertes ici.": "Only http and https addresses are opened here.",
 })
 
 
@@ -1387,6 +1599,7 @@ class Config:
             "rig_look": {},
             "race": {},
             "lmu_dir": "",
+            "simr": {},
         }
         try:
             src = CONFIG_FILE if CONFIG_FILE.exists() else _OLD_CONFIG
@@ -1895,8 +2108,8 @@ class ColorPicker(QWidget):
         b.setFixedSize(20, 20)
         b.setObjectName("swatch")
         b.setStyleSheet(f"QPushButton#swatch {{ background: {c}; border-radius: 10px;"
-                        " border: 1px solid rgba(255,255,255,0.25); padding: 0; }"
-                        " QPushButton#swatch:hover { border: 2px solid white; }")
+                        f" border: 1px solid {uq(255,255,255,0.25)}; padding: 0; }}"
+                        f" QPushButton#swatch:hover {{ border: 2px solid {uh('white')}; }}")
         b.setFocusPolicy(Qt.NoFocus)
         b.setCursor(Qt.PointingHandCursor)
         b.clicked.connect(lambda _=False, col=c: self.setColor(QColor(col)))
@@ -1951,7 +2164,7 @@ class ColorPicker(QWidget):
         self.hex.setText(c.name().upper())
         self.rgb.setText(f"{c.red():>3} {c.green():>3} {c.blue():>3}")
         self.chip.setStyleSheet(f"background: {c.name()}; border-radius: 8px;"
-                                " border: 1px solid rgba(255,255,255,0.25);")
+                                f" border: 1px solid {uq(255,255,255,0.25)};")
 
     def remember(self):
         name = self._color.name().upper()
@@ -2021,8 +2234,8 @@ class ColorButton(QPushButton):
         qp.setRenderHint(QPainter.Antialiasing)
         r = QRectF(self.rect()).adjusted(4.5, 4.5, -4.5, -4.5)
         if not self.isEnabled():
-            qp.setPen(QPen(QColor(255, 255, 255, 30), 1))
-            qp.setBrush(QColor(255, 255, 255, 12))
+            qp.setPen(QPen(uc(255, 255, 255, 30), 1))
+            qp.setBrush(uc(255, 255, 255, 12))
             qp.drawRoundedRect(r, 10, 10)
             qp.end()
             return
@@ -2037,17 +2250,17 @@ class ColorButton(QPushButton):
             qp.setBrush(glow)
             qp.drawRoundedRect(QRectF(self.rect()), 14, 14)
         qp.setBrush(self._color)
-        qp.setPen(QPen(QColor(255, 255, 255, 40), 1))
+        qp.setPen(QPen(uc(255, 255, 255, 40), 1))
         qp.drawRoundedRect(r, 10, 10)
         if self._selected:
             qp.setBrush(Qt.NoBrush)
-            qp.setPen(QPen(QColor(9, 9, 14), 2))
+            qp.setPen(QPen(uc(9, 9, 14), 2))
             qp.drawRoundedRect(r.adjusted(-1, -1, 1, 1), 11, 11)
             qp.setPen(QPen(QColor(TEAL), 2))
             qp.drawRoundedRect(r.adjusted(-3, -3, 3, 3), 13, 13)
         elif self.underMouse():
             qp.setBrush(Qt.NoBrush)
-            qp.setPen(QPen(QColor(255, 255, 255, 110), 1))
+            qp.setPen(QPen(uc(255, 255, 255, 110), 1))
             qp.drawRoundedRect(r.adjusted(-2.5, -2.5, 2.5, 2.5), 12, 12)
         qp.end()
 
@@ -2218,7 +2431,7 @@ SECTION_ICONS = {
 }
 
 
-def glyph_icon(glyph: str, color: str = TEAL, size: int = 18) -> QIcon:
+def glyph_icon(glyph: str, color: str | None = None, size: int = 18) -> QIcon:
     """Icône dessinée à partir de la police d'icônes de Windows."""
     from PySide6.QtGui import QFont
     pm = QPixmap(size * 2, size * 2)
@@ -2229,7 +2442,7 @@ def glyph_icon(glyph: str, color: str = TEAL, size: int = 18) -> QIcon:
     f.setFamilies(list(ICON_FONTS))
     f.setPixelSize(int(size * 1.5))
     qp.setFont(f)
-    qp.setPen(QColor(color))
+    qp.setPen(QColor(color or TEAL))
     qp.drawText(pm.rect(), Qt.AlignCenter, glyph)
     qp.end()
     return QIcon(pm)
@@ -2247,8 +2460,8 @@ class IconTile(QWidget):
         qp = QPainter(self)
         qp.setRenderHint(QPainter.Antialiasing)
         r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-        qp.setBrush(QColor(255, 255, 255, 6))
-        qp.setPen(QPen(QColor(255, 255, 255, 30), 1))
+        qp.setBrush(uc(255, 255, 255, 6))
+        qp.setPen(QPen(uc(255, 255, 255, 30), 1))
         qp.drawRoundedRect(r, 8, 8)
         f = QFont(ICON_FONTS[0])
         f.setFamilies(list(ICON_FONTS))
@@ -2290,16 +2503,16 @@ class GlowCard(QFrame):
         qp.setRenderHint(QPainter.Antialiasing)
         r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         qp.setPen(Qt.NoPen)
-        qp.setBrush(QColor(9, 9, 14, 200))
+        qp.setBrush(uc(9, 9, 14, 200))
         qp.drawRoundedRect(r, 10, 10)
         if self.hover and self.spot is not None:
             g = QRadialGradient(QPointF(self.spot), 240)
-            g.setColorAt(0, QColor(195, 160, 245, 16))
-            g.setColorAt(1, QColor(195, 160, 245, 0))
+            g.setColorAt(0, uc(195, 160, 245, 16))
+            g.setColorAt(1, uc(195, 160, 245, 0))
             qp.setBrush(g)
             qp.drawRoundedRect(r, 10, 10)
         qp.setBrush(Qt.NoBrush)
-        qp.setPen(QPen(QColor(195, 160, 245, 64) if self.hover else QColor(255, 255, 255, 22), 1))
+        qp.setPen(QPen(uc(195, 160, 245, 64) if self.hover else uc(255, 255, 255, 22), 1))
         qp.drawRoundedRect(r, 10, 10)
         sweep_line(qp, r.left() + 12, r.right() - 12, r.top(), 8.0, self._phase, 120)
         qp.end()
@@ -2338,7 +2551,7 @@ def section(title: str, hint: str | None = None):
     lay.setContentsMargins(22, 18, 22, 20)
     lay.setSpacing(12)
     head = QHBoxLayout()
-    t = mono_label(tr(title), "#ECEAF5", 8.2)
+    t = mono_label(tr(title), uh("#ECEAF5"), 8.2)
     t.setObjectName("sectionTitle")
     head.addWidget(t)
     head.addStretch(1)
@@ -2450,10 +2663,10 @@ def display_font(pt: float = 28.0, weight=QFont.Weight.DemiBold) -> QFont:
     return f
 
 
-def mono_label(text: str, color: str = MUTED, pt: float = 8.0, upper: bool = True) -> QLabel:
+def mono_label(text: str, color: str | None = None, pt: float = 8.0, upper: bool = True) -> QLabel:
     """Petit libellé technique : police mono, majuscules espacées."""
     lab = QLabel(text.upper() if upper else text)
-    lab.setStyleSheet(f"color: {color}; background: transparent;")
+    lab.setStyleSheet(f"color: {color or MUTED}; background: transparent;")
     lab.setFont(mono_font(pt))
     return lab
 
@@ -2484,7 +2697,9 @@ def page_header(kicker: str, title: str, subtitle: str = "", buttons=()):
 class StatusDot(QWidget):
     """Pastille d'état qui pulse doucement (vert : connecté, ambre : attente, rouge : erreur)."""
 
-    COLORS = {"ok": OK, "wait": WARN, "err": ERR}
+    @property
+    def COLORS(self):
+        return {"ok": OK, "wait": WARN, "err": ERR}
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -2539,7 +2754,7 @@ class StatusPill(QFrame):
         lay.setSpacing(6)
         self.dot = StatusDot()
         self.label = QLabel("")
-        self.label.setStyleSheet("color: #B9B4D0; background: transparent;")
+        self.label.setStyleSheet(f"color: {uh('#B9B4D0')}; background: transparent;")
         self.label.setFont(mono_font(7.8))
         lay.addWidget(self.dot)
         lay.addWidget(self.label)
@@ -2655,34 +2870,34 @@ class ChipButton(QAbstractButton):
         if on:
             for grow, a in ((4, 18), (2, 30)):          # halo
                 qp.setPen(Qt.NoPen)
-                qp.setBrush(QColor(195, 160, 245, a))
+                qp.setBrush(uc(195, 160, 245, a))
                 qp.drawRoundedRect(r.adjusted(-grow, -grow, grow, grow), 8 + grow, 8 + grow)
-            qp.setBrush(QColor(14, 20, 24, 250))
+            qp.setBrush(uc(14, 20, 24, 250))
             ring = QConicalGradient(r.center(), -self.group.angle)
             ring.setColorAt(0.0, QColor(TEAL))
             ring.setColorAt(0.30, QColor(PERI))
             ring.setColorAt(0.55, QColor(LAV))
-            ring.setColorAt(0.75, QColor(195, 160, 245, 40))
+            ring.setColorAt(0.75, uc(195, 160, 245, 40))
             ring.setColorAt(1.0, QColor(TEAL))
             qp.setPen(QPen(QBrush(ring), 1.3))
             qp.drawRoundedRect(r, 8, 8)
             inner = QRadialGradient(r.center(), r.width() * 0.6)
-            inner.setColorAt(0, QColor(195, 160, 245, 0))
-            inner.setColorAt(1, QColor(195, 160, 245, 22))
+            inner.setColorAt(0, uc(195, 160, 245, 0))
+            inner.setColorAt(1, uc(195, 160, 245, 22))
             qp.setPen(Qt.NoPen)
             qp.setBrush(inner)
             qp.drawRoundedRect(r.adjusted(1, 1, -1, -1), 7, 7)
         else:
-            qp.setBrush(QColor(195, 160, 245, 10) if hover else Qt.NoBrush)
-            qp.setPen(QPen(QColor(195, 160, 245, 95) if hover else QColor(255, 255, 255, 28), 1))
+            qp.setBrush(uc(195, 160, 245, 10) if hover else Qt.NoBrush)
+            qp.setPen(QPen(uc(195, 160, 245, 95) if hover else uc(255, 255, 255, 28), 1))
             qp.drawRoundedRect(r, 8, 8)
         # voyant
         c = QPointF(r.left() + 15, r.center().y())
         if on:
             k = 0.5 + 0.5 * math.sin(t * 3.4)
             g = QRadialGradient(c, 8)
-            g.setColorAt(0, QColor(195, 160, 245, int(120 + 100 * k)))
-            g.setColorAt(1, QColor(195, 160, 245, 0))
+            g.setColorAt(0, uc(195, 160, 245, int(120 + 100 * k)))
+            g.setColorAt(1, uc(195, 160, 245, 0))
             qp.setPen(Qt.NoPen)
             qp.setBrush(g)
             qp.drawEllipse(c, 8, 8)
@@ -2690,9 +2905,9 @@ class ChipButton(QAbstractButton):
             qp.drawEllipse(c, 2.6, 2.6)
         else:
             qp.setBrush(Qt.NoBrush)
-            qp.setPen(QPen(QColor(111, 106, 136), 1))
+            qp.setPen(QPen(uc(111, 106, 136), 1))
             qp.drawEllipse(c, 3, 3)
-        qp.setPen(QColor("#FFFFFF" if (on or hover) else "#B9B4D0"))
+        qp.setPen(QColor(uh("#FFFFFF") if (on or hover) else uh("#B9B4D0")))
         qp.setFont(self.font())
         qp.drawText(r.adjusted(26, 0, -10, 0), Qt.AlignVCenter | Qt.AlignLeft, self.text())
         qp.end()
@@ -2744,14 +2959,14 @@ class ToggleSwitch(QAbstractButton):
         track = QRectF(4, 4, 52, 26)
         if k > 0.01:                                   # halo quand c'est allumé
             qp.setPen(Qt.NoPen)
-            qp.setBrush(QColor(195, 160, 245, int(34 * k)))
+            qp.setBrush(uc(195, 160, 245, int(34 * k)))
             qp.drawRoundedRect(track.adjusted(-3, -3, 3, 3), 16, 16)
-        off_fill, on_a = QColor(255, 255, 255, 9), int(70 * k)
+        off_fill, on_a = uc(255, 255, 255, 9), int(70 * k)
         grad = QLinearGradient(track.topLeft(), track.topRight())
-        grad.setColorAt(0, QColor(195, 160, 245, on_a + int(9 * (1 - k))))
-        grad.setColorAt(1, QColor(231, 154, 211, int(56 * k) + int(9 * (1 - k))))
+        grad.setColorAt(0, uc(195, 160, 245, on_a + int(9 * (1 - k))))
+        grad.setColorAt(1, uc(231, 154, 211, int(56 * k) + int(9 * (1 - k))))
         qp.setBrush(grad if k > 0.01 else off_fill)
-        border = QColor(195, 160, 245, int(40 + 125 * k)) if k > 0.01 else QColor(255, 255, 255, 36)
+        border = uc(195, 160, 245, int(40 + 125 * k)) if k > 0.01 else uc(255, 255, 255, 36)
         qp.setPen(QPen(border, 1))
         qp.drawRoundedRect(track, 13, 13)
         # ombre intérieure en haut : la piste paraît creusée
@@ -2768,7 +2983,7 @@ class ToggleSwitch(QAbstractButton):
             qp.drawText(QRectF(track.left() + 7, track.top(), 22, track.height()),
                         Qt.AlignVCenter | Qt.AlignLeft, "ON")
         else:
-            qp.setPen(QColor(111, 106, 136, int(255 * (0.5 - k) * 2)))
+            qp.setPen(uc(111, 106, 136, int(255 * (0.5 - k) * 2)))
             qp.drawText(QRectF(track.right() - 28, track.top(), 22, track.height()),
                         Qt.AlignVCenter | Qt.AlignRight, "OFF")
         # bouton
@@ -2776,17 +2991,17 @@ class ToggleSwitch(QAbstractButton):
         knob = QRectF(x, track.top() + 3, 20, 20)
         if k > 0.01:
             glow = QRadialGradient(knob.center(), 16)
-            glow.setColorAt(0, QColor(195, 160, 245, int(150 * k)))
-            glow.setColorAt(1, QColor(195, 160, 245, 0))
+            glow.setColorAt(0, uc(195, 160, 245, int(150 * k)))
+            glow.setColorAt(1, uc(195, 160, 245, 0))
             qp.setBrush(glow)
             qp.drawEllipse(knob.center(), 16, 16)
         body = QRadialGradient(QPointF(knob.left() + 7, knob.top() + 6), 16)
         if k >= 0.5:
-            body.setColorAt(0, QColor("#FFFFFF"))
-            body.setColorAt(1, QColor("#E6D3FF"))
+            body.setColorAt(0, QColor(uh("#F8FBFF") if not THEME.dark else "#FFFFFF"))
+            body.setColorAt(1, QColor(uh("#E6D3FF")))
         else:
-            body.setColorAt(0, QColor("#9C97B5"))
-            body.setColorAt(1, QColor("#4D4866"))
+            body.setColorAt(0, QColor(uh("#9C97B5")))
+            body.setColorAt(1, QColor(uh("#4D4866")))
         qp.setBrush(body)
         qp.setPen(QPen(QColor(0, 0, 0, 70), 1))
         qp.drawEllipse(knob)
@@ -2797,9 +3012,9 @@ class SignalSlider(QSlider):
     """Curseur fin : graduations tous les 10 %, remplissage lumineux, repère en barre.
     Un clic n'importe où sur la piste place directement la valeur."""
 
-    def __init__(self, accent: str = TEAL, parent=None):
+    def __init__(self, accent: str | None = None, parent=None):
         super().__init__(Qt.Horizontal, parent)
-        self.accent = QColor(accent)
+        self.accent = QColor(accent or TEAL)
         self.setMinimumHeight(24)
         self.setCursor(Qt.PointingHandCursor)
 
@@ -2846,11 +3061,11 @@ class SignalSlider(QSlider):
         a, b = self._span()
         cy = self.height() / 2.0
         qp.setPen(Qt.NoPen)
-        qp.setBrush(QColor(255, 255, 255, 20))
+        qp.setBrush(uc(255, 255, 255, 20))
         qp.drawRect(QRectF(a, cy - 1, b - a, 2))
         for i in range(11):
             x = a + (b - a) * i / 10
-            qp.setBrush(QColor(255, 255, 255, 46))
+            qp.setBrush(uc(255, 255, 255, 46))
             qp.drawRect(QRectF(x - 0.5, cy - 3, 1, 6))
         xv = a + (b - a) * self._frac()
         c = QColor(self.accent)
@@ -2866,11 +3081,11 @@ class SignalSlider(QSlider):
         glow.setColorAt(1, c)
         qp.setBrush(glow)
         qp.drawEllipse(QPointF(xv, cy), 14, 14)
-        qp.setBrush(QColor("#FFFFFF"))
+        qp.setBrush(QColor(uh("#FFFFFF")))
         qp.drawRoundedRect(QRectF(xv - 2, cy - 7, 4, 14), 2, 2)
         if self.hasFocus():
             qp.setBrush(Qt.NoBrush)
-            qp.setPen(QPen(QColor(195, 160, 245, 90), 1))
+            qp.setPen(QPen(uc(195, 160, 245, 90), 1))
             qp.drawRoundedRect(QRectF(xv - 4, cy - 9, 8, 18), 3, 3)
         qp.end()
 
@@ -2879,8 +3094,9 @@ class LabeledSlider(QWidget):
     """Réglage en pourcentage : libellé et valeur au-dessus, curseur fin dessous."""
     valueChanged = Signal(int)
 
-    def __init__(self, label: str, value=50, accent: str = TEAL, parent=None):
+    def __init__(self, label: str, value=50, accent: str | None = None, parent=None):
         super().__init__(parent)
+        accent = accent or TEAL
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(2)
@@ -2924,7 +3140,7 @@ class StatStrip(QFrame):
             cl.setSpacing(4)
             cl.addWidget(mono_label(lab))
             v = QLabel("—")
-            v.setStyleSheet("color: white; background: transparent;")
+            v.setStyleSheet(f"color: {uh('white')}; background: transparent;")
             v.setFont(display_font(19))
             v.setWordWrap(True)
             d = mono_label("", MUTED, 7.6)
@@ -2955,10 +3171,10 @@ class StatStrip(QFrame):
         qp = QPainter(self)
         qp.setRenderHint(QPainter.Antialiasing)
         r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-        qp.setBrush(QColor(9, 9, 14, 200))
-        qp.setPen(QPen(QColor(255, 255, 255, 22), 1))
+        qp.setBrush(uc(9, 9, 14, 200))
+        qp.setPen(QPen(uc(255, 255, 255, 22), 1))
         qp.drawRoundedRect(r, 10, 10)
-        qp.setPen(QPen(QColor(255, 255, 255, 18), 1))
+        qp.setPen(QPen(uc(255, 255, 255, 18), 1))
         for cell, _v, _d in self.cells[1:]:
             x = cell.geometry().left() + 0.5
             qp.drawLine(QPointF(x, r.top() + 1), QPointF(x, r.bottom() - 1))
@@ -2975,7 +3191,7 @@ class SwatchCell(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(4)
         lay.addWidget(button, 0, Qt.AlignHCenter)
-        self.hex = mono_label(button.color().name().upper(), "#A7A2BF", 7.4, upper=False)
+        self.hex = mono_label(button.color().name().upper(), uh("#A7A2BF"), 7.4, upper=False)
         self.hex.setAlignment(Qt.AlignHCenter)
         lay.addWidget(self.hex)
         button.colorChanged.connect(lambda c: self.hex.setText(c.name().upper()))
@@ -3015,23 +3231,23 @@ class DeviceRow(QWidget):
         qp = QPainter(self)
         r = QRectF(self.rect())
         if self.underMouse() and self.switch.isEnabled():
-            qp.fillRect(r, QColor(195, 160, 245, 8))
+            qp.fillRect(r, uc(195, 160, 245, 8))
             qp.fillRect(QRectF(0, 0, 2, r.height()), QColor(TEAL))
-        qp.fillRect(QRectF(0, r.height() - 1, r.width(), 1), QColor(255, 255, 255, 13))
+        qp.fillRect(QRectF(0, r.height() - 1, r.width(), 1), uc(255, 255, 255, 13))
         qp.end()
 
 
 class SideRow(QPushButton):
     """Ligne compacte du bas de la barre latérale : action à gauche, indice mono à droite."""
 
-    def __init__(self, text: str, hint: str = "", hint_color: str = MUTED, danger=False):
+    def __init__(self, text: str, hint: str = "", hint_color: str | None = None, danger=False):
         super().__init__()
         self.setObjectName("sideRow")
         self.setCursor(Qt.PointingHandCursor)
         lay = QHBoxLayout(self)
         lay.setContentsMargins(10, 0, 10, 0)
         self.main = QLabel(text)
-        self.main.setStyleSheet(f"color: {ERR if danger else '#C9C5DD'}; background: transparent;")
+        self.main.setStyleSheet(f"color: {ERR if danger else uh('#C9C5DD')}; background: transparent;")
         self.hint = mono_label(hint, hint_color, 7.6, upper=False)
         for w in (self.main, self.hint):
             w.setAttribute(Qt.WA_TransparentForMouseEvents)
@@ -3040,9 +3256,9 @@ class SideRow(QPushButton):
         lay.addWidget(self.hint)
         self.setMinimumHeight(36)
 
-    def set_hint(self, text: str, color: str = MUTED):
+    def set_hint(self, text: str, color: str | None = None):
         self.hint.setText(text)
-        self.hint.setStyleSheet(f"color: {color}; background: transparent;")
+        self.hint.setStyleSheet(f"color: {color or MUTED}; background: transparent;")
 
 
 class NavDelegate(QStyledItemDelegate):
@@ -3073,8 +3289,8 @@ class NavDelegate(QStyledItemDelegate):
         hov = bool(opt.state & QStyle.StateFlag.State_MouseOver)
         if sel:
             g = QLinearGradient(box.topLeft(), box.topRight())
-            g.setColorAt(0, QColor(195, 160, 245, 34))
-            g.setColorAt(1, QColor(195, 160, 245, 0))
+            g.setColorAt(0, uc(195, 160, 245, 34))
+            g.setColorAt(1, uc(195, 160, 245, 0))
             qp.setPen(Qt.NoPen)
             qp.setBrush(g)
             qp.drawRoundedRect(box, 8, 8)
@@ -3083,12 +3299,12 @@ class NavDelegate(QStyledItemDelegate):
             bar.setAlpha(int(150 + 105 * k))
             qp.fillRect(QRectF(box.left(), box.top() + 4, 2, box.height() - 8), bar)
             glow = QLinearGradient(box.left(), 0, box.left() + 26, 0)
-            glow.setColorAt(0, QColor(195, 160, 245, int(40 * k)))
-            glow.setColorAt(1, QColor(195, 160, 245, 0))
+            glow.setColorAt(0, uc(195, 160, 245, int(40 * k)))
+            glow.setColorAt(1, uc(195, 160, 245, 0))
             qp.fillRect(QRectF(box.left() + 2, box.top() + 4, 26, box.height() - 8), glow)
         elif hov:
             qp.setPen(Qt.NoPen)
-            qp.setBrush(QColor(255, 255, 255, 10))
+            qp.setBrush(uc(255, 255, 255, 10))
             qp.drawRoundedRect(box, 8, 8)
         num = idx.data(self.NUM)
         meta = idx.data(self.META)
@@ -3108,7 +3324,7 @@ class NavDelegate(QStyledItemDelegate):
             x += 14
         f = QFont("Segoe UI Variable Text", 10)
         qp.setFont(f)
-        qp.setPen(QColor("#FFFFFF" if sel else "#C9C5DD"))
+        qp.setPen(QColor(uh("#FFFFFF") if sel else uh("#C9C5DD")))
         fm = qp.fontMetrics()
         if meta:
             qp.drawText(QRectF(x, box.top() + 6, box.right() - x - 8, 20), Qt.AlignVCenter,
@@ -3194,9 +3410,9 @@ def sweep_line(qp, x0: float, x1: float, y: float, period: float, offset: float 
     span = 160.0
     x = x0 - span + (x1 - x0 + 2 * span) * k
     g = QLinearGradient(x - span, 0, x + span, 0)
-    g.setColorAt(0.0, QColor(195, 160, 245, 0))
-    g.setColorAt(0.5, QColor(195, 160, 245, alpha))
-    g.setColorAt(1.0, QColor(231, 154, 211, 0))
+    g.setColorAt(0.0, uc(195, 160, 245, 0))
+    g.setColorAt(0.5, uc(195, 160, 245, alpha))
+    g.setColorAt(1.0, uc(231, 154, 211, 0))
     qp.setPen(QPen(QBrush(g), 1))
     qp.drawLine(QPointF(x0, y), QPointF(x1, y))
 
@@ -3462,7 +3678,7 @@ class ColorDots(QWidget):
         qp.setRenderHint(QPainter.Antialiasing)
         for i, c in enumerate(self.colors):
             qp.setBrush(c)
-            qp.setPen(QPen(QColor(255, 255, 255, 50), 1))
+            qp.setPen(QPen(uc(255, 255, 255, 50), 1))
             qp.drawEllipse(QPointF(8 + i * 18, 8), 6, 6)
         qp.end()
 
@@ -3496,19 +3712,19 @@ class PresetChip(QAbstractButton):
         hover = self.underMouse()
         if self.kind == "ai":
             g = QLinearGradient(r.topLeft(), r.topRight())
-            g.setColorAt(0, QColor(195, 160, 245, 40 if hover else 24))
-            g.setColorAt(1, QColor(231, 154, 211, 40 if hover else 24))
+            g.setColorAt(0, uc(195, 160, 245, 40 if hover else 24))
+            g.setColorAt(1, uc(231, 154, 211, 40 if hover else 24))
             qp.setBrush(g)
-            qp.setPen(QPen(QColor(195, 160, 245, 170 if hover else 110), 1))
+            qp.setPen(QPen(uc(195, 160, 245, 170 if hover else 110), 1))
         elif self.kind == "save":
-            qp.setBrush(QColor(195, 160, 245, 10) if hover else Qt.NoBrush)
-            pen = QPen(QColor(195, 160, 245, 150) if hover else QColor(255, 255, 255, 60), 1)
+            qp.setBrush(uc(195, 160, 245, 10) if hover else Qt.NoBrush)
+            pen = QPen(uc(195, 160, 245, 150) if hover else uc(255, 255, 255, 60), 1)
             pen.setStyle(Qt.DashLine)
             qp.setPen(pen)
         else:
-            qp.setBrush(QColor(195, 160, 245, 16) if (self.active or hover) else QColor(255, 255, 255, 4))
-            qp.setPen(QPen(QColor(195, 160, 245, 200) if self.active else
-                           QColor(195, 160, 245, 110) if hover else QColor(255, 255, 255, 30), 1))
+            qp.setBrush(uc(195, 160, 245, 16) if (self.active or hover) else uc(255, 255, 255, 4))
+            qp.setPen(QPen(uc(195, 160, 245, 200) if self.active else
+                           uc(195, 160, 245, 110) if hover else uc(255, 255, 255, 30), 1))
         qp.drawRoundedRect(r, 8, 8)
         x = r.left() + 10
         if self.kind == "preset":
@@ -3518,10 +3734,10 @@ class PresetChip(QAbstractButton):
             for i, c in enumerate(cols):
                 g.setColorAt(i / max(1, len(cols) - 1), QColor(c))
             qp.setBrush(g)
-            qp.setPen(QPen(QColor(255, 255, 255, 50), 1))
+            qp.setPen(QPen(uc(255, 255, 255, 50), 1))
             qp.drawRoundedRect(bar, 5, 5)
             x += 34
-        qp.setPen(QColor("#FFFFFF" if (hover or self.active) else "#C9C5DD"))
+        qp.setPen(QColor(uh("#FFFFFF") if (hover or self.active) else uh("#C9C5DD")))
         if self.kind == "ai":
             qp.setPen(QColor(TEAL))
         qp.setFont(self.font())
@@ -3616,8 +3832,8 @@ class AmbianceDialog(QDialog):
         w = QFrame()
         w.setStyleSheet(
             "QFrame { border-radius: 10px; border: 1px solid %s; background: %s; }"
-            % (("rgba(195,160,245,0.45)", "rgba(195,160,245,0.07)") if user
-               else ("rgba(255,255,255,0.09)", "rgba(255,255,255,0.025)")))
+            % ((uq(195, 160, 245, 0.45), uq(195, 160, 245, 0.07)) if user
+               else (uq(255, 255, 255, 0.09), uq(255, 255, 255, 0.025))))
         bl = QVBoxLayout(w)
         bl.setContentsMargins(12, 9, 12, 10)
         bl.setSpacing(6)
@@ -4627,7 +4843,7 @@ class DevicePage(QWidget):
             state = QLabel()
             if n:
                 state.setText(f"● {n} LED{'s' if n > 1 else ''}")
-                state.setStyleSheet("color: #5BE49B;")
+                state.setStyleSheet(f"color: {OK};")
             else:
                 state.setText("○ rien de configuré")
                 state.setStyleSheet(f"color: {STEEL};")
@@ -4749,7 +4965,7 @@ class RigPage(QWidget):
         lay.setContentsMargins(30, 26, 30, 30)
         lay.setSpacing(18)
         lay.addLayout(page_header(
-            tr("03 — rig"), tr("Rubans du rig"),
+            tr("02 — rig"), tr("Rubans du rig"),
             tr("Les rubans Lotus Lantern (Bluetooth) du groupe « rig » : un seul réglage "
                "pour tous. Ferme l'appli Lotus Lantern sur le téléphone, un ruban n'accepte "
                "qu'une connexion à la fois.")))
@@ -4757,7 +4973,7 @@ class RigPage(QWidget):
         if not self.rig.available:
             warn = QLabel("Le module bleak manque (Bluetooth). Relance installer.bat pour "
                           "l'ajouter.")
-            warn.setStyleSheet("color: #F29AAE;")
+            warn.setStyleSheet(f"color: {ERR};")
             warn.setWordWrap(True)
             lay.addWidget(warn)
 
@@ -5097,11 +5313,11 @@ class EventCard(QFrame):
         g.setColorAt(0, c1)
         g.setColorAt(1, c2)
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(255, 255, 255, 7))
+        p.setBrush(uc(255, 255, 255, 7))
         p.drawRoundedRect(r, 10, 10)
         p.setBrush(QBrush(g))
         p.drawRoundedRect(r, 10, 10)
-        border = QColor(195, 160, 245, 72) if self._hover else QColor(255, 255, 255, 22)
+        border = uc(195, 160, 245, 72) if self._hover else uc(255, 255, 255, 22)
         p.setBrush(Qt.NoBrush)
         p.setPen(QPen(border, 1))
         p.drawRoundedRect(r, 10, 10)
@@ -5147,13 +5363,13 @@ class RacePage(QWidget):
         lay.setContentsMargins(30, 26, 30, 30)
         lay.setSpacing(18)
         lay.addLayout(page_header(
-            tr("04 — course"), tr("Lumières de course"),
+            tr("03 — course"), tr("Lumières de course"),
             tr("Les lumières changent selon ce qui se passe dans Le Mans Ultimate : drapeaux, "
                "contacts, pénalités, meilleur tour. Lecture seule de la mémoire partagée du jeu.")))
 
         if not self.race.available:
             warn = QLabel("Lecture de LMU indisponible (Windows et fichier lmu_shm.py requis).")
-            warn.setStyleSheet("color: #F29AAE;")
+            warn.setStyleSheet(f"color: {ERR};")
             warn.setWordWrap(True)
             lay.addWidget(warn)
 
@@ -5325,14 +5541,217 @@ class RacePage(QWidget):
         self.state_label.setStyleSheet(f"color: {col}; background: transparent;")
 
 
+class RcBrowser(QWidget):
+    """Barre d'outils et vue web de RaceControl : même composant dans la page SpaceRace et
+    dans la fenêtre séparée (adresse modifiable, zoom, plein espace, progression)."""
+
+    def __init__(self, owner, parent=None, window: bool = False):
+        super().__init__(parent)
+        self.owner = owner
+        self.view = None
+        self.is_window = window
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(6)
+        bar = QHBoxLayout()
+        bar.setSpacing(6)
+        self.btns = {}
+        for key, label, tip, slot in (
+                ("back", "◀", "Précédent (Alt+←)", self.back),
+                ("fwd", "▶", "Suivant (Alt+→)", self.forward),
+                ("reload", "⟳", "Recharger (F5)", self.reload),
+                ("home", "⌂", "Accueil RaceControl", self.home)):
+            b = QPushButton(label)
+            b.setToolTip(tr(tip))
+            b.setFixedWidth(40)
+            b.clicked.connect(lambda _=False, s=slot: s())
+            bar.addWidget(b)
+            self.btns[key] = b
+        self.url = QLineEdit(owner.HOME)
+        self.url.setToolTip(tr("Adresse (Entrée pour y aller, Ctrl+L pour la sélectionner)"))
+        self.url.returnPressed.connect(self.go)
+        bar.addWidget(self.url, 1)
+        for key, label, tip, slot, width in (
+                ("zout", "−", "Zoom arrière (Ctrl+−)", self.zoom_out, 34),
+                ("zval", "100 %", "Zoom à 100 % (Ctrl+0)", self.zoom_reset, 62),
+                ("zin", "+", "Zoom avant (Ctrl++)", self.zoom_in, 34)):
+            b = QPushButton(label)
+            b.setToolTip(tr(tip))
+            b.setFixedWidth(width)
+            b.clicked.connect(lambda _=False, s=slot: s())
+            bar.addWidget(b)
+            self.btns[key] = b
+        extra = [("ext", "↗", "Ouvrir dans ton navigateur", self.external)]
+        if not window:
+            extra += [("win", "⧉", "Fenêtre séparée : même session, grande fenêtre normale",
+                       owner.separate),
+                      ("focus", "⤢", "Plein espace : cache le menu (Échap pour revenir)",
+                       owner.toggle_focus)]
+        for key, label, tip, slot in extra:
+            b = QPushButton(label)
+            b.setToolTip(tr(tip))
+            b.setFixedWidth(40)
+            b.clicked.connect(lambda _=False, s=slot: s())
+            bar.addWidget(b)
+            self.btns[key] = b
+        lay.addLayout(bar)
+        self.progress = QProgressBar()
+        self.progress.setRange(0, 100)
+        self.progress.setTextVisible(False)
+        self.progress.setStyleSheet(
+            "QProgressBar { min-height: 3px; max-height: 3px; border: none; border-radius: 1px;"
+            " background: transparent; }"
+            f" QProgressBar::chunk {{ background: {TEAL}; border-radius: 1px; }}")
+        self.progress.hide()
+        lay.addWidget(self.progress)
+        self.banner = QLabel("")
+        self.banner.setWordWrap(True)
+        self.banner.setStyleSheet(f"color: {WARN}; background: transparent;")
+        self.banner.hide()
+        lay.addWidget(self.banner)
+        self.holder = QVBoxLayout()
+        self.holder.setContentsMargins(0, 0, 0, 0)
+        lay.addLayout(self.holder, 1)
+        if not HAVE_WEB:
+            self.banner.setText(tr("Le navigateur intégré n'est pas disponible (module QtWebEngine "
+                                   "de PySide6 absent). Le bouton ↗ ouvre le site dans ton navigateur."))
+            self.banner.show()
+            for k in ("back", "fwd", "reload", "zout", "zval", "zin", "win", "focus"):
+                if k in self.btns:
+                    self.btns[k].setEnabled(False)
+            self.url.setEnabled(False)
+        for seq, slot in (("F5", self.reload), ("Ctrl+R", self.reload), ("Alt+Left", self.back),
+                          ("Alt+Right", self.forward), ("Ctrl+L", self.focus_url),
+                          ("Ctrl+=", self.zoom_in), ("Ctrl++", self.zoom_in),
+                          ("Ctrl+-", self.zoom_out), ("Ctrl+0", self.zoom_reset)):
+            sc = QShortcut(QKeySequence(seq), self)
+            sc.setContext(Qt.WidgetWithChildrenShortcut)
+            sc.activated.connect(slot)
+        if not window:
+            esc = QShortcut(QKeySequence("Esc"), self)
+            esc.setContext(Qt.WidgetWithChildrenShortcut)
+            esc.activated.connect(lambda: self.owner.toggle_focus(False))
+        self._show_zoom()
+
+    # --- vue ---
+    def attach(self, url=None):
+        """Crée la vue web (à la première ouverture seulement : mémoire et démarrage)."""
+        if self.view is not None or not HAVE_WEB:
+            return
+        view = self.owner.new_view(self)
+        self.view = view
+        view.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self.holder.addWidget(view, 1)
+        view.urlChanged.connect(self._url_changed)
+        view.loadStarted.connect(self._load_started)
+        view.loadProgress.connect(self.progress.setValue)
+        view.loadFinished.connect(self._load_finished)
+        view.page().renderProcessTerminated.connect(self._crashed)
+        view.setZoomFactor(self.owner.zoom)
+        view.setUrl(url if url is not None else QUrl(self.owner.HOME))
+
+    def _url_changed(self, u):
+        if not self.url.hasFocus():
+            self.url.setText(u.toString())
+            self.url.setCursorPosition(0)
+
+    def _load_started(self):
+        self.banner.hide()
+        self.progress.setValue(0)
+        self.progress.show()
+        self.btns["reload"].setText("✕")
+        self.btns["reload"].setToolTip(tr("Arrêter le chargement"))
+
+    def _load_finished(self, ok):
+        self.progress.hide()
+        self.btns["reload"].setText("⟳")
+        self.btns["reload"].setToolTip(tr("Recharger (F5)"))
+        if not ok:
+            self.banner.setText(tr("La page n'a pas pu se charger. Vérifie ta connexion, puis "
+                                   "recharge avec ⟳ (ou ouvre-la avec ↗ dans ton navigateur)."))
+            self.banner.show()
+
+    def _crashed(self, *_a):
+        LOG.warning("RaceControl : le moteur web s'est arrêté, rechargement")
+        self.banner.setText(tr("Le moteur web s'est arrêté : rechargement…"))
+        self.banner.show()
+        QTimer.singleShot(700, self.reload)
+
+    # --- commandes ---
+    def back(self):
+        if self.view:
+            self.view.back()
+
+    def forward(self):
+        if self.view:
+            self.view.forward()
+
+    def reload(self):
+        if not self.view:
+            return
+        if self.progress.isVisible():
+            self.view.stop()
+        else:
+            self.view.reload()
+
+    def home(self):
+        if self.view:
+            self.view.setUrl(QUrl(self.owner.HOME))
+        else:
+            self.external()
+
+    def go(self):
+        text = self.url.text().strip()
+        if not text:
+            return
+        u = QUrl.fromUserInput(text)
+        if u.scheme() not in ("http", "https"):
+            self.banner.setText(tr("Seules les adresses http et https sont ouvertes ici."))
+            self.banner.show()
+            return
+        if self.view:
+            self.view.setUrl(u)
+            self.view.setFocus()
+
+    def focus_url(self):
+        self.url.setFocus()
+        self.url.selectAll()
+
+    def external(self):
+        url = self.view.url().toString() if self.view else ""
+        QDesktopServices.openUrl(QUrl(url or self.owner.HOME))
+
+    def current_url(self):
+        return self.view.url() if self.view else QUrl(self.owner.HOME)
+
+    # --- zoom ---
+    def zoom_in(self):
+        self.owner.set_zoom(self.owner.zoom + 0.1)
+
+    def zoom_out(self):
+        self.owner.set_zoom(self.owner.zoom - 0.1)
+
+    def zoom_reset(self):
+        self.owner.set_zoom(1.0)
+
+    def _show_zoom(self):
+        self.btns["zval"].setText(f"{round(self.owner.zoom * 100)} %")
+
+    def apply_zoom(self):
+        if self.view:
+            self.view.setZoomFactor(self.owner.zoom)
+        self._show_zoom()
+
+
 class RaceControlPage(QWidget):
-    """RaceControl (racecontrol.gg) dans Luminescent : navigateur intégré, session conservée.
+    """RaceControl (racecontrol.gg) dans SpaceRace : navigateur intégré, session conservée.
 
     Aucun appel automatique : c'est le site, utilisé comme dans un navigateur, avec ta propre
-    connexion. Le navigateur n'est créé qu'à la première ouverture (mémoire, démarrage)."""
+    connexion. La vue prend toute la place (menu masquable avec « plein espace ») et la même
+    session s'ouvre aussi dans une fenêtre séparée. Le navigateur n'est créé qu'à la première
+    ouverture (mémoire, démarrage)."""
     no_fade = True            # un fondu (effet graphique) abîme l'affichage d'un navigateur intégré
     HOME = "https://racecontrol.gg/"
-    MAX_WIDTH = 1500          # le site reste lisible sur un écran très large
 
     def __init__(self, win):
         super().__init__()
@@ -5340,55 +5759,44 @@ class RaceControlPage(QWidget):
         self.setAttribute(Qt.WA_StyledBackground, True)
         self.setStyleSheet("#rcPage { background: rgba(8, 8, 12, 0.96); }")
         self.win = win
-        self.view = None
         self.profile = None
         self.extra = []
+        self.browsers = []
+        self.focus_on = False
+        try:
+            self.zoom = max(0.5, min(2.5, float(win.cfg.data.get("rc_zoom", 1.0))))
+        except (TypeError, ValueError):
+            self.zoom = 1.0
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(30, 26, 30, 22)
-        lay.setSpacing(12)
-        lay.addLayout(page_header(
-            tr("05 — en ligne"), tr("RaceControl"),
-            tr("Événements, inscriptions, stats et livrées du site officiel, sans quitter "
-               "Luminescent. Tu te connectes une fois : la session est conservée.")))
-        if not HAVE_WEB:
-            warn = QLabel(tr("Le navigateur intégré n'est pas disponible (module QtWebEngine "
-                             "de PySide6 absent). Les boutons ouvrent le site dans ton navigateur."))
-            warn.setWordWrap(True)
-            warn.setStyleSheet(f"color: {WARN}; background: transparent;")
-            lay.addWidget(warn)
-        bar = QHBoxLayout()
-        bar.setSpacing(8)
-        self.btns = {}
-        for key, label, slot in (("back", "◀", self._back), ("fwd", "▶", self._fwd),
-                                 ("reload", "⟳", self._reload), ("home", tr("Accueil"), self._home),
-                                 ("ext", tr("Navigateur"), self._external),
-                                 ("win", tr("Fenêtre séparée"), self._separate)):
-            b = QPushButton(label)
-            b.clicked.connect(lambda _=False, s=slot: s())
-            if key in ("back", "fwd", "reload"):
-                b.setFixedWidth(44)
-            bar.addWidget(b)
-            self.btns[key] = b
-        self.url_label = QLabel(self.HOME)
-        self.url_label.setStyleSheet(f"color: {MUTED}; background: transparent;")
-        self.url_label.setFont(mono_font(8.5))
-        bar.addWidget(self.url_label, 1)
-        lay.addLayout(bar)
+        lay.setContentsMargins(20, 14, 20, 12)
+        lay.setSpacing(8)
+        self.head = QWidget()
+        hl = QHBoxLayout(self.head)
+        hl.setContentsMargins(0, 0, 0, 0)
+        hl.setSpacing(12)
+        hl.addWidget(mono_label(tr("05 — en ligne"), TEAL, 8.5))
+        title = QLabel("RaceControl")
+        title.setFont(display_font(16))
+        title.setStyleSheet(f"color: {uh('white')}; background: transparent;")
+        hl.addWidget(title)
+        self.hint = QLabel(tr("Événements, inscriptions, stats et livrées du site officiel. "
+                              "Tu te connectes une fois : la session est conservée."))
+        self.hint.setStyleSheet(f"color: {MUTED}; background: transparent;")
+        self.hint.setWordWrap(True)
+        hl.addWidget(self.hint, 1)
+        lay.addWidget(self.head)
         self.dl_label = QLabel("")
         self.dl_label.setStyleSheet(f"color: {OK}; background: transparent;")
         self.dl_label.setFont(mono_font(8.5))
+        self.dl_label.setWordWrap(True)
         self.dl_label.hide()
         lay.addWidget(self.dl_label)
-        self.holder = QHBoxLayout()
-        self.holder.setContentsMargins(0, 0, 0, 0)
-        lay.addLayout(self.holder, 1)
-        if not HAVE_WEB:
-            self.btns["home"].setText(tr("Ouvrir RaceControl"))
-            for k in ("back", "fwd", "reload", "win"):
-                self.btns[k].setEnabled(False)
+        self.browser = RcBrowser(self)
+        self.browsers.append(self.browser)
+        lay.addWidget(self.browser, 1)
 
     # --- navigateur ---
-    def _make_profile(self):
+    def make_profile(self):
         if self.profile is None:
             path = CONFIG_DIR / "webview"
             path.mkdir(parents=True, exist_ok=True)
@@ -5400,66 +5808,62 @@ class RaceControlPage(QWidget):
             self.profile.downloadRequested.connect(self._download)
         return self.profile
 
-    def _new_view(self, parent=None):
+    def new_view(self, parent=None):
         view = QWebEngineView(parent)
-        page = _RcPage(self._make_profile(), view)
+        page = _RcPage(self.make_profile(), view)
         page.setBackgroundColor(QColor("#08080C"))
+        try:
+            page.settings().setAttribute(
+                QWebEngineSettings.WebAttribute.ScrollAnimatorEnabled, True)
+        except Exception:
+            pass
         view.setPage(page)
-        view.setMinimumHeight(420)
+        view.setMinimumHeight(200)
         view.setStyleSheet("background: #08080C;")
         return view
 
     def showEvent(self, e):
         super().showEvent(e)
-        if HAVE_WEB and self.view is None:
-            self.view = self._new_view(self)
-            self.view.urlChanged.connect(self._url_changed)
-            self.view.setMaximumWidth(self.MAX_WIDTH)
-            self.holder.addStretch(1)
-            self.holder.addWidget(self.view, 100)
-            self.holder.addStretch(1)
-            self.view.setUrl(QUrl(self.HOME))
+        if HAVE_WEB:
+            self.browser.attach()
 
-    def _url_changed(self, u):
-        text = u.toString()
-        self.url_label.setText(text if len(text) <= 90 else text[:89] + "…")
-        self.url_label.setToolTip(text)
+    def hideEvent(self, e):
+        if self.focus_on:
+            self.toggle_focus(False)
+        super().hideEvent(e)
 
-    def _back(self):
-        if self.view:
-            self.view.back()
+    def set_zoom(self, z: float):
+        self.zoom = max(0.5, min(2.5, round(z, 2)))
+        self.win.cfg["rc_zoom"] = self.zoom
+        for b in self.browsers:
+            b.apply_zoom()
 
-    def _fwd(self):
-        if self.view:
-            self.view.forward()
+    def toggle_focus(self, on=None):
+        """Plein espace : la vue web prend toute la fenêtre (menu et en-tête masqués)."""
+        self.focus_on = (not self.focus_on) if on is None else bool(on)
+        self.head.setVisible(not self.focus_on)
+        self.win.set_sim_chrome(not self.focus_on)
 
-    def _reload(self):
-        if self.view:
-            self.view.reload()
-
-    def _home(self):
-        if self.view:
-            self.view.setUrl(QUrl(self.HOME))
-        else:
-            self._external()
-
-    def _external(self):
-        url = self.view.url().toString() if self.view else self.HOME
-        QDesktopServices.openUrl(QUrl(url or self.HOME))
-
-    def _separate(self):
-        """Même session dans une fenêtre normale : repli si l'affichage intégré est noir."""
+    def separate(self):
+        """Même session dans une fenêtre normale et opaque, grande : repli si l'affichage
+        intégré pose problème, ou simplement pour plus de place."""
         if not HAVE_WEB:
             return
         w = QWidget()
+        w.setObjectName("rcWindow")
+        w.setAttribute(Qt.WA_StyledBackground, True)
+        w.setStyleSheet("#rcWindow { background: #0C0C12; }")
         w.setWindowTitle("RaceControl")
-        w.resize(1280, 860)
+        w.resize(1360, 900)
         v = QVBoxLayout(w)
-        v.setContentsMargins(0, 0, 0, 0)
-        view = self._new_view(w)
-        v.addWidget(view)
-        view.setUrl(self.view.url() if self.view else QUrl(self.HOME))
+        v.setContentsMargins(10, 10, 10, 10)
+        br = RcBrowser(self, w, window=True)
+        v.addWidget(br, 1)
+        self.browsers.append(br)
+        br.attach(self.browser.current_url())
         w.setAttribute(Qt.WA_DeleteOnClose)
+        w.destroyed.connect(lambda _o=None, b=br: self.browsers.remove(b)
+                            if b in self.browsers else None)
         self.extra = [x for x in self.extra if x.isVisible()] + [w]
         w.show()
 
@@ -5537,7 +5941,6 @@ class RaceControlPage(QWidget):
                   False)
         LOG.info("RaceControl : %s -> %s (%s)", tmp_file.name, target, why)
 
-
 if HAVE_WEB:
     class _RcPage(QWebEnginePage):
         """Garde la navigation dans la même vue (liens target=_blank, fenêtres de connexion)."""
@@ -5576,7 +5979,7 @@ class LcdPage(QWidget):
 
         if Image is None:
             warn = QLabel("Le module Pillow manque. Relance installer.bat pour l'ajouter.")
-            warn.setStyleSheet("color: #F29AAE;")
+            warn.setStyleSheet(f"color: {ERR};")
             lay.addWidget(warn)
 
         # --- média et aperçu ---
@@ -5599,7 +6002,7 @@ class LcdPage(QWidget):
         self.preview.setAlignment(Qt.AlignCenter)
         self.preview.setFixedSize(int(LCD_W * self.PREVIEW_SCALE),
                                   int(LCD_H * self.PREVIEW_SCALE))
-        self.preview.setStyleSheet(f"background: rgba(8, 6, 14, 0.75); color: {STEEL};"
+        self.preview.setStyleSheet("background: rgba(8, 6, 14, 0.75); color: #8E89A8;"
                                    " border: 1px solid rgba(255,255,255,0.08);"
                                    " border-radius: 10px;")
         ml.addWidget(self.preview)
@@ -5717,7 +6120,7 @@ class LcdPage(QWidget):
         if LP is None:
             miss = QLabel("Le module de protocole de l'écran manque. Relance installer.bat. "
                           f"Détail : {LCD_PROTO_ERROR}")
-            miss.setStyleSheet("color: #F29AAE;")
+            miss.setStyleSheet(f"color: {ERR};")
             miss.setWordWrap(True)
             el.addWidget(miss)
         prow = QHBoxLayout()
@@ -9642,7 +10045,7 @@ class RemoteDialog(QDialog):
                     170, 170, Qt.KeepAspectRatio, Qt.FastTransformation))
             except Exception:
                 self.qr.setText("QR code indisponible :\nrelance installer.bat")
-                self.qr.setStyleSheet("background: rgba(255,255,255,0.06); border-radius: 12px;"
+                self.qr.setStyleSheet(f"background: {uq(255,255,255,0.06)}; border-radius: 12px;"
                                       f" color: {MUTED};")
             self.state.setText("Télécommande active.")
             self.state.setStyleSheet(f"color: {OK};")
@@ -9734,18 +10137,18 @@ class GlassRoot(QWidget):
         qp.setClipPath(clip)
         qp.setClipRect(ev.rect(), Qt.IntersectClip)
         qp.setPen(Qt.NoPen)
-        qp.fillRect(r, QColor(9, 9, 14, self.alpha))
+        qp.fillRect(r, THEME.bg_color(self.alpha))
         w, h = r.width(), r.height()
         for (cx, cy, col, a, k) in ((0.0, 0.0, (195, 160, 245), 30, 0.62),
                                     (1.0, 1.0, (231, 154, 211), 28, 0.70)):
             g = QRadialGradient(QPointF(w * cx, h * cy), max(w, h) * k)
-            g.setColorAt(0, QColor(*col, a))
-            g.setColorAt(1, QColor(*col, 0))
+            g.setColorAt(0, uc(*col, a))
+            g.setColorAt(1, uc(*col, 0))
             qp.setBrush(g)
             qp.drawRect(r)
         # grille fine de 32 px, seulement là où il faut redessiner
         qp.setRenderHint(QPainter.Antialiasing, False)
-        qp.setPen(QPen(QColor(255, 255, 255, 7), 1))
+        qp.setPen(QPen(uc(255, 255, 255, 7), 1))
         er = ev.rect()
         x = (er.left() // 32) * 32
         while x <= er.right():
@@ -9759,16 +10162,16 @@ class GlassRoot(QWidget):
         qp.setPen(Qt.NoPen)
         if self.cursor is not None:
             g = QRadialGradient(QPointF(self.cursor), self.GLOW_R)
-            g.setColorAt(0, QColor(195, 160, 245, 22))
-            g.setColorAt(0.5, QColor(195, 160, 245, 7))
-            g.setColorAt(1, QColor(195, 160, 245, 0))
+            g.setColorAt(0, uc(195, 160, 245, 22))
+            g.setColorAt(0.5, uc(195, 160, 245, 7))
+            g.setColorAt(1, uc(195, 160, 245, 0))
             qp.setBrush(g)
             qp.drawEllipse(QPointF(self.cursor), self.GLOW_R, self.GLOW_R)
-        qp.fillRect(QRectF(0, 46, w, 1), QColor(255, 255, 255, 16))
+        qp.fillRect(QRectF(0, 46, w, 1), uc(255, 255, 255, 16))
         sweep_line(qp, 0, w, 46.5, 10.0, 0.0, 170)
         qp.setClipping(False)
         qp.setBrush(Qt.NoBrush)
-        qp.setPen(QPen(QColor(255, 255, 255, 26), 1))
+        qp.setPen(QPen(uc(255, 255, 255, 26), 1))
         qp.drawRoundedRect(r, radius, radius)
         qp.end()
 
@@ -9812,6 +10215,564 @@ class CursorFX(QObject):
         return False
 
 
+def clear_box(layout):
+    """Vide une disposition en supprimant ses widgets."""
+    while layout.count():
+        it = layout.takeAt(0)
+        w = it.widget()
+        if w is not None:
+            w.setParent(None)
+            w.deleteLater()
+
+
+class SimProbe(QThread):
+    """Relève l'état des logiciels de la session (processus, OpenXR, VoiceRace) hors du fil de
+    l'interface, toutes les 2 secondes tant que l'onglet SpaceRace est affiché."""
+    snapshot = Signal(object)
+
+    def __init__(self, get_cfg, parent=None):
+        super().__init__(parent)
+        import threading
+        self.get_cfg = get_cfg
+        self._halt = False
+        self._wake = threading.Event()
+        self._cache = {}
+
+    def run(self):
+        while not self._halt:
+            try:
+                self.snapshot.emit(simr.take_snapshot(self.get_cfg(), self._cache))
+            except Exception as exc:
+                LOG.warning("SpaceRace : relevé impossible : %s", exc)
+            self._wake.wait(2.0)
+            self._wake.clear()
+
+    def refresh(self):
+        self._wake.set()
+
+    def halt(self):
+        self._halt = True
+        self._wake.set()
+
+
+class StepDialog(QDialog):
+    """Réglages d'un logiciel de la session : emplacement, arguments, attente."""
+
+    def __init__(self, win, key, parent=None):
+        super().__init__(parent or win)
+        self.win, self.key = win, key
+        entry, st = simr.entry_for(win.sim_cfg, key)
+        self.entry, self.removed = entry, False
+        self.custom = key not in simr.BY_KEY
+        self.setWindowTitle(entry.name)
+        self.setMinimumWidth(580)
+        lay = QVBoxLayout(self)
+        form = QFormLayout()
+        self.name = self.path = self.args = self.mini = self.lmu_args = None
+        if self.custom:
+            self.name = QLineEdit(entry.name)
+            form.addRow(tr("Nom"), self.name)
+        if entry.kind == "app":
+            prow = QHBoxLayout()
+            self.path = QLineEdit(st["path"])
+            self.path.setPlaceholderText(tr("Détecté tout seul s'il est installé"))
+            browse = QPushButton(tr("Parcourir…"))
+            browse.clicked.connect(self._browse)
+            prow.addWidget(self.path, 1)
+            prow.addWidget(browse)
+            form.addRow(tr("Emplacement"), prow)
+            self.args = QLineEdit(st["args"])
+            form.addRow(tr("Arguments"), self.args)
+            self.mini = QCheckBox(tr("Lancer réduit (arrière-plan)"))
+            self.mini.setChecked(bool(st["minimized"]))
+            form.addRow("", self.mini)
+        elif entry.kind == "steam":
+            self.lmu_args = QLineEdit(win.sim_cfg["lmu_args"])
+            self.lmu_args.setPlaceholderText(tr("vide : les options déjà réglées dans Steam"))
+            form.addRow(tr("Options de lancement"), self.lmu_args)
+        else:
+            note = QLabel(tr("VoiceRace s'installe et se règle depuis son onglet."))
+            note.setObjectName("hint")
+            form.addRow("", note)
+        if entry.kind != "steam":
+            self.delay = QDoubleSpinBox()
+            self.delay.setRange(0.0, 120.0)
+            self.delay.setSingleStep(0.5)
+            self.delay.setSuffix(" s")
+            self.delay.setValue(float(st["delay"]))
+            form.addRow(tr("Attente avant le suivant"), self.delay)
+        lay.addLayout(form)
+        if entry.kind == "steam":
+            h = QLabel(tr(
+                "Le jeu est lancé par Steam (comme un double-clic dans ta bibliothèque), en "
+                "dernier. Pour le mode VR / OpenXR, le plus sûr est de régler les options de "
+                "lancement dans Steam (clic droit sur le jeu, Propriétés) : Luminescent les "
+                "réutilise telles quelles. Tu peux aussi les écrire ici, elles sont alors "
+                "transmises à Steam."))
+            h.setObjectName("hint")
+            h.setWordWrap(True)
+            lay.addWidget(h)
+        bb = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        bb.button(QDialogButtonBox.Save).setText(tr("Enregistrer"))
+        bb.button(QDialogButtonBox.Cancel).setText(tr("Annuler"))
+        bb.accepted.connect(self._accept)
+        bb.rejected.connect(self.reject)
+        if self.custom:
+            rm = QPushButton(tr("Retirer de la liste"))
+            rm.setObjectName("danger")
+            rm.clicked.connect(self._remove)
+            bb.addButton(rm, QDialogButtonBox.ActionRole)
+        lay.addWidget(bb)
+
+    def _browse(self):
+        start = self.path.text().strip() or ""
+        f, _ = QFileDialog.getOpenFileName(
+            self, tr("Choisir le programme"), start,
+            "Programmes (*.exe *.lnk *.bat *.cmd);;" + tr("Tous les fichiers") + " (*)")
+        if f:
+            self.path.setText(f)
+
+    def _remove(self):
+        self.removed = True
+        self.accept()
+
+    def _accept(self):
+        if self.custom and self.path is not None and not self.path.text().strip():
+            QMessageBox.warning(self, APP_NAME, tr("Choisis le programme à lancer."))
+            return
+        self.accept()
+
+    def apply(self):
+        """Enregistre les réglages (ou retire l'entrée)."""
+        if self.removed:
+            self.win.sim_remove(self.key)
+            return
+        fields = {}
+        if self.name is not None:
+            fields["name"] = self.name.text().strip()[:40] or self.entry.name
+        if self.path is not None:
+            fields["path"] = self.path.text().strip()
+            fields["args"] = self.args.text().strip()
+            fields["minimized"] = self.mini.isChecked()
+        if self.entry.kind != "steam":
+            fields["delay"] = float(self.delay.value())
+        self.win.sim_set(self.key, **fields)
+        if self.lmu_args is not None:
+            self.win.sim_cfg["lmu_args"] = self.lmu_args.text().strip()
+            self.win.save_sim_cfg()
+
+
+class SessionPage(QWidget):
+    """Lanceur de session : le casque sans fil, les outils du rig, puis Le Mans Ultimate."""
+
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        self.rows = {}
+        self.snap = None
+        self._queue = []
+        self._busy = False
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(30, 26, 30, 30)
+        lay.setSpacing(18)
+        lay.addLayout(page_header(
+            tr("01 — session"), tr("Lancer la session"),
+            tr("Un clic démarre, dans l'ordre, le casque sans fil, VNM SimCenter, GoFast, "
+               "VoiceRace… puis Le Mans Ultimate par Steam. Ce sont de simples lancements, comme "
+               "un double-clic : rien n'est lu ni modifié dans le jeu.")))
+        box, bl = section("Session")
+        top = QHBoxLayout()
+        top.setSpacing(16)
+        self.go = QPushButton(tr("▶  Tout lancer"))
+        self.go.setObjectName("primary")
+        self.go.setCursor(Qt.PointingHandCursor)
+        self.go.clicked.connect(self.launch_all)
+        top.addWidget(self.go, 0, Qt.AlignTop)
+        col = QVBoxLayout()
+        col.setSpacing(5)
+        self.status = QLabel(tr("Coche les logiciels voulus, puis lance."))
+        self.status.setObjectName("hint")
+        self.status.setWordWrap(True)
+        col.addWidget(self.status)
+        self.xr = QLabel("")
+        self.xr.setWordWrap(True)
+        col.addWidget(self.xr)
+        top.addLayout(col, 1)
+        bl.addLayout(top)
+        lay.addWidget(box)
+        sbox, sl = section(
+            "Logiciels de la session",
+            "Les cases cochées démarrent avec « Tout lancer », dans l'ordre de la liste ; Le Mans "
+            "Ultimate part toujours en dernier. Un logiciel déjà ouvert est laissé tranquille.")
+        sl.setSpacing(8)
+        self.rows_box = QVBoxLayout()
+        self.rows_box.setSpacing(8)
+        sl.addLayout(self.rows_box)
+        add = QPushButton(tr("Ajouter un logiciel…"))
+        add.setObjectName("linkBtn")
+        add.setCursor(Qt.PointingHandCursor)
+        add.clicked.connect(self.add_custom)
+        sl.addWidget(add, 0, Qt.AlignLeft)
+        lay.addWidget(sbox)
+        lay.addStretch(1)
+        self.rebuild()
+
+    # --- liste ---
+    def rebuild(self):
+        clear_box(self.rows_box)
+        self.rows = {}
+        cfg = self.win.sim_cfg
+        keys = simr.ordered_keys(cfg)
+        for key in keys:
+            self.rows_box.addWidget(self._row(key, key == "lmu", key == keys[0], key == keys[-2]))
+        if self.snap is not None:
+            self.apply(self.snap)
+
+    def _row(self, key, is_last, is_first, is_before_last):
+        entry, st = simr.entry_for(self.win.sim_cfg, key)
+        row = QFrame()
+        row.setObjectName("stepRow")
+        h = QHBoxLayout(row)
+        h.setContentsMargins(14, 10, 12, 10)
+        h.setSpacing(12)
+        sw = ToggleSwitch()
+        sw.setChecked(bool(st["enabled"]))
+        sw.clicked.connect(lambda _=False, k=key, w=sw: self.win.sim_set(k, enabled=w.isChecked()))
+        h.addWidget(sw)
+        dot = StatusDot()
+        h.addWidget(dot)
+        col = QVBoxLayout()
+        col.setSpacing(1)
+        name = QLabel(entry.name)
+        name.setStyleSheet(f"color: {uh('white')}; background: transparent; font-weight: 600;")
+        col.addWidget(name)
+        note = QLabel(tr(entry.note) if key in simr.BY_KEY else entry.note)
+        note.setObjectName("hint")
+        note.setWordWrap(True)
+        col.addWidget(note)
+        h.addLayout(col, 1)
+        state = mono_label("", MUTED, 7.8, upper=False)
+        state.setMinimumWidth(96)
+        h.addWidget(state)
+        for text, tip, d, hidden in (("▲", "Plus haut dans l'ordre", -1, is_last or is_first),
+                                     ("▼", "Plus bas dans l'ordre", 1, is_last or is_before_last)):
+            b = QPushButton(text)
+            b.setFixedWidth(34)
+            b.setToolTip(tr(tip))
+            b.clicked.connect(lambda _=False, k=key, dd=d: self._move(k, dd))
+            b.setVisible(not hidden)
+            h.addWidget(b)
+        launch = QPushButton(tr("Lancer"))
+        launch.clicked.connect(lambda _=False, k=key: self.launch_one(k))
+        h.addWidget(launch)
+        gear = QPushButton("⚙")
+        gear.setFixedWidth(40)
+        gear.setToolTip(tr("Réglages de ce logiciel"))
+        gear.clicked.connect(lambda _=False, k=key: self.edit(k))
+        h.addWidget(gear)
+        self.rows[key] = {"dot": dot, "state": state, "launch": launch}
+        return row
+
+    def _move(self, key, d):
+        self.win.sim_move(key, d)
+        self.rebuild()
+
+    def edit(self, key):
+        dlg = StepDialog(self.win, key)
+        self.win.themed(dlg)
+        if dlg.exec():
+            dlg.apply()
+            self.rebuild()
+            self.win.sim_refresh()
+
+    def add_custom(self):
+        f, _ = QFileDialog.getOpenFileName(
+            self, tr("Choisir le programme"), "",
+            "Programmes (*.exe *.lnk *.bat *.cmd);;" + tr("Tous les fichiers") + " (*)")
+        if f:
+            self.win.sim_add(f)
+            self.rebuild()
+            self.win.sim_refresh()
+
+    # --- état ---
+    def apply(self, snap):
+        self.snap = snap
+        for key, w in self.rows.items():
+            info = snap.steps.get(key)
+            if info is None:
+                continue
+            if info.running:
+                txt, dot = "en cours", "ok"
+            elif info.found:
+                txt, dot = "prêt", "wait"
+            else:
+                txt, dot = ("non installé" if key == "voicerace" else "introuvable"), "err"
+            w["dot"].set_state(dot)
+            w["state"].setText(tr(txt).upper())
+            w["launch"].setEnabled(info.found and not info.running and not self._busy)
+            w["state"].setToolTip(f"{info.path} ({info.origin})" if info.path else info.origin)
+        name, path = snap.openxr
+        if name:
+            self.xr.setText(f"{tr('Runtime OpenXR actif')} : {name}")
+            col = OK
+        else:
+            self.xr.setText(tr("Runtime OpenXR : non détecté. Active celui de ton casque "
+                               "(Virtual Desktop Streamer, Meta Quest Link ou SteamVR)."))
+            col = WARN
+        self.xr.setToolTip(path)
+        self.xr.setStyleSheet(f"color: {col}; background: transparent;")
+
+    # --- lancement ---
+    def launch_all(self):
+        if self._busy:
+            return
+        self.say(tr("Relevé de l'état…"))
+        self.win.sim_refresh(lambda snap: self._start(snap, None))
+
+    def launch_one(self, key):
+        if self._busy:
+            return
+        self.win.sim_refresh(lambda snap: self._start(snap, key))
+
+    def say(self, text, ok=True):
+        self.status.setText(text)
+        self.status.setStyleSheet(f"color: {OK if ok else WARN}; background: transparent;")
+
+    def _start(self, snap, only):
+        todo, skipped = simr.build_plan(self.win.sim_cfg, snap, only)
+        self._skipped = skipped
+        self._done = []
+        if not todo:
+            why = ", ".join(f"{n} ({tr(r)})" for n, r in skipped)
+            self.say(tr("Rien à lancer") + (f" : {why}." if why else "."), False)
+            return
+        self._queue = list(todo)
+        self._busy = True
+        self.go.setEnabled(False)
+        for w in self.rows.values():
+            w["launch"].setEnabled(False)
+        self._step()
+
+    def _step(self):
+        if not self._queue:
+            self._finish()
+            return
+        item = self._queue.pop(0)
+        try:
+            ok = simr.run_item(item)
+        except Exception as exc:
+            LOG.warning("SpaceRace : lancement de %s impossible : %s", item.name, exc)
+            ok = False
+        LOG.info("SpaceRace : %s %s", item.name, "lancé" if ok else "échec")
+        if ok:
+            self._done.append(item.name)
+        else:
+            self._skipped.append((item.name, "lancement refusé"))
+        self.say(f"{tr('Lancement')} : {item.name}…")
+        self.win.sim_refresh()
+        wait = item.wait_after if self._queue else 0.0
+        QTimer.singleShot(int(max(0.0, wait) * 1000), self._step)
+
+    def _finish(self):
+        self._busy = False
+        self.go.setEnabled(True)
+        text = tr("Lancé") + " : " + (", ".join(self._done) or "—") + "."
+        if self._skipped:
+            text += " " + tr("Ignoré") + " : " + ", ".join(
+                f"{n} ({tr(r)})" for n, r in self._skipped) + "."
+        self.say(text, not self._skipped or bool(self._done))
+        self.win.sim_refresh()
+
+
+class VoicePage(QWidget):
+    """VoiceRace : la dictée vocale (FR ou EN, texte anglais prêt à coller dans le chat du jeu).
+    Le programme tourne à part ; cette page le démarre, l'arrête et montre ce qu'il fait."""
+    LABELS = {"loading": "chargement du modèle", "idle": "prêt", "recording": "écoute",
+              "transcribing": "traduction", "done": "texte copié", "error": "erreur"}
+    DOTS = {"loading": "wait", "idle": "ok", "recording": "ok", "transcribing": "wait",
+            "done": "ok", "error": "err"}
+
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        self.snap = None
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(30, 26, 30, 30)
+        lay.setSpacing(18)
+        lay.addLayout(page_header(
+            tr("04 — voix"), "VoiceRace",
+            tr("Tu parles en français ou en anglais, VoiceRace écrit le texte en anglais et le "
+               "met dans le presse-papiers : tu colles (Ctrl+V) dans le chat du jeu et tu valides "
+               "toi-même. Rien n'est envoyé tout seul. Tout reste sur ton PC.")))
+        box, bl = section("État")
+        row = QHBoxLayout()
+        row.setSpacing(10)
+        self.dot = StatusDot()
+        row.addWidget(self.dot)
+        self.state = QLabel(tr("Relevé…"))
+        self.state.setFont(display_font(15))
+        self.state.setStyleSheet(f"color: {uh('white')}; background: transparent;")
+        row.addWidget(self.state)
+        row.addStretch(1)
+        bl.addLayout(row)
+        self.msg = QLabel("")
+        self.msg.setObjectName("hint")
+        self.msg.setWordWrap(True)
+        bl.addWidget(self.msg)
+        self.last = QLabel("")
+        self.last.setWordWrap(True)
+        self.last.setFont(display_font(14))
+        self.last.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.last.setStyleSheet(f"color: {TEXT}; background: transparent;")
+        bl.addWidget(self.last)
+        self.hist = QLabel("")
+        self.hist.setWordWrap(True)
+        self.hist.setFont(mono_font(8.5))
+        self.hist.setStyleSheet(f"color: {MUTED}; background: transparent;")
+        bl.addWidget(self.hist)
+        lay.addWidget(box)
+
+        cbox, cl = section("Commandes")
+        r1 = QHBoxLayout()
+        r1.setSpacing(8)
+        self.start_btn = QPushButton(tr("Démarrer"))
+        self.start_btn.setObjectName("primary")
+        self.start_btn.clicked.connect(self.start)
+        self.stop_btn = QPushButton(tr("Arrêter"))
+        self.stop_btn.clicked.connect(self.stop)
+        r1.addWidget(self.start_btn)
+        r1.addWidget(self.stop_btn)
+        r1.addStretch(1)
+        cl.addLayout(r1)
+        r2 = QHBoxLayout()
+        r2.setSpacing(8)
+        self.page_btn = QPushButton(tr("Ouvrir la page d'affichage"))
+        self.page_btn.setToolTip(tr("Page web locale : à mettre dans GoFast ou OpenKneeboard pour "
+                                    "voir le texte dans le casque."))
+        self.page_btn.clicked.connect(self.open_page)
+        self.copy_btn = QPushButton(tr("Copier l'adresse"))
+        self.copy_btn.clicked.connect(self.copy_url)
+        self.tools_btn = QPushButton(tr("Outils : micro, bouton du volant…"))
+        self.tools_btn.clicked.connect(self.open_tools)
+        self.install_btn = QPushButton(tr("Installer / mettre à jour"))
+        self.install_btn.clicked.connect(self.install)
+        for b in (self.page_btn, self.copy_btn, self.tools_btn, self.install_btn):
+            r2.addWidget(b)
+        r2.addStretch(1)
+        cl.addLayout(r2)
+        lay.addWidget(cbox)
+
+        rbox, rl = section("Réglages en cours",
+                           "Lus dans le fichier config.json de VoiceRace. Le bouton du volant "
+                           "se choisit avec « Outils » (détection automatique).")
+        self.cfg_label = QLabel("")
+        self.cfg_label.setFont(mono_font(8.8))
+        self.cfg_label.setWordWrap(True)
+        self.cfg_label.setStyleSheet(f"color: {TEXT}; background: transparent;")
+        rl.addWidget(self.cfg_label)
+        self.warn = QLabel("")
+        self.warn.setWordWrap(True)
+        self.warn.setStyleSheet(f"color: {WARN}; background: transparent;")
+        self.warn.hide()
+        rl.addWidget(self.warn)
+        lay.addWidget(rbox)
+        lay.addStretch(1)
+        self.apply(None)
+
+    # --- état ---
+    def _port(self):
+        return simr.voicerace_port(simr.voicerace_config())
+
+    def apply(self, snap):
+        self.snap = snap
+        installed = snap.voicerace_installed if snap is not None else simr.voicerace_installed()
+        st = snap.voicerace if snap is not None else None
+        if not installed:
+            self.dot.set_state("err")
+            self.state.setText(tr("Non installé"))
+            self.msg.setText(tr("Clique sur « Installer / mettre à jour » : une fenêtre "
+                                "d'installation s'ouvre (environ 1 Go, une seule fois)."))
+            self.last.setText("")
+            self.hist.setText("")
+        elif st is None:
+            self.dot.set_state("wait")
+            self.state.setText(tr("Arrêté"))
+            self.msg.setText(tr("Clique sur « Démarrer » (ou « Tout lancer » dans Session). "
+                                "Le premier chargement du modèle prend quelques secondes."))
+            self.last.setText("")
+            self.hist.setText("")
+        else:
+            key = str(st.get("status", ""))
+            self.dot.set_state(self.DOTS.get(key, "wait"))
+            self.state.setText(tr(self.LABELS.get(key, key or "—")).capitalize())
+            self.msg.setText(str(st.get("message") or ""))
+            self.last.setText(str(st.get("text") or ""))
+            hist = [str(h.get("text", "")) for h in (st.get("history") or [])[:5]
+                    if isinstance(h, dict)]
+            self.hist.setText("\n".join("· " + t for t in hist))
+        running = st is not None
+        self.start_btn.setEnabled(installed and not running)
+        self.stop_btn.setEnabled(running)
+        self.page_btn.setEnabled(running)
+        self.copy_btn.setEnabled(installed)
+        self.tools_btn.setEnabled(simr.voicerace_tools() is not None)
+        cfg = simr.voicerace_config() if installed else {}
+        if installed:
+            mode = tr("maintenu") if cfg.get("mode", "hold") == "hold" else tr("bascule")
+            page = tr("Page d'affichage")
+            self.cfg_label.setText(
+                f"{tr('Parler')} : {simr.ptt_summary(cfg)} ({mode})\n"
+                f"{tr('Modèle')} : {cfg.get('model', 'small')}\n"
+                f"{page} : http://127.0.0.1:{simr.voicerace_port(cfg)}/")
+        else:
+            self.cfg_label.setText("—")
+        if cfg.get("auto_type"):
+            self.warn.setText(tr("La frappe automatique est activée dans config.json. Ne l'utilise "
+                                 "pas en course en ligne tant que Studio 397 n'a pas confirmé "
+                                 "qu'elle est acceptée : le plus sûr est de coller toi-même."))
+            self.warn.show()
+        else:
+            self.warn.hide()
+
+    # --- commandes ---
+    def start(self):
+        if simr.voicerace_start():
+            self.msg.setText(tr("Démarrage…"))
+            self.win.sim_refresh()
+        else:
+            self.msg.setText(tr("VoiceRace n'est pas installé."))
+
+    def stop(self):
+        import threading
+
+        def work():
+            simr.voicerace_stop()
+            self.win.sim_probe_refresh()
+        self.msg.setText(tr("Arrêt…"))
+        threading.Thread(target=work, daemon=True).start()
+
+    def open_page(self):
+        QDesktopServices.openUrl(QUrl(f"http://127.0.0.1:{self._port()}/"))
+
+    def copy_url(self):
+        QApplication.clipboard().setText(f"http://127.0.0.1:{self._port()}/")
+        self.win.notify(tr("Adresse copiée."))
+
+    def open_tools(self):
+        tools = simr.voicerace_tools()
+        if tools is not None and sys.platform == "win32":
+            os.startfile(str(tools))
+
+    def install(self):
+        script = ASSETS / "voicerace" / "Installer-Dictee-LMU.ps1"
+        if not script.is_file() or sys.platform != "win32":
+            self.msg.setText(tr("Installeur introuvable dans le dossier de Luminescent."))
+            return
+        subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-NoExit",
+                          "-File", str(script)], creationflags=0x00000010)    # nouvelle console
+        self.msg.setText(tr("L'installeur s'est ouvert dans une fenêtre : suis-la jusqu'au bout."))
+
+
 class TitleBar(QWidget):
     def __init__(self, win):
         super().__init__(win)
@@ -9825,13 +10786,26 @@ class TitleBar(QWidget):
         if mark.exists():
             logo.setPixmap(QIcon(str(mark)).pixmap(16, 20))
         lay.addWidget(logo)
-        name = QLabel("luminescent")
-        name.setStyleSheet("color: #ECEAF5; background: transparent;")
+        name = self.name = QLabel("luminescent")
+        name.setStyleSheet(f"color: {TEXT}; background: transparent;")
         name.setFont(display_font(11.5, QFont.Weight.DemiBold))
         lay.addWidget(name)
-        ver = mono_label(f"v{APP_VERSION}", MUTED, 7.2, upper=False)
+        ver = self.ver = mono_label(f"v{APP_VERSION}", MUTED, 7.2, upper=False)
         ver.setObjectName("verChip")
         lay.addWidget(ver)
+        lay.addSpacing(16)
+        self.tab_btns = []
+        for i, label in enumerate(("Luminescent", win.sim_tab_name)):
+            b = QPushButton(label.upper())
+            b.setObjectName("tabBtn")
+            b.setCheckable(True)
+            b.setChecked(i == 0)
+            b.setFocusPolicy(Qt.NoFocus)
+            b.setCursor(Qt.PointingHandCursor)
+            b.setToolTip(f"Ctrl+{i + 1}")
+            b.clicked.connect(lambda _=False, i=i: win.set_tab(i))
+            lay.addWidget(b)
+            self.tab_btns.append(b)
         lay.addSpacing(12)
         self.crumb = mono_label("", MUTED, 7.6)
         lay.addWidget(self.crumb)
@@ -9855,6 +10829,19 @@ class TitleBar(QWidget):
 
     def set_crumb(self, text: str):
         self.crumb.setText(("/ " + text).upper() if text else "")
+
+    def set_tab(self, i: int):
+        for j, b in enumerate(self.tab_btns):
+            b.setChecked(j == i)
+
+    def apply_theme(self, t):
+        """Couleurs de la barre de titre selon l'onglet affiché."""
+        self.setStyleSheet(self.win.qss_for(t))
+        self.name.setStyleSheet(f"color: {t.text}; background: transparent;")
+        for w in (self.ver, self.crumb):
+            w.setStyleSheet(f"color: {t.muted}; background: transparent;")
+        self.win.conn_label.label.setStyleSheet(
+            f"color: {t.h('#B9B4D0')}; background: transparent;")
 
     def toggle_max(self):
         self.win.showNormal() if self.win.isMaximized() else self.win.showMaximized()
@@ -9887,6 +10874,13 @@ class MainWindow(QMainWindow):
         self.pages = {}
         self._connect_tries = 0
         self.bus_free = False
+        self._qss_cache = {}
+        self._sim_then = None
+        self.sim_snap = None
+        self.sim_probe = None
+        self.tab = 0
+        self.sim_tab_name = str(self.cfg.data.get("sim_tab_name") or "SpaceRace")[:20]
+        self._sim_cfg = simr.normalize_config(self.cfg.data.get("simr"))
 
         self.setWindowTitle(f"{APP_NAME} {APP_VERSION}")
         self.resize(1120, 740)
@@ -9901,10 +10895,15 @@ class MainWindow(QMainWindow):
         shell = QVBoxLayout(self.glass)
         shell.setContentsMargins(1, 1, 1, 1)
         shell.setSpacing(0)
+        set_theme(LIGHT_THEME)          # l'onglet Luminescent est celui du démarrage
         self.titlebar = TitleBar(self)
         shell.addWidget(self.titlebar)
+        self.views = QStackedWidget()
+        shell.addWidget(self.views, 1)
         body = QWidget()
-        shell.addWidget(body, 1)
+        body.setObjectName("lumView")
+        body.setStyleSheet(self.qss_for(LIGHT_THEME))
+        self.views.addWidget(body)
         outer = QHBoxLayout(body)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
@@ -9943,9 +10942,14 @@ class MainWindow(QMainWindow):
             b.clicked.connect(slot)
             sl.addWidget(b)
             self.side_rows[key] = b
+        self.lum_shortcuts = []
         for seq, slot in (("F5", self.rescan), ("Ctrl+P", self.open_profiles)):
             sc = QShortcut(QKeySequence(seq), self)
             sc.activated.connect(slot)
+            self.lum_shortcuts.append(sc)
+        for seq, tab in (("Ctrl+1", 0), ("Ctrl+2", 1)):
+            sc = QShortcut(QKeySequence(seq), self)
+            sc.activated.connect(lambda t=tab: self.set_tab(t))
         outer.addWidget(side)
 
         self.stack = QStackedWidget()
@@ -9955,6 +10959,7 @@ class MainWindow(QMainWindow):
         self.global_scroll = scroll_page(self.global_page)
         self.lcd_page = LcdPage(self)
         self.lcd_scroll = scroll_page(self.lcd_page)
+        set_theme(SPACERACE_THEME)      # les pages simracing sont construites en noir et violet
         self.phone_leds = {}            # couleur, luminosité et état réglés depuis le téléphone
         self.rig = rubans.RigController(
             self.cfg["rig_leds"], rubans.Look.from_dict(self.cfg.data.get("rig_look")),
@@ -9971,8 +10976,10 @@ class MainWindow(QMainWindow):
         self.race_scroll = scroll_page(self.race_page)
         self.race_page.pc_scene.connect(self.race_pc)
         self.rc_page = RaceControlPage(self)
+        self._build_sim_view()
+        set_theme(LIGHT_THEME)
 
-        footer = QFrame()
+        footer = self.footer = QFrame()
         footer.setObjectName("footer")
         fl = QHBoxLayout(footer)
         fl.setContentsMargins(14, 4, 4, 4)
@@ -9985,6 +10992,7 @@ class MainWindow(QMainWindow):
         self.statusBar().hide()
 
         self.empty_page = self._make_empty_page()
+        self.apply_theme(LIGHT_THEME)
         self.reload_ui()
         self.rig.start()
         if self.race.available:
@@ -10026,6 +11034,8 @@ class MainWindow(QMainWindow):
             self.apply_opacity()
             self.glass.update()
         self._update_activity()
+        if self.tab == 1:
+            self.start_probe()
 
     def apply_opacity(self):
         """Opacité du fond : réglable avec le flou, presque opaque sans."""
@@ -10052,6 +11062,7 @@ class MainWindow(QMainWindow):
 
     def hideEvent(self, e):
         self.glass.set_running(False)
+        self.stop_probe()
         super().hideEvent(e)
 
     # --- apparence ---
@@ -10277,12 +11288,15 @@ class MainWindow(QMainWindow):
 
     # --- interface ---
     def reload_ui(self, keep: str | None = None):
+        with theme_scope(LIGHT_THEME):        # les pages d'appareils sont toujours en clair
+            self._reload_ui(keep)
+
+    def _reload_ui(self, keep: str | None = None):
         current = keep or (self.nav.currentItem().data(Qt.UserRole)
                            if self.nav.currentItem() else None)
         devices = self.backend.devices
         self.device_signature = self._signature() if self.backend.client else None
-        persistent = (self.global_scroll, self.empty_page, self.lcd_scroll, self.rig_scroll,
-                      self.race_scroll, self.rc_page)
+        persistent = (self.global_scroll, self.empty_page, self.lcd_scroll)
 
         while self.stack.count():
             w = self.stack.widget(0)
@@ -10317,17 +11331,6 @@ class MainWindow(QMainWindow):
         self.global_page.refresh_tiles()
         row = add(self.lcd_scroll, tr("Écran LCD"), "__lcd__", num="02")
         if current == "__lcd__":
-            select_row = row
-        row = add(self.rig_scroll, tr("Rubans du rig"), "__rig__", num="03",
-                  meta=tr("Bluetooth"))
-        if current == "__rig__":
-            select_row = row
-        row = add(self.race_scroll, tr("Lumières de course"), "__race__", num="04",
-                  meta=tr("LMU"))
-        if current == "__race__":
-            select_row = row
-        row = add(self.rc_page, "RaceControl", "__rc__", num="05", meta=tr("en ligne"))
-        if current == "__rc__":
             select_row = row
 
         for i, d in enumerate(devices):
@@ -10401,7 +11404,7 @@ class MainWindow(QMainWindow):
             if page is not None and Ambient.get().enabled and not getattr(page, "no_fade", False):
                 self._fade_in(page)
             it = self.nav.item(row)
-            if it is not None and hasattr(self, "titlebar"):
+            if it is not None and hasattr(self, "titlebar") and self.tab == 0:
                 self.titlebar.set_crumb(it.text())
 
     def _fade_in(self, page):
@@ -10439,6 +11442,212 @@ class MainWindow(QMainWindow):
         anim.finished.connect(done)
         self._fade_anim = anim
         anim.start()
+
+    # --- onglets : Luminescent (clair) et SpaceRace (noir et violet) ---
+    def qss_for(self, t):
+        q = self._qss_cache.get(t.name)
+        if q is None:
+            q = self._qss_cache[t.name] = build_qss(t)
+        return q
+
+    def themed(self, dlg):
+        """Boîte de dialogue au thème de l'onglet affiché (sinon elle prendrait celui de l'appli)."""
+        dlg.setStyleSheet(self.qss_for(THEME))
+        return dlg
+
+    def apply_theme(self, t):
+        """Palette de la fenêtre : fond, barre de titre, pied de page."""
+        set_theme(t)
+        self.titlebar.apply_theme(t)
+        self.footer.setStyleSheet(self.qss_for(t))
+        self.glass.update()
+
+    def set_tab(self, i: int):
+        i = 1 if i else 0
+        if i == self.tab and self.views.currentIndex() == i:
+            return
+        self.tab = i
+        self.apply_theme(SPACERACE_THEME if i else LIGHT_THEME)
+        self.views.setCurrentIndex(i)
+        self.titlebar.set_tab(i)
+        for sc in self.lum_shortcuts:        # F5 et Ctrl+P appartiennent à l'onglet Luminescent
+            sc.setEnabled(i == 0)
+        nav = self.sim_nav if i else self.nav
+        it = nav.currentItem()
+        self.titlebar.set_crumb(it.text() if it is not None else "")
+        if i:
+            self.start_probe()
+        else:
+            self.stop_probe()
+            self.set_sim_chrome(True)
+
+    def set_sim_chrome(self, visible: bool):
+        """Menu latéral de SpaceRace (masqué par le mode « plein espace » de RaceControl)."""
+        self.sim_side.setVisible(visible)
+
+    def _build_sim_view(self):
+        """Onglet SpaceRace : navigation propre et pages simracing, en noir et violet."""
+        body = QWidget()
+        body.setObjectName("simView")
+        body.setStyleSheet(self.qss_for(SPACERACE_THEME))
+        self.views.addWidget(body)
+        outer = QHBoxLayout(body)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        side = self.sim_side = QFrame()
+        side.setObjectName("side")
+        side.setFixedWidth(256)
+        sl = QVBoxLayout(side)
+        sl.setContentsMargins(10, 12, 10, 12)
+        sl.setSpacing(2)
+        self.sim_nav = QListWidget()
+        self.sim_nav.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.sim_nav.setObjectName("nav")
+        self.sim_nav.setItemDelegate(NavDelegate(self.sim_nav))
+        Ambient.get().add(self.sim_nav.viewport(), lambda w: (
+            self.sim_nav.visualItemRect(self.sim_nav.currentItem())
+            if self.sim_nav.currentItem() else QRect()))
+        self.sim_nav.setMouseTracking(True)
+        self.sim_nav.setUniformItemSizes(False)
+        self.sim_nav.currentRowChanged.connect(self._sim_nav_changed)
+        sl.addWidget(self.sim_nav, 1)
+        sep = QFrame()
+        sep.setObjectName("sideSep")
+        sep.setFixedHeight(1)
+        sl.addWidget(sep)
+        sl.addSpacing(6)
+        for text, hint, slot in ((tr("Tout lancer"), "", self.sim_launch_all),
+                                 (tr("Réglages"), "", self.open_settings)):
+            b = SideRow(text, hint)
+            b.clicked.connect(slot)
+            sl.addWidget(b)
+        outer.addWidget(side)
+        self.sim_stack = QStackedWidget()
+        outer.addWidget(self.sim_stack, 1)
+
+        self.session_page = SessionPage(self)
+        self.voice_page = VoicePage(self)
+        pages = (
+            (scroll_page(self.session_page), tr("Session"), "__session__", "01", tr("lancement"),
+             tr("// séance")),
+            (self.rig_scroll, tr("Rubans du rig"), "__rig__", "02", tr("Bluetooth"),
+             tr("// éclairage")),
+            (self.race_scroll, tr("Lumières de course"), "__race__", "03", tr("LMU"), None),
+            (scroll_page(self.voice_page), "VoiceRace", "__voice__", "04", tr("voix"),
+             tr("// outils")),
+            (self.rc_page, "RaceControl", "__rc__", "05", tr("en ligne"), None),
+        )
+        self.sim_nav.blockSignals(True)
+        for widget, label, key, num, meta, head in pages:
+            self.sim_stack.addWidget(widget)
+            it = QListWidgetItem(label)
+            it.setData(Qt.UserRole, key)
+            it.setData(NavDelegate.META, meta)
+            it.setData(NavDelegate.NUM, num)
+            it.setData(NavDelegate.HEAD, head)
+            it.setData(NavDelegate.ON, True)
+            self.sim_nav.addItem(it)
+        self.sim_nav.blockSignals(False)
+        self.sim_nav.setCurrentRow(0)
+        self.sim_stack.setCurrentIndex(0)
+
+    def _sim_nav_changed(self, row):
+        if 0 <= row < self.sim_stack.count():
+            self.sim_stack.setCurrentIndex(row)
+            page = self.sim_stack.currentWidget()
+            if page is not None and Ambient.get().enabled and not getattr(page, "no_fade", False):
+                self._fade_in(page)
+            it = self.sim_nav.item(row)
+            if it is not None and self.tab == 1:
+                self.titlebar.set_crumb(it.text())
+
+    def sim_launch_all(self):
+        self.sim_nav.setCurrentRow(0)
+        self.session_page.launch_all()
+
+    # --- SpaceRace : réglages enregistrés et état des logiciels ---
+    @property
+    def sim_cfg(self):
+        return self._sim_cfg
+
+    def save_sim_cfg(self):
+        self.cfg["simr"] = self._sim_cfg
+
+    def sim_set(self, key, **fields):
+        cfg = self._sim_cfg
+        if key in cfg["steps"]:
+            cfg["steps"][key].update(fields)
+        else:
+            for c in cfg["custom"]:
+                if c["key"] == key:
+                    c.update(fields)
+        self.save_sim_cfg()
+
+    def sim_move(self, key, d):
+        cfg = self._sim_cfg
+        keys = [k for k in simr.ordered_keys(cfg) if k != "lmu"]
+        if key not in keys:
+            return
+        i = keys.index(key)
+        j = i + d
+        if 0 <= j < len(keys):
+            keys[i], keys[j] = keys[j], keys[i]
+            cfg["order"] = keys
+            self.save_sim_cfg()
+
+    def sim_add(self, path: str):
+        cfg = self._sim_cfg
+        taken = set(simr.BY_KEY) | {c["key"] for c in cfg["custom"]}
+        cfg["custom"].append({"key": simr.next_custom_key(taken), "name": Path(path).stem[:40],
+                              "path": path, "args": "", "delay": 0.0, "minimized": True,
+                              "enabled": False})
+        self.save_sim_cfg()
+
+    def sim_remove(self, key):
+        cfg = self._sim_cfg
+        cfg["custom"] = [c for c in cfg["custom"] if c["key"] != key]
+        cfg["order"] = [k for k in cfg["order"] if k != key]
+        self.save_sim_cfg()
+
+    def start_probe(self):
+        p = getattr(self, "sim_probe", None)
+        if p is not None and p.isRunning():
+            p.refresh()
+            return
+        p = self.sim_probe = SimProbe(lambda: json.loads(json.dumps(self._sim_cfg)), self)
+        p.snapshot.connect(self._on_sim_snapshot)
+        p.finished.connect(p.deleteLater)
+        p.start()
+
+    def stop_probe(self):
+        p = getattr(self, "sim_probe", None)
+        if p is not None:
+            self.sim_probe = None
+            p.halt()
+            p.wait(300)
+
+    def sim_probe_refresh(self):
+        """Demande un relevé tout de suite (utilisable depuis un autre fil)."""
+        p = getattr(self, "sim_probe", None)
+        if p is not None:
+            p.refresh()
+
+    def sim_refresh(self, then=None):
+        """Relevé immédiat ; `then(snapshot)` est appelé avec un état postérieur à la demande."""
+        if then is not None:
+            self._sim_then = (then, time.time())
+        if getattr(self, "sim_probe", None) is None:
+            self.start_probe()
+        self.sim_probe_refresh()
+
+    def _on_sim_snapshot(self, snap):
+        self.sim_snap = snap
+        self.session_page.apply(snap)
+        self.voice_page.apply(snap)
+        wanted = self._sim_then
+        if wanted is not None and snap.at >= wanted[1]:
+            self._sim_then = None
+            wanted[0](snap)
 
     def engine_release(self, dev):
         """Arrête l'animation si elle pilote cet appareil."""
@@ -10630,10 +11839,10 @@ class MainWindow(QMainWindow):
         if not self.backend.client:
             self.notify("Connecte-toi à OpenRGB d'abord.", error=True)
             return
-        ProfilesDialog(self).exec()
+        self.themed(ProfilesDialog(self)).exec()
 
     def open_settings(self):
-        if SettingsDialog(self).exec():
+        if self.themed(SettingsDialog(self)).exec():
             self.apply_opacity()
             self._update_activity()
             self.global_page.rebuild_targets(self.backend.devices)
@@ -10662,7 +11871,7 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(500, self._restart_app)
 
     def open_remote(self):
-        RemoteDialog(self).exec()
+        self.themed(RemoteDialog(self)).exec()
 
     def restore_lights(self, reason="téléphone"):
         """Rallume l'éclairage tel qu'il était avant l'extinction."""
@@ -11015,6 +12224,7 @@ class MainWindow(QMainWindow):
             return
         self.engine.stop()
         self.stop_stats()
+        self.stop_probe()
         self.save_rig()
         self.race.stop()
         self.rig.stop()
@@ -11031,119 +12241,135 @@ class MainWindow(QMainWindow):
 # Style
 # --------------------------------------------------------------------------
 
-def build_qss(accent: str = PERI, accent_text: str = "#160B22") -> str:
-    """Feuille de style « Signal » : noir profond, filets fins, une couleur d'accent."""
+def build_qss(theme: Theme | None = None, accent: str | None = None,
+              accent_text: str | None = None) -> str:
+    """Feuille de style « Signal » : filets fins, une couleur d'accent, selon le thème."""
+    th = theme or SPACERACE_THEME
+    uq, uh = th.q, th.h
+    TEXT, MUTED, TEAL, PERI = th.text, th.muted, th.teal, th.peri
+    ERR = th.err
+    accent = accent or th.peri
+    accent_text = accent_text or th.accent_text
     mono = MONO_STACK
     disp = DISPLAY_STACK
     return f"""
     QWidget {{ color: {TEXT}; }}
     QMainWindow, #root, QScrollArea, QScrollArea > QWidget > QWidget,
     QStackedWidget, QStatusBar {{ background: transparent; }}
-    QDialog, QMessageBox, QInputDialog, QFileDialog {{ background: #0C0C12; }}
-    QToolTip {{ background: #111118; color: {TEXT}; border: 1px solid rgba(195,160,245,0.35);
+    QDialog, QMessageBox, QInputDialog, QFileDialog {{ background: {uh('#0C0C12')}; }}
+    QToolTip {{ background: {uh('#111118')}; color: {TEXT}; border: 1px solid {uq(195, 160, 245, 0.35)};
                 padding: 6px 9px; border-radius: 6px; }}
     #mono, #toast {{ font-family: {mono}; font-size: 8.5pt; }}
     #monoHint {{ font-family: {mono}; font-size: 8pt; color: {MUTED}; }}
-    #verChip {{ border: 1px solid rgba(255,255,255,0.12); border-radius: 5px; padding: 1px 6px; }}
-    #statusPill {{ border: 1px solid rgba(255,255,255,0.09); border-radius: 12px;
-                   background: rgba(255,255,255,0.025); }}
-    #langToggle {{ border: 1px solid rgba(255,255,255,0.10); border-radius: 7px;
-                   background: rgba(0,0,0,0.30); }}
+    #verChip {{ border: 1px solid {uq(255, 255, 255, 0.12)}; border-radius: 5px; padding: 1px 6px; }}
+    #statusPill {{ border: 1px solid {uq(255, 255, 255, 0.09)}; border-radius: 12px;
+                   background: {uq(255, 255, 255, 0.025)}; }}
+    #langToggle {{ border: 1px solid {uq(255, 255, 255, 0.10)}; border-radius: 7px;
+                   background: {uq(0, 0, 0, 0.30)}; }}
     QPushButton#langBtn {{ background: transparent; border: none; border-radius: 5px;
                    padding: 3px 8px; color: {MUTED}; min-height: 0; }}
-    QPushButton#langBtn:hover {{ color: white; background: transparent; border: none; }}
-    QPushButton#langBtn:checked {{ background: rgba(195,160,245,0.16); color: {TEAL};
-                   border: 1px solid rgba(195,160,245,0.45); }}
+    QPushButton#langBtn:hover {{ color: {uh('white')}; background: transparent; border: none; }}
+    QPushButton#langBtn:checked {{ background: {uq(195, 160, 245, 0.16)}; color: {TEAL};
+                   border: 1px solid {uq(195, 160, 245, 0.45)}; }}
+    QPushButton#tabBtn {{ background: transparent; border: 1px solid transparent;
+                  border-radius: 8px; padding: 4px 16px; min-height: 18px; color: {MUTED};
+                  font-family: {disp}; font-size: 9.5pt; font-weight: 600; }}
+    QPushButton#tabBtn:hover {{ color: {TEXT}; background: {uq(255, 255, 255, 0.05)};
+                  border: 1px solid transparent; }}
+    QPushButton#tabBtn:checked {{ color: {TEAL}; background: {uq(195, 160, 245, 0.12)};
+                  border: 1px solid {uq(195, 160, 245, 0.45)}; }}
+    QFrame#stepRow {{ background: {uq(255, 255, 255, 0.02)};
+                  border: 1px solid {uq(255, 255, 255, 0.08)}; border-radius: 10px; }}
     QPushButton#winBtn, QPushButton#winClose {{ background: transparent; border: none;
                   border-radius: 6px; padding: 0; color: {MUTED}; font-size: 10pt; }}
-    QPushButton#winBtn:hover {{ background: rgba(255,255,255,0.07); color: {TEXT}; }}
-    QPushButton#winClose:hover {{ background: rgba(240,98,126,0.85); color: white; }}
-    #side {{ background: rgba(255,255,255,0.012);
-             border-right: 1px solid rgba(255,255,255,0.07); }}
-    #sideSep {{ background: rgba(255,255,255,0.07); border: none; }}
-    #pageTitle {{ font-family: {disp}; font-size: 28pt; font-weight: 600; color: white; }}
-    #subtitle {{ color: #A7A2BF; font-size: 10.5pt; }}
+    QPushButton#winBtn:hover {{ background: {uq(255, 255, 255, 0.07)}; color: {TEXT}; }}
+    QPushButton#winClose:hover {{ background: {uq(240, 98, 126, 0.85)}; color: {uh('white')}; }}
+    #side {{ background: {uq(255, 255, 255, 0.012)};
+             border-right: 1px solid {uq(255, 255, 255, 0.07)}; }}
+    #sideSep {{ background: {uq(255, 255, 255, 0.07)}; border: none; }}
+    #pageTitle {{ font-family: {disp}; font-size: 28pt; font-weight: 600; color: {uh('white')}; }}
+    #subtitle {{ color: {uh('#A7A2BF')}; font-size: 10.5pt; }}
     #card {{ background: transparent; border: none; }}
     #hint {{ color: {MUTED}; }}
-    #popupCard {{ background: rgba(12,12,18,0.98); border: 1px solid rgba(195,160,245,0.30);
+    #popupCard {{ background: {uq(12, 12, 18, 0.98)}; border: 1px solid {uq(195, 160, 245, 0.30)};
                   border-radius: 12px; }}
     #nav {{ background: transparent; border: none; outline: none; }}
     #nav::item {{ background: transparent; border: none; }}
     QPushButton#sideRow {{ background: transparent; border: none; border-radius: 8px;
                    padding: 0; text-align: left; }}
-    QPushButton#sideRow:hover {{ background: rgba(255,255,255,0.045); border: none; }}
-    QPushButton#sideRow:pressed {{ background: rgba(195,160,245,0.08); }}
-    QPushButton {{ background: transparent; border: 1px solid rgba(255,255,255,0.16);
+    QPushButton#sideRow:hover {{ background: {uq(255, 255, 255, 0.045)}; border: none; }}
+    QPushButton#sideRow:pressed {{ background: {uq(195, 160, 245, 0.08)}; }}
+    QPushButton {{ background: transparent; border: 1px solid {uq(255, 255, 255, 0.16)};
                    border-radius: 8px; padding: 8px 16px; min-height: 22px; color: {MUTED};
                    font-family: {mono}; font-size: 8.5pt; }}
-    QPushButton:hover {{ background: rgba(195,160,245,0.06);
-                         border: 1px solid rgba(195,160,245,0.45); color: {TEXT}; }}
-    QPushButton:pressed {{ background: rgba(195,160,245,0.12); }}
-    QPushButton:focus {{ border: 1px solid rgba(195,160,245,0.60); }}
-    QPushButton:disabled {{ color: rgba(236,234,245,0.30); background: transparent;
-                            border-color: rgba(255,255,255,0.06); }}
+    QPushButton:hover {{ background: {uq(195, 160, 245, 0.06)};
+                         border: 1px solid {uq(195, 160, 245, 0.45)}; color: {TEXT}; }}
+    QPushButton:pressed {{ background: {uq(195, 160, 245, 0.12)}; }}
+    QPushButton:focus {{ border: 1px solid {uq(195, 160, 245, 0.60)}; }}
+    QPushButton:disabled {{ color: {uq(236, 234, 245, 0.30)}; background: transparent;
+                            border-color: {uq(255, 255, 255, 0.06)}; }}
     QPushButton#primary {{ background: {TEAL}; color: {accent_text}; font-family: {disp};
                            font-size: 9.5pt; font-weight: 600; border: 1px solid {TEAL};
                            border-radius: 8px; padding: 9px 20px; min-height: 24px; }}
-    QPushButton#primary:hover {{ background: #D4B8F8; border: 1px solid #E6D3FF; }}
-    QPushButton#primary:pressed {{ background: #AB86EA; border: 1px solid #AB86EA; }}
-    QPushButton#primary:disabled {{ background: rgba(195,160,245,0.12);
-                                    color: rgba(236,234,245,0.38);
-                                    border: 1px solid rgba(255,255,255,0.06); }}
+    QPushButton#primary:hover {{ background: {uh('#D4B8F8')}; border: 1px solid {uh('#E6D3FF')}; }}
+    QPushButton#primary:pressed {{ background: {uh('#AB86EA')}; border: 1px solid {uh('#AB86EA')}; }}
+    QPushButton#primary:disabled {{ background: {uq(195, 160, 245, 0.12)};
+                                    color: {uq(236, 234, 245, 0.38)};
+                                    border: 1px solid {uq(255, 255, 255, 0.06)}; }}
     QPushButton#danger {{ background: transparent; color: {MUTED};
-                          border: 1px solid rgba(255,255,255,0.16); }}
-    QPushButton#danger:hover {{ color: {ERR}; border: 1px solid rgba(242,154,174,0.55);
-                                background: rgba(242,154,174,0.07); }}
-    QPushButton#addSwatch {{ background: transparent; border: 1px dashed rgba(255,255,255,0.24);
+                          border: 1px solid {uq(255, 255, 255, 0.16)}; }}
+    QPushButton#danger:hover {{ color: {ERR}; border: 1px solid {uq(242, 154, 174, 0.55)};
+                                background: {uq(242, 154, 174, 0.07)}; }}
+    QPushButton#addSwatch {{ background: transparent; border: 1px dashed {uq(255, 255, 255, 0.24)};
                              border-radius: 12px; color: {MUTED}; font-size: 15pt; padding: 0; }}
     QPushButton#addSwatch:hover {{ border: 1px dashed {TEAL}; color: {TEAL};
-                                   background: rgba(195,160,245,0.05); }}
+                                   background: {uq(195, 160, 245, 0.05)}; }}
     QPushButton#linkBtn {{ background: transparent; border: none; padding: 2px 0;
                            color: {MUTED}; font-family: {mono}; font-size: 8pt; text-align: left; }}
     QPushButton#linkBtn:hover {{ color: {TEAL}; background: transparent; border: none; }}
     QPushButton#pill {{ border-radius: 999px; padding: 5px 11px; font-size: 8.5pt; min-height: 18px; }}
-    QPushButton#pill:checked {{ background: rgba(195,160,245,0.10); color: {TEAL};
-                                border: 1px solid rgba(195,160,245,0.55); }}
-    QComboBox, QSpinBox, QDoubleSpinBox, QLineEdit {{ background: rgba(255,255,255,0.02);
-                   border: 1px solid rgba(255,255,255,0.16); border-radius: 8px;
+    QPushButton#pill:checked {{ background: {uq(195, 160, 245, 0.10)}; color: {TEAL};
+                                border: 1px solid {uq(195, 160, 245, 0.55)}; }}
+    QComboBox, QSpinBox, QDoubleSpinBox, QLineEdit {{ background: {uq(255, 255, 255, 0.02)};
+                   border: 1px solid {uq(255, 255, 255, 0.16)}; border-radius: 8px;
                    padding: 5px 10px; min-height: 20px; font-family: {mono}; font-size: 9pt;
                    selection-background-color: {PERI}; }}
     QComboBox:hover, QSpinBox:hover, QDoubleSpinBox:hover, QLineEdit:hover {{
-                   border: 1px solid rgba(195,160,245,0.40); }}
+                   border: 1px solid {uq(195, 160, 245, 0.40)}; }}
     QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus, QLineEdit:focus {{
-                   border: 1px solid rgba(195,160,245,0.60); background: rgba(195,160,245,0.04); }}
+                   border: 1px solid {uq(195, 160, 245, 0.60)}; background: {uq(195, 160, 245, 0.04)}; }}
     QComboBox::drop-down {{ border: none; width: 24px; }}
-    QComboBox QAbstractItemView {{ background: #111118; border: 1px solid rgba(195,160,245,0.30);
-                   border-radius: 8px; selection-background-color: rgba(195,160,245,0.18);
+    QComboBox QAbstractItemView {{ background: {uh('#111118')}; border: 1px solid {uq(195, 160, 245, 0.30)};
+                   border-radius: 8px; selection-background-color: {uq(195, 160, 245, 0.18)};
                    outline: none; padding: 4px; }}
     QSpinBox::up-button, QSpinBox::down-button, QDoubleSpinBox::up-button,
     QDoubleSpinBox::down-button {{ width: 18px; border: none; background: transparent; }}
-    QSlider::groove:horizontal {{ height: 2px; background: rgba(255,255,255,0.10); }}
+    QSlider::groove:horizontal {{ height: 2px; background: {uq(255, 255, 255, 0.10)}; }}
     QSlider::sub-page:horizontal {{ background: {TEAL}; }}
-    QSlider::handle:horizontal {{ background: white; width: 4px; height: 14px; margin: -6px 0;
+    QSlider::handle:horizontal {{ background: {uh('white')}; width: 4px; height: 14px; margin: -6px 0;
                                   border-radius: 2px; }}
     QCheckBox {{ spacing: 9px; padding: 2px 0; }}
-    QCheckBox:hover {{ color: white; }}
+    QCheckBox:hover {{ color: {uh('white')}; }}
     QCheckBox::indicator {{ width: 16px; height: 16px; border-radius: 4px;
-                            border: 1px solid rgba(255,255,255,0.24); background: rgba(0,0,0,0.35); }}
+                            border: 1px solid {uq(255, 255, 255, 0.24)}; background: {uq(0, 0, 0, 0.35)}; }}
     QCheckBox::indicator:hover {{ border: 1px solid {TEAL}; }}
-    QCheckBox::indicator:checked {{ background: {TEAL}; border: 1px solid rgba(195,160,245,0.8); }}
-    QProgressBar {{ background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+    QCheckBox::indicator:checked {{ background: {TEAL}; border: 1px solid {uq(195, 160, 245, 0.8)}; }}
+    QProgressBar {{ background: {uq(255, 255, 255, 0.04)}; border: 1px solid {uq(255, 255, 255, 0.08)};
                     border-radius: 6px; min-height: 16px; text-align: center; color: {TEXT};
                     font-family: {mono}; font-size: 8pt; }}
     QProgressBar::chunk {{ background: {TEAL}; border-radius: 5px; }}
     QScrollBar:vertical {{ background: transparent; width: 8px; margin: 6px 2px; }}
-    QScrollBar::handle:vertical {{ background: rgba(255,255,255,0.12); border-radius: 3px;
+    QScrollBar::handle:vertical {{ background: {uq(255, 255, 255, 0.12)}; border-radius: 3px;
                                    min-height: 30px; }}
-    QScrollBar::handle:vertical:hover {{ background: rgba(195,160,245,0.45); }}
+    QScrollBar::handle:vertical:hover {{ background: {uq(195, 160, 245, 0.45)}; }}
     QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; width: 0; }}
     QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
-    QMenu {{ background: #111118; border: 1px solid rgba(195,160,245,0.28); border-radius: 8px;
+    QMenu {{ background: {uh('#111118')}; border: 1px solid {uq(195, 160, 245, 0.28)}; border-radius: 8px;
              padding: 5px; }}
     QMenu::item {{ padding: 7px 18px; border-radius: 5px; }}
-    QMenu::item:selected {{ background: rgba(195,160,245,0.16); }}
+    QMenu::item:selected {{ background: {uq(195, 160, 245, 0.16)}; }}
     #toast {{ padding: 2px 0; color: {MUTED}; }}
-    #footer {{ background: transparent; border-top: 1px solid rgba(255,255,255,0.06); }}
+    #footer {{ background: transparent; border-top: 1px solid {uq(255, 255, 255, 0.06)}; }}
     QSizeGrip {{ width: 14px; height: 14px; }}
     """
 

@@ -3,7 +3,7 @@
   <img src="assets/luminescent-logo-light.svg" width="420" alt="Luminescent">
 </picture></p>
 
-Panneau de contrôle de l'éclairage RGB du PC et de l'écran LCD de la carte graphique Aorus.
+Panneau de contrôle de l'éclairage RGB du PC et de l'écran LCD de la carte graphique Aorus, avec un second onglet **SpaceRace** pour le simracing (rubans du rig, lumières de course, lanceur de session, dictée VoiceRace, RaceControl).
 
 ## Installation (une seule fois)
 
@@ -58,6 +58,17 @@ Pour revenir à une version précédente : copie les fichiers depuis `.backup/<v
 Double-clique sur `lancer.bat`, ou lance `creer_raccourci.bat` une fois pour avoir un raccourci sur le Bureau, avec l'icône. L'appli démarre OpenRGB en arrière-plan avec son serveur, puis s'y connecte. Si OpenRGB n'est pas dans `C:\Program Files\OpenRGB\`, indique son emplacement dans **Réglages**.
 
 Si la connexion échoue : ouvre OpenRGB, onglet **SDK Server**, clique sur **Start Server**, puis sur **Réessayer la connexion**.
+
+## Deux onglets
+
+- **Luminescent** (ouvert par défaut, thème clair) : l'éclairage du PC et l'écran LCD de la carte graphique, rien d'autre.
+- **SpaceRace** (thème noir et violet, Ctrl+2) : tout le simracing.
+  - **Session** : « Tout lancer » démarre dans l'ordre le casque sans fil (Virtual Desktop Streamer), VNM SimCenter (pour le retour de force), GoFast, VoiceRace, puis Le Mans Ultimate par Steam. Chaque logiciel se coche, se déplace, se règle (⚙) ; OpenKneeboard, Voicemeeter, OBS et SimHub sont proposés, et tu peux ajouter un programme de ton choix. Les logiciels sont trouvés tout seuls ; sinon, ⚙ puis **Parcourir…**. Pour le mode VR / OpenXR, règle les options de lancement du jeu dans Steam : elles sont reprises telles quelles. Ce sont de simples lancements : rien n'est lu ni modifié dans le jeu.
+  - **Rubans du rig** et **Lumières de course** : comme avant.
+  - **VoiceRace** : dictée vocale FR/EN vers un texte anglais, copié dans le presse-papiers (tu colles toi-même dans le chat). Installation et outils depuis la page ; l'installeur est dans `assets/voicerace/`.
+  - **RaceControl** : le site officiel dans l'appli (zoom, adresse, plein espace, fenêtre séparée).
+- Le nom du second onglet se change dans `config.json` (clé `sim_tab_name`).
+- F5 et Ctrl+P (redétecter, profils) ne fonctionnent que sur l'onglet Luminescent.
 
 ## Ce que fait l'appli
 

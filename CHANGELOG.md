@@ -1,5 +1,13 @@
 # Historique des versions
 
+## 2.8.0
+- **Deux onglets** en haut de la fenêtre (Ctrl+1 / Ctrl+2) : **Luminescent**, ouvert par défaut, ne garde que l'éclairage du PC et l'écran LCD de la carte graphique ; **SpaceRace** regroupe tout le simracing.
+- **Deux ambiances** : Luminescent passe en clair (perle bleutée, accent azur et turquoise) ; SpaceRace garde exactement l'ambiance noire et violette d'avant. Le fond, la barre de titre et les boîtes de dialogue suivent l'onglet affiché.
+- **SpaceRace > Session** : lanceur en un clic (« Tout lancer »). Dans l'ordre : Virtual Desktop Streamer, VNM SimCenter (réduit, pour avoir le retour de force), GoFast, VoiceRace, puis Le Mans Ultimate par Steam. OpenKneeboard, Voicemeeter, OBS et SimHub sont proposés (décochés) et tu peux ajouter n'importe quel programme. Les logiciels sont trouvés tout seuls (emplacements habituels, menu Démarrer) ou choisis à la main ; ceux déjà ouverts ne sont pas relancés ; ordre, attente entre deux lancements, arguments et lancement réduit sont réglables. Le runtime OpenXR actif est affiché. Le jeu est lancé comme un double-clic dans Steam (options de lancement Steam réutilisées, ou écrites dans la fenêtre de réglage). Rien n'est lu ni modifié dans le jeu.
+- **SpaceRace > VoiceRace** : la dictée vocale (FR ou EN vers un texte anglais, à coller dans le chat) se démarre, s'arrête et se surveille ici ; adresse de la page d'affichage pour GoFast, outils (micro, bouton du volant) et installeur intégrés. Elle tourne à part, comme avant : rien n'est envoyé tout seul.
+- **Rubans du rig, Lumières de course et RaceControl** déménagent dans SpaceRace (même contenu, mêmes réglages).
+- **RaceControl refait** : la vue web prend toute la place (plus de grand en-tête ni de largeur maximale), adresse modifiable, zoom (boutons − et +, Ctrl+= / Ctrl+− / Ctrl+0), F5 recharge la page, Alt+←/→, Ctrl+L, barre de progression, message si la page ne charge pas ou si le moteur web s'arrête (rechargement automatique), mode « plein espace » (Échap pour revenir) et « fenêtre séparée » opaque et grande, même session. F5 et Ctrl+P ne déclenchent plus « Redétecter » et « Profils » depuis SpaceRace.
+
 ## 2.7.3
 - Rubans : l'état (allumé, couleur) est renvoyé 1,5 s après la connexion puis toutes les 20 s. Corrige un ruban indiqué « connecté » mais resté éteint (ordre ignoré juste après la connexion, ou ruban éteint par sa télécommande ou une autre appli).
 
