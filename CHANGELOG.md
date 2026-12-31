@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 2.11.0
+- **Orbit beaucoup plus fluide.** La page redessinait toute la fenêtre à chaque image (dégradés plein écran, étoiles, halo du curseur). Maintenant le verre, les lueurs, les anneaux, les étoiles fixes et le lettrage ORBIT sont dessinés **une seule fois** puis réutilisés ; seuls les petits carrés qui bougent (les apps, les deux lumières sur les anneaux, l'étoile filante) sont redessinés. Le halo du curseur est coupé sur Orbit, les étoiles scintillent à 4 images/s et les petites apps du fond tournent à 8 images/s.
+- **Entrer dans une app = un zoom.** Au clic sur Luminescent ou SpaceRace, la scène d'Orbit grossit autour de l'app cliquée et s'efface pendant que l'espace file vers l'avant avec un éclat de sa couleur, puis la page de l'app arrive en grossissant (environ 0,6 s en tout). Un clic sur un onglet de la barre du haut interrompt l'effet. Coupé par **Réglages > Apparence > « Transition douce entre les apps »** ou « Fond animé » (l'app s'ouvre alors directement).
+- **Le fond d'Orbit derrière tes apps.** Sur Luminescent et SpaceRace, on retrouve le ciel d'Orbit : anneaux d'orbite très discrets, une petite lumière par app qui tourne dessus (celle de l'app ouverte est plus grosse), étoiles qui scintillent et étoile filante rare. Il prend la teinte de l'app et suit « Fond animé ».
+- **Effet lumineux sur Luminescent** (planète d'Orbit) : une impulsion de lumière parcourt le « L » de haut en bas puis allume le point, toutes les 6 secondes environ ; le point respire et le halo glisse lentement entre azur, turquoise et violet doux.
+- Le monogramme SR et les polices d'Orbit sont mis en cache, ce qui allège aussi chaque image.
+
 ## 2.10.0
 - **Orbit** : nouvel onglet en premier (Ctrl+0) qui remplace le fond quadrillé par un ciel étoilé. **ORBIT** au centre dans un lettrage tracé aux coupes à 45°, et tes apps qui gravitent autour. Clic sur une app = l'ouvrir ; **+ Ajouter une app** (nom + programme, raccourci ou lien) en ajoute une de plus, qui prend sa place sur les anneaux (clic droit pour la retirer). Au survol, une phrase décrit l'app.
 - **Phrase d'accroche** sous ORBIT, en anglais (« Your apps, in orbit ») : un clic dessus ouvre un champ pour la changer (Entrée valide, Échap annule, vide = phrase d'origine).
