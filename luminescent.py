@@ -592,8 +592,8 @@ EN.update({
         "The game is started through Steam (like a double-click in your library), last. For VR / OpenXR mode, the safest way is to set the launch options in Steam (right-click the game, Properties): Luminescent reuses them as they are. You can also type them here, they are then passed to Steam.",
     "VoiceRace s'installe et se règle depuis son onglet.": "VoiceRace is installed and set up from its own page.",
     # --- VoiceRace ---
-    "Tu parles en français ou en anglais, VoiceRace écrit le texte en anglais et le met dans le presse-papiers : tu colles (Ctrl+V) dans le chat du jeu et tu valides toi-même. Rien n'est envoyé tout seul. Tout reste sur ton PC.":
-        "You speak French or English, VoiceRace writes the text in English and puts it on the clipboard: you paste (Ctrl+V) in the game chat and send it yourself. Nothing is sent automatically. Everything stays on your PC.",
+    "Tu parles en français ou en anglais, VoiceRace écrit le texte en anglais et le met dans le presse-papiers : tu colles (Ctrl+V) dans le chat du jeu et tu valides toi-même. Rien n'est envoyé tout seul. Tout reste sur ton PC. Si Ctrl+V ne colle pas en piste : « Outils » puis 7 fait taper le texte dans le chat à ta place.":
+        "You speak French or English, VoiceRace writes the text in English and puts it on the clipboard: you paste (Ctrl+V) in the game chat and send it yourself. Nothing is sent automatically. Everything stays on your PC. If Ctrl+V does not paste on track: “Tools” then 7 makes it type the text into the chat for you.",
     "Commandes": "Controls", "Démarrer": "Start", "Arrêter": "Stop", "Arrêté": "Stopped",
     "Non installé": "Not installed", "Démarrage…": "Starting…", "Arrêt…": "Stopping…",
     "VoiceRace n'est pas installé.": "VoiceRace is not installed.",
@@ -613,8 +613,12 @@ EN.update({
     "maintenu": "hold", "bascule": "toggle",
     "Lus dans le fichier config.json de VoiceRace. Le bouton du volant se choisit avec « Outils » (détection automatique).":
         "Read from VoiceRace's config.json. The wheel button is picked with “Tools” (automatic detection).",
-    "La frappe automatique est activée dans config.json. Ne l'utilise pas en course en ligne tant que Studio 397 n'a pas confirmé qu'elle est acceptée : le plus sûr est de coller toi-même.":
-        "Automatic typing is enabled in config.json. Do not use it in online races until Studio 397 has confirmed it is accepted: the safest is to paste yourself.",
+    "L'écriture dans le chat est activée mais la touche du chat n'est pas définie : « Outils » puis 7. Rien n'est tapé tant qu'elle manque.":
+        "Typing into the chat is on but the chat key is not set: “Tools” then 7. Nothing is typed until it is.",
+    "L'envoi automatique dans le chat est activé (touches simulées, Entrée comprise). Ne l'utilise pas en course en ligne tant que Studio 397 n'a pas confirmé qu'elle est acceptée.":
+        "Automatic sending into the chat is on (simulated keys, Enter included). Do not use it in online races until Studio 397 has confirmed it is accepted.",
+    "Écriture dans le chat activée : VoiceRace tape le texte, tu valides avec Entrée. Ce sont des touches simulées : teste hors ligne, et pas en course en ligne tant que Studio 397 n'a pas confirmé qu'elles sont acceptées.":
+        "Typing into the chat is on: VoiceRace types the text and you confirm with Enter. These are simulated keys: test offline, and not in online races until Studio 397 has confirmed they are accepted.",
     "chargement du modèle": "loading the model", "écoute": "listening", "traduction": "translating",
     "texte copié": "text copied", "erreur": "error",
     # --- RaceControl ---
@@ -10603,7 +10607,8 @@ class VoicePage(QWidget):
             tr("04 — voix"), "VoiceRace",
             tr("Tu parles en français ou en anglais, VoiceRace écrit le texte en anglais et le "
                "met dans le presse-papiers : tu colles (Ctrl+V) dans le chat du jeu et tu valides "
-               "toi-même. Rien n'est envoyé tout seul. Tout reste sur ton PC.")))
+               "toi-même. Rien n'est envoyé tout seul. Tout reste sur ton PC. Si Ctrl+V ne colle "
+               "pas en piste : « Outils » puis 7 fait taper le texte dans le chat à ta place.")))
         box, bl = section("État")
         row = QHBoxLayout()
         row.setSpacing(10)
@@ -10727,9 +10732,20 @@ class VoicePage(QWidget):
         else:
             self.cfg_label.setText("—")
         if cfg.get("auto_type"):
-            self.warn.setText(tr("La frappe automatique est activée dans config.json. Ne l'utilise "
-                                 "pas en course en ligne tant que Studio 397 n'a pas confirmé "
-                                 "qu'elle est acceptée : le plus sûr est de coller toi-même."))
+            key = str(cfg.get("chat_key") or "").strip()
+            if not key:
+                text = tr("L'écriture dans le chat est activée mais la touche du chat n'est pas "
+                          "définie : « Outils » puis 7. Rien n'est tapé tant qu'elle manque.")
+            elif cfg.get("auto_send"):
+                text = tr("L'envoi automatique dans le chat est activé (touches simulées, Entrée "
+                          "comprise). Ne l'utilise pas en course en ligne tant que Studio 397 n'a "
+                          "pas confirmé qu'elle est acceptée.")
+            else:
+                text = tr("Écriture dans le chat activée : VoiceRace tape le texte, tu valides avec "
+                          "Entrée. Ce sont des touches simulées : teste hors ligne, et pas en "
+                          "course en ligne tant que Studio 397 n'a pas confirmé qu'elles sont "
+                          "acceptées.")
+            self.warn.setText(text)
             self.warn.show()
         else:
             self.warn.hide()

@@ -65,7 +65,7 @@ Si la connexion échoue : ouvre OpenRGB, onglet **SDK Server**, clique sur **Sta
 - **SpaceRace** (thème noir et violet, Ctrl+2) : tout le simracing.
   - **Session** : « Tout lancer » démarre dans l'ordre le casque sans fil (Virtual Desktop Streamer), VNM SimCenter (pour le retour de force), GoFast, VoiceRace, puis Le Mans Ultimate par Steam. Chaque logiciel se coche, se déplace, se règle (⚙) ; OpenKneeboard, Voicemeeter, OBS et SimHub sont proposés, et tu peux ajouter un programme de ton choix. Les logiciels sont trouvés tout seuls ; sinon, ⚙ puis **Parcourir…**. Pour le mode VR / OpenXR, règle les options de lancement du jeu dans Steam : elles sont reprises telles quelles. Ce sont de simples lancements : rien n'est lu ni modifié dans le jeu.
   - **Rubans du rig** et **Lumières de course** : comme avant.
-  - **VoiceRace** : dictée vocale FR/EN vers un texte anglais, copié dans le presse-papiers (tu colles toi-même dans le chat). Installation et outils depuis la page ; l'installeur est dans `assets/voicerace/`.
+  - **VoiceRace** : dictée vocale FR/EN vers un texte anglais, copié dans le presse-papiers (tu colles toi-même dans le chat). Installation et outils depuis la page ; l'installeur est dans `assets/voicerace/`. Option (désactivée par défaut) : « Outils » puis 7 fait taper le texte dans le chat du jeu à ta place, tu valides avec Entrée ; ce sont des touches simulées, à tester hors ligne et à éviter en course en ligne tant que Studio 397 ne l'a pas confirmé.
   - **RaceControl** : le site officiel dans l'appli (zoom, adresse, plein espace, fenêtre séparée).
 - Le nom du second onglet se change dans `config.json` (clé `sim_tab_name`).
 - F5 et Ctrl+P (redétecter, profils) ne fonctionnent que sur l'onglet Luminescent.

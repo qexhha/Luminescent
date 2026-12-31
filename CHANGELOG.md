@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 2.8.1
+- **VoiceRace 1.2.0 : écriture dans le chat de LMU.** Quand Ctrl+V ne colle pas en piste, « Outils » puis **7** détecte la touche qui ouvre le chat dans LMU (tu appuies dessus une fois) et active l'écriture : après la dictée, VoiceRace appuie sur cette touche, tape le texte, et **tu valides avec Entrée**. Le texte reste aussi dans le presse-papiers. « Outils » puis **8** désactive. Réglages dans `config.json` : `auto_type`, `chat_key`, `auto_send` (faux par défaut : n'appuie jamais sur Entrée), `type_method` (`scancode` par défaut, valable avec les claviers AZERTY, ou `unicode`), `chat_open_delay`.
+- Sécurités : sans touche du chat définie, rien n'est tapé (les lettres iraient aux commandes du jeu) ; la fenêtre active doit être Le Mans Ultimate ; échec ou refus = le texte est quand même copié.
+- ⚠ Ce sont des touches simulées. Teste d'abord hors ligne ; pas en course en ligne tant que Studio 397 n'a pas confirmé que c'est accepté. Désactivée par défaut. Pour l'installer : page VoiceRace > « Installer / mettre à jour », puis « Outils » > 7.
+- La page VoiceRace affiche un avertissement adapté quand l'écriture dans le chat est activée.
+
 ## 2.8.0
 - **Deux onglets** en haut de la fenêtre (Ctrl+1 / Ctrl+2) : **Luminescent**, ouvert par défaut, ne garde que l'éclairage du PC et l'écran LCD de la carte graphique ; **SpaceRace** regroupe tout le simracing.
 - **Deux ambiances** : Luminescent passe en clair (perle bleutée, accent azur et turquoise) ; SpaceRace garde exactement l'ambiance noire et violette d'avant. Le fond, la barre de titre et les boîtes de dialogue suivent l'onglet affiché.
