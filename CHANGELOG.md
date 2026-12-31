@@ -1,5 +1,13 @@
 # Historique des versions
 
+## 2.9.0
+- **Refonte visuelle.** Plus de logo, de nom ni de version en haut à gauche : les deux apps, **Luminescent** et **SpaceRace**, y tiennent la place. La version reste en bas du menu (« Mettre à jour »).
+- **Fond translucide, plus sombre pour Luminescent**, avec la **même opacité** sur les deux apps (88 % par défaut, réglable dans Réglages > Apparence). Changer d'app se fait en **fondu** (le fond change de teinte, l'ancien écran s'efface) ; coupé avec « Fond animé » désactivé. Le fond de Luminescent est moins clair et ses textes secondaires un peu plus sombres pour rester lisibles.
+- **Boutons sans contour** partout (Arrêter, Tout éteindre, Live, effets, préréglages, FR/EN, onglets, champs de saisie, interrupteurs) : fonds doux qui s'éclairent au survol, une teinte pleine pour la sélection. Les cartes ont un liseré plus discret.
+- **Cases vides corrigées** (Session et RaceControl) : les petits boutons ▲ ▼ ⚙, − +, ◀ ▶ ⟳ ⌂ ↗ ⧉ ⤢ s'affichaient vides parce que leurs marges laissaient 2 px à l'icône. Ils ont maintenant des **icônes dessinées** (flèches, engrenage, recharger/arrêter, maison, zoom, fenêtre séparée, plein espace), avec info-bulle, qui ne dépendent plus d'aucune police.
+- **Réglages refaits** : rubriques en cartes (OpenRGB, Apparence, Comportement, Performances, Mises à jour), un interrupteur par option avec son explication, champs sans contour, fenêtre défilante, boutons Annuler et Enregistrer en bas. Les options et leurs clés de configuration sont inchangées.
+- Au premier lancement de cette version, l'opacité du fond passe à 88 % (une seule fois) ; tu peux la changer dans Réglages > Apparence.
+
 ## 2.8.1
 - **VoiceRace 1.2.0 : écriture dans le chat de LMU.** Quand Ctrl+V ne colle pas en piste, « Outils » puis **7** détecte la touche qui ouvre le chat dans LMU (tu appuies dessus une fois) et active l'écriture : après la dictée, VoiceRace appuie sur cette touche, tape le texte, et **tu valides avec Entrée**. Le texte reste aussi dans le presse-papiers. « Outils » puis **8** désactive. Réglages dans `config.json` : `auto_type`, `chat_key`, `auto_send` (faux par défaut : n'appuie jamais sur Entrée), `type_method` (`scancode` par défaut, valable avec les claviers AZERTY, ou `unicode`), `chat_open_delay`.
 - Sécurités : sans touche du chat définie, rien n'est tapé (les lettres iraient aux commandes du jeu) ; la fenêtre active doit être Le Mans Ultimate ; échec ou refus = le texte est quand même copié.
