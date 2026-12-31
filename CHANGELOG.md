@@ -1,5 +1,16 @@
 # Historique des versions
 
+## 2.10.0
+- **Orbit** : nouvel onglet en premier (Ctrl+0) qui remplace le fond quadrillé par un ciel étoilé. **ORBIT** au centre dans un lettrage tracé aux coupes à 45°, et tes apps qui gravitent autour. Clic sur une app = l'ouvrir ; **+ Ajouter une app** (nom + programme, raccourci ou lien) en ajoute une de plus, qui prend sa place sur les anneaux (clic droit pour la retirer). Au survol, une phrase décrit l'app.
+- **Phrase d'accroche** sous ORBIT, en anglais (« Your apps, in orbit ») : un clic dessus ouvre un champ pour la changer (Entrée valide, Échap annule, vide = phrase d'origine).
+- **App sélectionnée** : la dernière app ouverte a un halo qui respire, un anneau en pointillés qui tourne et une petite lune. Dans la barre du haut, l'onglet choisi a lui aussi un halo et un liseré lumineux, dans la couleur de son app.
+- **Logo SpaceRace** : monogramme SR violet (celui de la base du volant), coupes à 45°, penché de 10°, avec une **voiture GT3** vue de dessus qui fait le tour des lettres dans le rond d'Orbit.
+- **Fond cosmos** partout : étoiles fixes, quelques-unes qui scintillent doucement (4 images/s, fenêtre active seulement), étoile filante rare sur Orbit. Il suit l'option « Fond animé ».
+- **Luminescent passe en « nuit »** (bleu très sombre, azur et turquoise) pour partager le même ciel que SpaceRace. L'ancien thème clair est conservé dans le code (`LUM_THEME`).
+- **Changement d'app plus simple** : plus d'image de l'ancienne app qui s'efface par-dessus. La nouvelle app apparaît en fondu et le fond change de teinte ; **Réglages > Apparence > « Transition douce entre les apps »** le coupe.
+- **L'état d'OpenRGB quitte la barre de titre** : il est maintenant en haut de Réglages > OpenRGB (« État de la connexion »).
+- La fenêtre s'appelle **Orbit** ; le nom des fichiers, la configuration et le dossier de sauvegarde ne changent pas.
+
 ## 2.9.0
 - **Refonte visuelle.** Plus de logo, de nom ni de version en haut à gauche : les deux apps, **Luminescent** et **SpaceRace**, y tiennent la place. La version reste en bas du menu (« Mettre à jour »).
 - **Fond translucide, plus sombre pour Luminescent**, avec la **même opacité** sur les deux apps (88 % par défaut, réglable dans Réglages > Apparence). Changer d'app se fait en **fondu** (le fond change de teinte, l'ancien écran s'efface) ; coupé avec « Fond animé » désactivé. Le fond de Luminescent est moins clair et ses textes secondaires un peu plus sombres pour rester lisibles.

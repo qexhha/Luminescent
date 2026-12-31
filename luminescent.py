@@ -202,8 +202,8 @@ DEFAULT_ACCENT = PERI
 
 # --------------------------------------------------------------------------
 # Thèmes : SpaceRace garde la palette d'origine (verre noir, violet) ; l'onglet Luminescent
-# est clair. Les couleurs de l'interface passent par uc()/uq()/uh() : avec le thème
-# d'origine elles sont renvoyées telles quelles, avec le thème clair elles sont traduites.
+# est « nuit » (azur et turquoise). Les couleurs de l'interface passent par uc()/uq()/uh() :
+# avec le thème d'origine elles sont renvoyées telles quelles, avec les autres elles sont traduites.
 # Les couleurs de LED (aperçus, pastilles, profils) ne passent jamais par là.
 # --------------------------------------------------------------------------
 class Theme:
@@ -286,9 +286,32 @@ LIGHT_THEME = Theme("luminescent", False, dict(
     },
     bg=(216, 224, 238), accent_text="#FFFFFF")
 
+# Nuit : l'onglet Luminescent sur le même fond cosmos que le reste, accents azur et turquoise.
+# (Pour revenir à l'ancien onglet clair : LUM_THEME = LIGHT_THEME.)
+NIGHT_THEME = Theme("luminescent-nuit", True, dict(
+    text=TEXT, muted=MUTED, teal="#7FB6FF", peri="#6EA8FF", lav="#4FD6C2", ok=OK, err=ERR,
+    warn=WARN, hairline="#2A3350"),
+    rgbmap={
+        (195, 160, 245): ((110, 168, 255), 1.0),   # lavande -> azur
+        (231, 154, 211): ((64, 208, 190), 1.0),    # rose -> turquoise
+        (120, 100, 235): ((70, 130, 235), 1.0),    # lueur du coin -> bleu
+        (9, 9, 14): ((8, 12, 24), 1.0),            # cartes, un peu plus bleutées
+        (6, 6, 9): ((5, 8, 16), 1.0),
+        (14, 20, 24): ((10, 16, 28), 1.0),
+        (8, 8, 12): ((7, 10, 20), 1.0),
+        (12, 12, 18): ((10, 14, 26), 1.0),
+    },
+    hexmap={
+        "#C3A0F5": "#7FB6FF", "#A98CF5": "#6EA8FF", "#E79AD3": "#4FD6C2",
+        "#D4B8F8": "#A9CEFF", "#E6D3FF": "#D6E7FF", "#AB86EA": "#4F86E8", "#160B22": "#07101F",
+        "#0C0C12": "#080C18", "#111118": "#0A1020", "#08080C": "#070A14", "#3A3550": "#2A3350",
+    },
+    bg=(7, 10, 20), accent_text="#07101F")
+LUM_THEME = NIGHT_THEME
+
 THEME = SPACERACE_THEME
 GLASS_DEFAULT_OPACITY = 88      # % d'opacité du fond par défaut (réglable dans Réglages)
-TAB_FADE_MS = 280               # durée du fondu entre Luminescent et SpaceRace
+TAB_FADE_MS = 240               # durée du fondu de teinte du fond entre deux apps
 
 
 def uc(r, g, b, a=255) -> QColor:
@@ -319,7 +342,7 @@ def set_theme(t: Theme) -> Theme:
 
 
 class theme_scope:
-    """with theme_scope(LIGHT_THEME): ... construit des widgets avec ce thème, puis revient au précédent."""
+    """with theme_scope(LUM_THEME): ... construit des widgets avec ce thème, puis revient au précédent."""
 
     def __init__(self, t: Theme):
         self.t = t
@@ -673,7 +696,22 @@ EN.update({
     "Identique pour Luminescent et SpaceRace. Plus c'est transparent, plus on voit le bureau flouté.": 'Same for Luminescent and SpaceRace. The more transparent, the more of the blurred desktop shows.',
     'Halo lumineux qui suit le curseur': 'Glow that follows the cursor',
     'Fond animé': 'Animated background',
-    'Lueurs, particules, liseré et fondu entre les apps.': 'Glows, particles, edge line and fade between apps.',
+    'Étoiles qui scintillent, orbites, lueurs et liseré.': 'Twinkling stars, orbits, glows and edge line.',
+    'Transition douce entre les apps': 'Smooth transition between apps',
+    "Un court fondu quand tu passes d'une app à l'autre.": 'A short fade when you switch from one app to another.',
+    'État de la connexion': 'Connection status',
+    "Ajouter une app à Orbit": 'Add an app to Orbit',
+    'Programme (.exe), raccourci ou lien https://…': 'Program (.exe), shortcut or https:// link',
+    'Programme ou lien': 'Program or link',
+    'Il faut un nom et un programme ou un lien.': 'A name and a program or link are required.',
+    'Choisir un programme': 'Choose a program',
+    '+ Ajouter une app': '+ Add an app',
+    'Clique pour modifier la phrase': 'Click to edit the tagline',
+    "Retirer d'Orbit": 'Remove from Orbit',
+    'LEDs, écrans, effets': 'LEDs, screens, effects',
+    'Simracing : rig, course, dictée': 'Sim racing: rig, race, dictation',
+    "Impossible d'ouvrir": "Couldn't open",
+    'Orbit est plein.': 'Orbit is full.',
     'Fermer dans la zone de notification': 'Close to the notification area',
     "Au lieu de quitter l'appli.": 'Instead of quitting the app.',
     'Lancer avec Windows': 'Start with Windows',
@@ -2939,6 +2977,9 @@ class StatusPill(QFrame):
         lay.addWidget(self.dot)
         lay.addWidget(self.label)
         self.setMaximumWidth(420)
+        self.raw = ""               # dernier texte reçu, tel quel
+        self.state = "wait"
+        self.mirror = None          # autre pastille tenue à jour (celle des Réglages)
 
     def setText(self, text: str, state: str | None = None):
         if state is None:
@@ -2947,8 +2988,14 @@ class StatusPill(QFrame):
                      else "ok" if low.startswith(("openrgb ·", "connecté à", "connected to"))
                      else "wait")
         self.dot.set_state(state)
+        self.state, self.raw = state, text
         self.label.setText(text.upper())
         self.setToolTip(text)
+        if self.mirror is not None:
+            try:
+                self.mirror.setText(text, state)
+            except RuntimeError:        # pastille déjà détruite côté Qt
+                self.mirror = None
 
     def text(self) -> str:
         return self.label.text()
@@ -7084,6 +7131,9 @@ class SettingsDialog(QDialog):
         pl.addWidget(self.path, 1)
         pl.addWidget(browse)
         self.auto = switch(win.cfg["auto_launch"])
+        self.conn_pill = StatusPill()       # l'état d'OpenRGB, qui n'est plus dans la barre de titre
+        self.conn_pill.setText(win.conn_label.raw or tr("Connexion…"), win.conn_label.state)
+        win.conn_label.mirror = self.conn_pill
         self.export_dir = QLineEdit(win.cfg["lcd_export_dir"])
         self.repo = QLineEdit(win.cfg["update_repo"])
         self.repo.setPlaceholderText("ton-pseudo/luminescent")
@@ -7095,6 +7145,7 @@ class SettingsDialog(QDialog):
         self.opacity.valueChanged.connect(self._preview_opacity)
         self.cursor_box = switch(win.cfg.data.get("cursor_fx", True))
         self.anim_box = switch(win.cfg.data.get("animations", True))
+        self.tabfx_box = switch(win.cfg.data.get("tab_fx", True))
         self.tray_box = switch(win.cfg.data.get("tray", True))
         self.autostart_box = switch(STARTUP_LINK.exists())
         self.off_box = switch(win.cfg.data.get("off_on_shutdown", True))
@@ -7130,6 +7181,7 @@ class SettingsDialog(QDialog):
             lay.addWidget(box)
 
         card("OpenRGB", [
+            setting_row("État de la connexion", self.conn_pill),
             setting_row("OpenRGB.exe", prow, stacked=True),
             setting_row("Lancer OpenRGB en arrière-plan", self.auto,
                         "S'il n'est pas déjà ouvert."),
@@ -7143,7 +7195,9 @@ class SettingsDialog(QDialog):
                         stacked=True),
             setting_row("Halo lumineux qui suit le curseur", self.cursor_box),
             setting_row("Fond animé", self.anim_box,
-                        "Lueurs, particules, liseré et fondu entre les apps.")])
+                        "Étoiles qui scintillent, orbites, lueurs et liseré."),
+            setting_row("Transition douce entre les apps", self.tabfx_box,
+                        "Un court fondu quand tu passes d'une app à l'autre.")])
         card("Comportement", [
             setting_row("Fermer dans la zone de notification", self.tray_box,
                         "Au lieu de quitter l'appli."),
@@ -7223,6 +7277,7 @@ class SettingsDialog(QDialog):
             "glass": self.glass_box.isChecked(),
             "glass_opacity": self.opacity.value(),
             "animations": self.anim_box.isChecked(),
+            "tab_fx": self.tabfx_box.isChecked(),
             "cursor_fx": self.cursor_box.isChecked(),
             "tray": self.tray_box.isChecked(),
             "off_on_shutdown": self.off_box.isChecked(),
@@ -7234,6 +7289,10 @@ class SettingsDialog(QDialog):
         })
         cfg.save()
         self.accept()
+
+    def done(self, r):
+        self.win.conn_label.mirror = None
+        super().done(r)
 
 
 # --------------------------------------------------------------------------
@@ -10331,31 +10390,873 @@ def enable_glass(hwnd: int) -> bool:
         return False
 
 
+# --------------------------------------------------------------------------
+# Orbit : le hub (cosmos, nom au centre, apps en orbite) et ses logos dessinés en vectoriel
+# --------------------------------------------------------------------------
+ORBIT_NAME = "Orbit"
+ORBIT_TILT = math.radians(-11.0)        # inclinaison du système d'orbites
+ORBIT_Q = 0.44                          # aplatissement des ellipses (ry / rx)
+ORBIT_PERIODS = (64.0, 96.0, 140.0)     # secondes par tour, de l'anneau intérieur à l'extérieur
+ORBIT_RINGS = (0.56, 0.79, 1.0)         # rayons des anneaux, en part du plus grand
+ORBIT_MAX_APPS = 10
+ORBIT_PALETTE = ((120, 140, 255), (90, 220, 150), (240, 190, 90), (110, 170, 220),
+                 (231, 120, 190), (150, 150, 170))        # couleurs des apps ajoutées
+TAB_ACCENTS = {0: (110, 168, 255), 1: (167, 108, 240), 2: (200, 184, 255)}   # Luminescent, SpaceRace, Orbit
+ORBIT_TAGLINE = "Your apps, in orbit"
+
+
+def orbit_slots(n: int):
+    """(anneau, phase de départ) de chacune des n apps : réparties à tour de rôle sur 1 à 3 anneaux."""
+    rings = max(1, min(3, n))
+    ring_of = [i % rings for i in range(n)]
+    counts = [ring_of.count(k) for k in range(rings)]
+    seen = [0] * rings
+    out = []
+    for k in ring_of:
+        j = seen[k]
+        seen[k] += 1
+        out.append((k, 2 * math.pi * j / counts[k] + 0.55 + 1.9 * k))
+    return out
+
+
+def orbit_geometry(w: float, h: float) -> dict:
+    unit = min(w * 0.46, (h * 0.46) / ORBIT_Q)
+    return {"cx": w / 2, "cy": h * 0.47, "rx": [unit * k for k in ORBIT_RINGS]}
+
+
+def orbit_place(geo: dict, ring: int, ang: float):
+    """Position (x, y) et profondeur (-1 derrière … +1 devant) d'un point d'un anneau."""
+    rx = geo["rx"][ring]
+    u, v = rx * math.cos(ang), rx * ORBIT_Q * math.sin(ang)
+    c, s = math.cos(ORBIT_TILT), math.sin(ORBIT_TILT)
+    return geo["cx"] + u * c - v * s, geo["cy"] + u * s + v * c, math.sin(ang)
+
+
+def orbit_positions(n: int, geo: dict, t: float):
+    """[(x, y, profondeur, anneau)] pour n apps à l'instant t."""
+    out = []
+    for ring, ph in orbit_slots(n):
+        x, y, d = orbit_place(geo, ring, ph + 2 * math.pi * t / ORBIT_PERIODS[ring])
+        out.append((x, y, d, ring))
+    return out
+
+
+def star_field(n: int = 170, seed: int = 7):
+    """Étoiles du fond (positions en part de la fenêtre) :
+    (x, y, rayon, alpha, scintille, phase, vitesse, teinte, croix, vive)."""
+    import random
+    rnd = random.Random(seed)
+    out, live = [], 0
+    for _ in range(n):
+        big, tint = rnd.random(), rnd.random()
+        r = 1.5 if big > 0.94 else 1.0 if big > 0.72 else 0.6
+        a = 0.75 if big > 0.94 else 0.42 if big > 0.72 else 0.24 + rnd.random() * 0.12
+        tw = rnd.random() < 0.34
+        x, y = rnd.random(), rnd.random()
+        ph, sp = rnd.random() * 6.2832, 0.5 + rnd.random() * 1.1
+        col = (255, 255, 255) if tint < 0.72 else (214, 196, 255) if tint < 0.92 else (190, 214, 255)
+        vive = tw and live < 12                  # seules ces étoiles bougent sur les pages ordinaires
+        live += 1 if vive else 0
+        out.append((x, y, r, a, tw, ph, sp, col, big > 0.94, vive))
+    return out
+
+
+STARS = star_field()
+
+
+def star_alpha(s, t: float, animate: bool = True, all_tw: bool = False) -> float:
+    a = s[3]
+    if animate and s[4] and (all_tw or s[9]):
+        a *= 0.62 + 0.38 * math.sin(t * s[6] + s[5])
+    return a
+
+
+def draw_stars(qp, er, w: float, h: float, col, t: float = 0.0, animate: bool = False,
+               all_tw: bool = False):
+    """Étoiles du fond, seulement celles qui tombent dans la zone à redessiner (er)."""
+    qp.setPen(Qt.NoPen)
+    for s in STARS:
+        x, y = s[0] * w, s[1] * h
+        if x < er.left() - 7 or x > er.right() + 7 or y < er.top() - 7 or y > er.bottom() + 7:
+            continue
+        a = star_alpha(s, t, animate, all_tw)
+        qp.setBrush(col(*s[7], int(255 * a)))
+        qp.drawEllipse(QPointF(x, y), s[2], s[2])
+        if s[8]:                                  # les plus brillantes ont une petite croix
+            qp.setPen(QPen(col(*s[7], int(255 * a * 0.45)), 0.8))
+            qp.drawLine(QPointF(x - 5, y), QPointF(x + 5, y))
+            qp.drawLine(QPointF(x, y - 5), QPointF(x, y + 5))
+            qp.setPen(Qt.NoPen)
+
+
+SHOOT_EVERY, SHOOT_DUR = 21.0, 1.15
+
+
+def shooting_star(w: float, h: float, t: float):
+    """None, ou (x, y, avancement 0..1) de la tête d'une étoile filante (rare, sur la page Orbit)."""
+    ph = (t % SHOOT_EVERY) / SHOOT_DUR
+    if ph >= 1.0:
+        return None
+    n = int(t // SHOOT_EVERY)
+    x0 = w * (0.18 + 0.5 * ((n * 0.37) % 1.0))
+    return x0 + 150 * ph + 20, h * 0.10 + 60 * ph + 8, ph
+
+
+WORD_SHEAR = math.tan(math.radians(10.0))     # inclinaison commune au monogramme et au lettrage
+
+# --- monogramme SpaceRace : lignes droites et coupes à 45°, penché de 10° (carré de 200) ---
+SR_PATHS = (
+    ((82, 36), (44, 36), (26, 54), (26, 82), (44, 100), (84, 100), (102, 118), (102, 146),
+     (84, 164), (26, 164)),
+    ((102, 118), (102, 36), (136, 36), (154, 54), (154, 82), (136, 100), (102, 100)),
+    ((124, 100), (158, 164)),
+)
+SR_WIDTH = 18.0
+SR_CAR_SPEED = 62.0                     # unités du monogramme par seconde
+SR_ICON_SCALE = 0.72                    # taille du monogramme dans son rond (1 = plein)
+SR_ICON_DASHES = True                   # fins traits en pointillé au centre des lettres
+
+
+def sr_sheared(p):
+    return [(x + (100 - y) * WORD_SHEAR, y) for x, y in p]
+
+
+def _plen(p) -> float:
+    return sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(p, p[1:]))
+
+
+def lap_schedule(paths=SR_PATHS, v: float = SR_CAR_SPEED):
+    """Tour de piste de la voiture : ([(chemin, début, fin)], durée totale en secondes)."""
+    out, t = [], 0.4
+    for p in paths:
+        d = _plen(p) / v
+        out.append((p, t, t + d))
+        t += d + 0.45
+    return out, t + 1.0
+
+
+SR_LAP, SR_LAP_T = lap_schedule()
+
+
+def car_state(t: float, lap=None, total=None):
+    """(x, y, cap en radians, opacité) de la voiture à l'instant t dans le repère non incliné, ou None."""
+    lap = SR_LAP if lap is None else lap
+    total = SR_LAP_T if total is None else total
+    tt = t % total
+    for p, s, e in lap:
+        if tt < s or tt > e:
+            continue
+        d = (tt - s) / (e - s) * _plen(p)
+        for a, b in zip(p, p[1:]):
+            seg = math.hypot(b[0] - a[0], b[1] - a[1])
+            if d <= seg:
+                f = d / seg if seg else 0.0
+                return (a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f,
+                        math.atan2(b[1] - a[1], b[0] - a[0]),
+                        max(0.0, min(1.0, (tt - s) / 0.22, (e - tt) / 0.22)))
+            d -= seg
+    return None
+
+
+# --- silhouette GT3 vue de dessus (nez vers +x, ~32 de long), générique : aucune marque ---
+# Les contours sont des polygones de contrôle lissés : la courbe part du milieu de chaque côté et
+# prend chaque sommet comme point de contrôle.
+CAR_BODY_HALF = ((15.8, 0.0), (15.2, 3.2), (12.8, 5.8), (10.2, 7.4), (6.8, 7.0), (4.0, 5.5),
+                 (1.0, 5.2), (-2.0, 5.9), (-4.8, 8.1), (-8.6, 8.3), (-12.2, 7.5), (-14.4, 5.3),
+                 (-15.0, 0.0))                       # moitié droite, du nez à la queue
+CAR_GLASS_HALF = ((6.3, 0.0), (5.2, 3.3), (1.0, 3.9), (-3.0, 3.8), (-5.6, 2.8), (-6.4, 0.0))
+CAR_ROOF_HALF = ((4.1, 0.0), (3.1, 2.4), (0.0, 2.7), (-3.4, 2.4), (-4.4, 0.0))
+CAR_DECK_HALF = ((-6.2, 0.0), (-6.2, 3.2), (-12.6, 3.9), (-12.8, 0.0))     # capot moteur
+CAR_WHEELS = ((9.3, 6.9, 4.8, 2.4), (9.3, -6.9, 4.8, 2.4),                  # x, y, long., larg.
+              (-8.2, 7.6, 5.6, 3.2), (-8.2, -7.6, 5.6, 3.2))
+CAR_WING = (-16.6, -14.1, 8.2)           # x arrière, x avant, demi-envergure
+CAR_MOUNT = (-14.2, -12.6, 3.3)          # patins de l'aileron : x0, x1, |y|
+CAR_SPLITTER = (15.0, 16.8, 6.2)         # x0, x1, demi-largeur
+CAR_VENT = (9.2, 12.6, 1.0, 1.8)         # x0, x1, y0, y1 (des deux côtés du capot)
+CAR_MIRROR = (3.0, 5.9, 1.5, 1.0)        # x, |y|, long., larg.
+
+
+def car_outline(half):
+    """Contour fermé complet à partir de la moitié droite (y > 0), du nez vers la queue."""
+    return list(half) + [(x, -y) for x, y in reversed(half[1:-1])]
+
+
+def smooth_path(pts):
+    from PySide6.QtGui import QPainterPath
+    n = len(pts)
+    mid = lambda a, b: QPointF((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+    path = QPainterPath()
+    path.moveTo(mid(pts[-1], pts[0]))
+    for i in range(n):
+        path.quadTo(QPointF(*pts[i]), mid(pts[i], pts[(i + 1) % n]))
+    path.closeSubpath()
+    return path
+
+
+_CAR_PARTS = None
+
+
+def _car_parts():
+    """Formes de la voiture, construites une fois."""
+    global _CAR_PARTS
+    if _CAR_PARTS is None:
+        from PySide6.QtGui import QPolygonF
+        _CAR_PARTS = {
+            "body": smooth_path(car_outline(CAR_BODY_HALF)),
+            "glass": smooth_path(car_outline(CAR_GLASS_HALF)),
+            "roof": smooth_path(car_outline(CAR_ROOF_HALF)),
+            "deck": QPolygonF([QPointF(x, y) for x, y in car_outline(CAR_DECK_HALF)]),
+        }
+    return _CAR_PARTS
+
+
+def draw_car(qp, alpha: float = 1.0, accent=(139, 70, 214)):
+    parts = _car_parts()
+    dark, body = QColor(20, 18, 31), QColor(230, 218, 255)
+    qp.save()
+    qp.setOpacity(qp.opacity() * alpha)
+    qp.setPen(Qt.NoPen)
+    qp.setBrush(QColor(7, 7, 12))
+    for cx, cy, ln, wd in CAR_WHEELS:
+        qp.drawRoundedRect(QRectF(cx - ln / 2, cy - wd / 2, ln, wd), 0.6, 0.6)
+    xb, xf, hw = CAR_WING
+    qp.setBrush(dark)
+    for s in (1, -1):
+        qp.drawRect(QRectF(CAR_MOUNT[0], s * CAR_MOUNT[2] - 0.4, CAR_MOUNT[1] - CAR_MOUNT[0], 0.8))
+    qp.setBrush(QColor(*accent))
+    qp.drawRect(QRectF(xb, -hw, xf - xb, 2 * hw))
+    qp.setBrush(dark)
+    for s in (1, -1):
+        qp.drawRect(QRectF(xb - 0.4, s * hw - 0.5, xf - xb + 0.8, 1.0))
+    sx0, sx1, sh = CAR_SPLITTER
+    qp.drawRoundedRect(QRectF(sx0, -sh, sx1 - sx0, 2 * sh), 0.4, 0.4)
+    qp.setBrush(body)
+    qp.drawPath(parts["body"])
+    qp.setBrush(QColor(199, 180, 240))
+    qp.drawPolygon(parts["deck"])
+    qp.setBrush(QColor(42, 36, 64))
+    x0, x1, y0, y1 = CAR_VENT
+    for s in (1, -1):
+        qp.drawRect(QRectF(x0, min(s * y0, s * y1), x1 - x0, abs(y1 - y0)))
+    qp.setBrush(dark)
+    qp.drawPath(parts["glass"])
+    qp.setBrush(body)
+    qp.drawPath(parts["roof"])
+    qp.setBrush(QColor(*accent))
+    qp.drawRect(QRectF(-14.6, -0.55, 29.6, 1.1))
+    mx, my, ml, mw = CAR_MIRROR
+    for s in (1, -1):
+        qp.setBrush(body)
+        qp.drawRect(QRectF(mx - ml / 2, s * my - mw / 2, ml, mw))
+        qp.setBrush(QColor(255, 255, 255))
+        qp.drawEllipse(QPointF(13.4, s * 3.3), 1.2, 0.6)
+        qp.setBrush(QColor(255, 90, 120))
+        qp.drawRect(QRectF(-14.6, s * 4.2 - 0.7, 0.8, 1.4))
+    qp.restore()
+
+
+def draw_sr_mark(qp, cx: float, cy: float, scale: float, t: float = 0.0, animate: bool = False,
+                 dashes: bool = False):
+    """Monogramme SR, violet de la base. Option : la voiture GT3 qui roule sur les lettres."""
+    from PySide6.QtGui import QPainterPath
+    qp.save()
+    qp.translate(cx, cy)
+    qp.scale(scale, scale)
+    qp.translate(-90.0, -100.0)
+    g = QLinearGradient(20.0, 30.0, 170.0, 170.0)
+    g.setColorAt(0, QColor(176, 125, 244))
+    g.setColorAt(1, QColor(107, 47, 186))
+    pen = QPen(QBrush(g), SR_WIDTH, Qt.SolidLine, Qt.FlatCap, Qt.MiterJoin)
+    pen.setMiterLimit(4)
+    dpen = QPen(QColor(12, 12, 18, 140), 2.3, Qt.CustomDashLine)
+    dpen.setDashPattern([5.0 / 2.3, 8.5 / 2.3])
+    dpen.setJoinStyle(Qt.MiterJoin)
+    qp.setBrush(Qt.NoBrush)
+    for p in SR_PATHS:
+        pts = sr_sheared(p)
+        path = QPainterPath()
+        path.moveTo(QPointF(*pts[0]))
+        for x, y in pts[1:]:
+            path.lineTo(QPointF(x, y))
+        qp.setPen(pen)
+        qp.drawPath(path)
+        if dashes:
+            qp.setPen(dpen)
+            qp.drawPath(path)
+    if animate:
+        car = car_state(t)
+        if car is not None:
+            x, y, ang, a = car
+            qp.translate(x + (100 - y) * WORD_SHEAR, y)
+            qp.rotate(math.degrees(math.atan2(math.sin(ang), math.cos(ang) - WORD_SHEAR * math.sin(ang))))
+            qp.scale(0.9, 0.9)
+            draw_car(qp, a)
+    qp.restore()
+
+
+def draw_lum_mark(qp, cx: float, cy: float, scale: float):
+    """Le « L » de Luminescent : un ruban qui tourne, et son point."""
+    from PySide6.QtGui import QPainterPath
+    qp.save()
+    qp.translate(cx, cy)
+    qp.scale(scale, scale)
+    qp.translate(-68.0, -64.0)
+    g = QLinearGradient(32.0, 112.0, 104.0, 16.0)
+    g.setColorAt(0.0, QColor("#8FE3DA"))
+    g.setColorAt(0.55, QColor("#7F8BEA"))
+    g.setColorAt(1.0, QColor("#C3A6F0"))
+    path = QPainterPath()
+    path.moveTo(40.0, 24.0)
+    path.lineTo(40.0, 88.0)
+    path.quadTo(40.0, 104.0, 56.0, 104.0)
+    path.lineTo(96.0, 104.0)
+    qp.setBrush(Qt.NoBrush)
+    qp.setPen(QPen(QBrush(g), 16.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    qp.drawPath(path)
+    qp.setPen(Qt.NoPen)
+    qp.setBrush(QBrush(g))
+    qp.drawEllipse(QPointF(92.0, 40.0), 10.0, 10.0)
+    qp.restore()
+
+
+# --- lettrage tracé d'Orbit : mêmes coupes à 45° que le monogramme (cases de 6 x 10) ---
+def _g(*strokes):
+    return tuple(strokes)
+
+
+GLYPHS = {
+    "O": _g((((1.5, 0), (4.5, 0), (6, 1.5), (6, 8.5), (4.5, 10), (1.5, 10), (0, 8.5), (0, 1.5)), True)),
+    "R": _g((((0, 10), (0, 0), (4.5, 0), (6, 1.5), (6, 3.5), (4.5, 5), (0, 5)), False),
+            (((3, 5), (6, 10)), False)),
+    "B": _g((((0, 10), (0, 0), (4.5, 0), (6, 1.5), (6, 3.5), (4.5, 5), (0, 5)), False),
+            (((4.5, 5), (6, 6.5), (6, 8.5), (4.5, 10), (0, 10)), False)),
+    "I": _g((((0, 0), (0, 10)), False)),
+    "T": _g((((0, 0), (6, 0)), False), (((3, 0), (3, 10)), False)),
+    "S": _g((((6, 0), (1.5, 0), (0, 1.5), (0, 3.5), (1.5, 5), (4.5, 5), (6, 6.5), (6, 8.5),
+              (4.5, 10), (0, 10)), False)),
+    "P": _g((((0, 10), (0, 0), (4.5, 0), (6, 1.5), (6, 3.5), (4.5, 5), (0, 5)), False)),
+    "A": _g((((0, 10), (0, 2), (2, 0), (4, 0), (6, 2), (6, 10)), False), (((0, 6), (6, 6)), False)),
+    "C": _g((((6, 0), (1.5, 0), (0, 1.5), (0, 8.5), (1.5, 10), (6, 10)), False)),
+    "E": _g((((6, 0), (0, 0), (0, 10), (6, 10)), False), (((0, 5), (4.5, 5)), False)),
+    "L": _g((((0, 0), (0, 10), (6, 10)), False)),
+    "U": _g((((0, 0), (0, 8.5), (1.5, 10), (4.5, 10), (6, 8.5), (6, 0)), False)),
+    "M": _g((((0, 10), (0, 0), (3, 4), (6, 0), (6, 10)), False)),
+    "N": _g((((0, 10), (0, 0), (6, 10), (6, 0)), False)),
+}
+GLYPH_ADV = {"I": 0.0}                    # « I » n'est qu'un trait ; les autres lettres font 6
+GLYPH_GAP = 4.2
+
+
+def word_width(text: str, gap: float = GLYPH_GAP) -> float:
+    """Largeur du mot en cases (hauteur 10), inclinaison comprise."""
+    ch = [c for c in text.upper() if c in GLYPHS]
+    return sum(GLYPH_ADV.get(c, 6.0) + gap for c in ch) - gap + 10 * WORD_SHEAR if ch else 0.0
+
+
+def draw_word(qp, text: str, cx: float, cy: float, h: float, brush, glow=None,
+              gap: float = GLYPH_GAP):
+    """Mot en lettres tracées, centré sur (cx, cy), de hauteur h. glow = (r, g, b) pour un halo."""
+    from PySide6.QtGui import QPainterPath
+    s = h / 10.0
+    x = cx - word_width(text, gap) * s / 2
+    paths = []
+    for ch in text.upper():
+        if ch not in GLYPHS:
+            continue
+        for pts, closed in GLYPHS[ch]:
+            path = QPainterPath()
+            for i, (px, py) in enumerate(pts):
+                X, Y = x + (px + (10 - py) * WORD_SHEAR) * s, cy - h / 2 + py * s
+                if i == 0:
+                    path.moveTo(X, Y)
+                else:
+                    path.lineTo(X, Y)
+            if closed:
+                path.closeSubpath()
+            paths.append(path)
+        x += (GLYPH_ADV.get(ch, 6.0) + gap) * s
+    qp.save()
+    qp.setBrush(Qt.NoBrush)
+    if glow is not None:                      # halo : trois passes de plus en plus larges et diffuses
+        for extra, a in ((16.0, 22), (9.0, 38), (4.0, 60)):
+            qp.setPen(QPen(QColor(*glow, a), 1.9 * s + extra, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            for p in paths:
+                qp.drawPath(p)
+    pen = QPen(brush, 1.9 * s, Qt.SolidLine, Qt.FlatCap, Qt.MiterJoin)
+    pen.setMiterLimit(4)
+    qp.setPen(pen)
+    for p in paths:
+        qp.drawPath(p)
+    qp.restore()
+
+
+def gt_font(px: float, weight=QFont.Weight.DemiBold, spacing: float = 2.0) -> QFont:
+    """Police des libellés d'Orbit : Bahnschrift (la DIN de Windows), à défaut Segoe UI."""
+    f = QFont("Bahnschrift")
+    f.setFamilies(["Bahnschrift", "Segoe UI Semibold", "Segoe UI"])
+    f.setPixelSize(int(round(px)))
+    f.setWeight(weight)
+    f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, spacing)
+    return f
+
+
+def launch_target(target: str) -> bool:
+    """Ouvre un programme, un raccourci ou un lien web avec les moyens du système."""
+    t = (target or "").strip().strip('"')
+    if not t:
+        return False
+    if t.lower().startswith(("http://", "https://")):
+        return bool(QDesktopServices.openUrl(QUrl(t)))
+    if sys.platform == "win32":
+        os.startfile(t)
+        return True
+    return bool(QDesktopServices.openUrl(QUrl.fromLocalFile(t)))
+
+
+class AppTab(QPushButton):
+    """Onglet d'une app de la barre de titre : l'onglet choisi a un halo qui respire et un
+    liseré lumineux dans la couleur de son app."""
+
+    def __init__(self, text, accent, parent=None):
+        super().__init__(text, parent)
+        self.accent = accent
+        Ambient.get().add(self, lambda w: w.rect() if w.isChecked() else QRect())
+
+    def paintEvent(self, ev):
+        on = self.isChecked()
+        if on:
+            k = (0.7 + 0.3 * math.sin(Ambient.now() * 1.7)) if Ambient.get().enabled else 0.85
+            r = QRectF(self.rect())
+            qp = QPainter(self)
+            qp.setRenderHint(QPainter.Antialiasing)
+            g = QRadialGradient(QPointF(r.center().x(), r.bottom() + r.height() * 0.3), r.width() * 0.62)
+            g.setColorAt(0, QColor(*self.accent, int(125 * k)))
+            g.setColorAt(1, QColor(*self.accent, 0))
+            qp.setPen(Qt.NoPen)
+            qp.setBrush(g)
+            qp.drawRoundedRect(r, 10, 10)
+            qp.end()
+        super().paintEvent(ev)
+        if on:
+            r = QRectF(self.rect())
+            qp = QPainter(self)
+            qp.setRenderHint(QPainter.Antialiasing)
+            ln = QLinearGradient(r.left() + r.width() * 0.2, 0, r.right() - r.width() * 0.2, 0)
+            ln.setColorAt(0, QColor(*self.accent, 0))
+            ln.setColorAt(0.5, QColor(*self.accent, 235))
+            ln.setColorAt(1, QColor(*self.accent, 0))
+            qp.setPen(Qt.NoPen)
+            qp.setBrush(ln)
+            qp.drawRoundedRect(QRectF(r.left() + r.width() * 0.2, r.bottom() - 4, r.width() * 0.6, 2), 1, 1)
+            qp.end()
+
+
+class TagEdit(QLineEdit):
+    """Champ de la phrase d'accroche : Échap annule, Entrée valide."""
+    cancelled = Signal()
+
+    def keyPressEvent(self, e):
+        if e.key() == Qt.Key_Escape:
+            self.cancelled.emit()
+            return
+        super().keyPressEvent(e)
+
+
+class AddAppDialog(QDialog):
+    """Ajoute une app à Orbit : un nom et un programme, un raccourci ou un lien."""
+
+    def __init__(self, win):
+        super().__init__(win)
+        self.setWindowTitle(tr("Ajouter une app à Orbit"))
+        self.setMinimumWidth(540)
+        self.result_app = None
+        lay = QVBoxLayout(self)
+        form = QFormLayout()
+        self.name = QLineEdit()
+        self.name.setPlaceholderText("Discord")
+        self.target = QLineEdit()
+        self.target.setPlaceholderText(tr("Programme (.exe), raccourci ou lien https://…"))
+        browse = QPushButton(tr("Parcourir…"))
+        browse.clicked.connect(self._browse)
+        row = QHBoxLayout()
+        row.addWidget(self.target, 1)
+        row.addWidget(browse)
+        form.addRow(tr("Nom"), self.name)
+        form.addRow(tr("Programme ou lien"), row)
+        lay.addLayout(form)
+        self.msg = QLabel("")
+        lay.addWidget(self.msg)
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb.accepted.connect(self._ok)
+        bb.rejected.connect(self.reject)
+        lay.addWidget(bb)
+        win.themed(self)
+
+    def _browse(self):
+        path, _ = QFileDialog.getOpenFileName(self, tr("Choisir un programme"), "",
+                                              "Programmes (*.exe *.lnk *.bat *.cmd);;*")
+        if path:
+            self.target.setText(path)
+            if not self.name.text().strip():
+                self.name.setText(Path(path).stem)
+
+    def _ok(self):
+        name, target = self.name.text().strip(), self.target.text().strip().strip('"')
+        if not name or not target:
+            self.msg.setText(tr("Il faut un nom et un programme ou un lien."))
+            return
+        self.result_app = {"name": name[:22], "target": target}
+        self.accept()
+
+
+class OrbitPage(QWidget):
+    """La page Orbit : le nom au centre, tes apps qui gravitent autour. Clic sur une app = l'ouvrir
+    (clic droit sur une app ajoutée = la retirer) ; clic sur la phrase sous le nom = la modifier."""
+
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        self.setObjectName("orbitView")
+        self.setMouseTracking(True)
+        self.hover = None             # id de l'app survolée
+        self.hover_tag = False
+        self.pulses = {}              # id -> instant du clic (onde qui s'étend)
+        self._items = []              # (entrée, x, y, rayon) du dernier dessin
+        self._tag_rect = QRectF()
+        self._icons = {}
+        self._editing = False
+        self.add_btn = QPushButton(tr("+ Ajouter une app"), self)
+        self.add_btn.setObjectName("flatBtn")
+        self.add_btn.setCursor(Qt.PointingHandCursor)
+        self.add_btn.setFocusPolicy(Qt.NoFocus)
+        self.add_btn.clicked.connect(self.add_app)
+        self.tag_edit = TagEdit(self)
+        self.tag_edit.setMaxLength(48)
+        self.tag_edit.setAlignment(Qt.AlignCenter)
+        self.tag_edit.setFont(mono_font(9.0, QFont.Weight.Medium, 2.0))
+        self.tag_edit.setStyleSheet("QLineEdit { background: rgba(255,255,255,0.08); border: none; "
+                                    "border-radius: 8px; color: #ECEAF5; padding: 3px 12px; }")
+        self.tag_edit.hide()
+        self.tag_edit.editingFinished.connect(self._tag_done)
+        self.tag_edit.cancelled.connect(self._tag_cancel)
+        self._ticks = 0
+        Ambient.get().add(self, self._ambient_region)   # fenêtre active seulement
+
+    def _ambient_region(self, _w):
+        """Redessin complet deux images sur trois : ~20 images/s, assez pour des orbites lentes."""
+        self._ticks += 1
+        return QRect() if self._ticks % 3 == 0 else None
+
+    # --- données ---
+    def tagline(self) -> str:
+        t = str(self.win.cfg.data.get("orbit_tagline") or "").strip()
+        return t or ORBIT_TAGLINE
+
+    def entries(self):
+        return self.win.orbit_entries()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self.add_btn.adjustSize()
+        self.add_btn.move(int((self.width() - self.add_btn.width()) / 2),
+                          self.height() - self.add_btn.height() - 16)
+
+    # --- phrase d'accroche modifiable ---
+    def edit_tagline(self):
+        r = self._tag_rect
+        cur = str(self.win.cfg.data.get("orbit_tagline") or "").strip() or ORBIT_TAGLINE
+        self.tag_edit.setText(cur)
+        w = int(max(300.0, r.width() + 70))
+        self.tag_edit.setGeometry(int(r.center().x() - w / 2), int(r.center().y() - 16), w, 32)
+        self._editing = True
+        self.tag_edit.show()
+        self.tag_edit.setFocus()
+        self.tag_edit.selectAll()
+        self.update()
+
+    def _tag_done(self):
+        if not self._editing:
+            return
+        self._editing = False
+        txt = self.tag_edit.text().strip()[:48]
+        self.tag_edit.hide()
+        same = txt.lower() == ORBIT_TAGLINE.lower()
+        self.win.cfg["orbit_tagline"] = "" if same or not txt else txt
+        self.update()
+
+    def _tag_cancel(self):
+        self._editing = False
+        self.tag_edit.hide()
+        self.update()
+
+    # --- actions ---
+    def add_app(self):
+        dlg = AddAppDialog(self.win)
+        if dlg.exec() and dlg.result_app:
+            self.win.orbit_add(dlg.result_app["name"], dlg.result_app["target"])
+            self.update()
+
+    def activate(self, entry):
+        self.pulses[entry["id"]] = Ambient.now()
+        self.win.orbit_open(entry)
+
+    def _hit(self, x, y):
+        best, bd = None, 1e9
+        for e, px, py, r in self._items:
+            d = math.hypot(px - x, py - y)
+            if d <= r * 1.3 and d < bd:
+                best, bd = e, d
+        return best
+
+    def mouseMoveEvent(self, ev):
+        p = ev.position()
+        hit = self._hit(p.x(), p.y())
+        tag = hit is None and self._tag_rect.contains(p) and not self._editing
+        hid = hit["id"] if hit else None
+        if hid != self.hover or tag != self.hover_tag:
+            self.hover, self.hover_tag = hid, tag
+            self.setCursor(Qt.PointingHandCursor if (hit or tag) else Qt.ArrowCursor)
+            self.setToolTip(tr("Clique pour modifier la phrase") if tag else "")
+            self.update()
+        super().mouseMoveEvent(ev)
+
+    def leaveEvent(self, ev):
+        self.hover, self.hover_tag = None, False
+        self.update()
+        super().leaveEvent(ev)
+
+    def mousePressEvent(self, ev):
+        p = ev.position()
+        hit = self._hit(p.x(), p.y())
+        if ev.button() == Qt.LeftButton:
+            if hit is not None:
+                self.activate(hit)
+            elif self._tag_rect.contains(p) and not self._editing:
+                self.edit_tagline()
+        elif ev.button() == Qt.RightButton and hit is not None and "index" in hit:
+            from PySide6.QtWidgets import QMenu
+            menu = QMenu(self)
+            remove = menu.addAction(tr("Retirer d'Orbit"))
+            if menu.exec(ev.globalPosition().toPoint()) is remove:
+                self.win.orbit_remove(hit["index"])
+                self.update()
+        super().mousePressEvent(ev)
+
+    # --- dessin ---
+    def _ext_pixmap(self, target: str, size: int):
+        key = (target, size)
+        if key not in self._icons:
+            pm = None
+            try:
+                from PySide6.QtCore import QFileInfo
+                from PySide6.QtWidgets import QFileIconProvider
+                if not target.lower().startswith(("http://", "https://")) and Path(target).exists():
+                    ic = QFileIconProvider().icon(QFileInfo(target))
+                    if not ic.isNull():
+                        pm = ic.pixmap(size, size)
+            except Exception:
+                pm = None
+            self._icons[key] = pm
+        return self._icons[key]
+
+    def _draw_center(self, qp, geo, t, anim):
+        cx, cy = geo["cx"], geo["cy"]
+        breath = (0.5 + 0.5 * math.sin(t * 0.8)) if anim else 0.5
+        g = QRadialGradient(QPointF(cx, cy), 230.0)
+        g.setColorAt(0.0, QColor(170, 130, 255, int(77 + 18 * breath)))
+        g.setColorAt(0.5, QColor(120, 80, 220, 26))
+        g.setColorAt(1.0, QColor(120, 80, 220, 0))
+        qp.setPen(Qt.NoPen)
+        qp.setBrush(g)
+        qp.drawEllipse(QPointF(cx, cy), 230.0, 230.0)
+        for rx, per, off, a in ((150.0, 14.0, 0.4, 66), (196.0, 23.0, 2.3, 41)):   # deux petits anneaux
+            qp.save()
+            qp.translate(cx, cy)
+            qp.rotate(math.degrees(ORBIT_TILT * 1.6))
+            qp.setBrush(Qt.NoBrush)
+            qp.setPen(QPen(QColor(200, 180, 255, a), 1))
+            qp.drawEllipse(QPointF(0.0, 0.0), rx, rx * 0.36)
+            ang = off + (2 * math.pi * t / per if anim else 0.0)
+            ex, ey = rx * math.cos(ang), rx * 0.36 * math.sin(ang)
+            eg = QRadialGradient(QPointF(ex, ey), 11.0)
+            eg.setColorAt(0.0, QColor(255, 255, 255, 240))
+            eg.setColorAt(0.35, QColor(190, 160, 255, 140))
+            eg.setColorAt(1.0, QColor(190, 160, 255, 0))
+            qp.setPen(Qt.NoPen)
+            qp.setBrush(eg)
+            qp.drawEllipse(QPointF(ex, ey), 11.0, 11.0)
+            qp.restore()
+        tg = QLinearGradient(cx - 100, 0, cx + 100, 0)
+        tg.setColorAt(0, QColor(255, 255, 255))
+        tg.setColorAt(1, QColor(201, 184, 255))
+        draw_word(qp, ORBIT_NAME, cx, cy - 8, 50.0, QBrush(tg), glow=(170, 130, 255))
+        # phrase d'accroche : cliquer dessus la rend modifiable
+        qp.setFont(mono_font(8.2, QFont.Weight.DemiBold, 3.6))
+        txt = self.tagline().upper()
+        tw = qp.fontMetrics().horizontalAdvance(txt)
+        rect = QRectF(cx - tw / 2 - 14, cy + 28, tw + 28, 22)
+        self._tag_rect = rect
+        if not self._editing:
+            if self.hover_tag:
+                qp.setPen(Qt.NoPen)
+                qp.setBrush(QColor(255, 255, 255, 20))
+                qp.drawRoundedRect(rect, 8, 8)
+            qp.setPen(QColor(185, 180, 208, 215 if self.hover_tag else 190))
+            qp.drawText(rect, Qt.AlignCenter, txt)
+
+    def _draw_planet(self, qp, e, x, y, depth, t, anim, base):
+        s = 0.86 + 0.14 * (depth + 1) / 2
+        r = base * s
+        acc = e["accent"]
+        sel = e["id"] == self.win.orbit_selected
+        hov = e["id"] == self.hover
+        qp.save()
+        qp.translate(x, y)
+        qp.setOpacity(1.0 if (sel or hov) else 0.72 + 0.28 * (depth + 1) / 2)
+        breath = (0.5 + 0.5 * math.sin(t * 1.6 + x * 0.01)) if anim else 0.5
+        glow_a = (0.40 + 0.18 * breath) if sel else 0.34 if hov else 0.13
+        rad = r * (2.9 if sel else 2.3)
+        g = QRadialGradient(QPointF(0.0, 0.0), rad)
+        g.setColorAt(0.0, QColor(*acc, int(255 * glow_a)))
+        g.setColorAt(1.0, QColor(*acc, 0))
+        qp.setPen(Qt.NoPen)
+        qp.setBrush(g)
+        qp.drawEllipse(QPointF(0.0, 0.0), rad, rad)
+        body = QRadialGradient(QPointF(-r * 0.3, -r * 0.35), r * 1.5)
+        body.setColorAt(0.0, QColor(34, 30, 58, 245))
+        body.setColorAt(1.0, QColor(12, 11, 22, 245))
+        qp.setBrush(body)
+        qp.setPen(QPen(QColor(*acc, 242 if sel else 204 if hov else 107), 2.0 if sel else 1.4))
+        qp.drawEllipse(QPointF(0.0, 0.0), r, r)
+        qp.setBrush(Qt.NoBrush)
+        if sel:                                   # sélection : anneau en pointillés qui tourne, et une lune
+            dp = QPen(QColor(*acc, 140), 1.2, Qt.CustomDashLine)
+            dp.setDashPattern([2.5, 5.0])
+            dp.setDashOffset(-(t * 6.0 / 1.2) if anim else 0.0)
+            qp.setPen(dp)
+            qp.drawEllipse(QPointF(0.0, 0.0), r * 1.38, r * 1.38)
+            ma = (t * 1.7) if anim else 0.8
+            mx, my = r * 1.38 * math.cos(ma), r * 1.38 * math.sin(ma)
+            mg = QRadialGradient(QPointF(mx, my), 9.0)
+            mg.setColorAt(0.0, QColor(255, 255, 255, 240))
+            mg.setColorAt(0.4, QColor(*acc, 150))
+            mg.setColorAt(1.0, QColor(*acc, 0))
+            qp.setPen(Qt.NoPen)
+            qp.setBrush(mg)
+            qp.drawEllipse(QPointF(mx, my), 9.0, 9.0)
+        p0 = self.pulses.get(e["id"])
+        if p0 is not None:                        # clic : une onde qui s'étend
+            k = (Ambient.now() - p0) / 0.7
+            if k > 1.0 or not anim:
+                self.pulses.pop(e["id"], None)
+            else:
+                qp.setBrush(Qt.NoBrush)
+                qp.setPen(QPen(QColor(*acc, int(178 * (1 - k))), 2.0))
+                qp.drawEllipse(QPointF(0.0, 0.0), r * (1 + 1.3 * k), r * (1 + 1.3 * k))
+        if e["icon"] == "lum":
+            draw_lum_mark(qp, 0.0, 0.0, r / 76.0)
+        elif e["icon"] == "sr":
+            draw_sr_mark(qp, 0.0, 0.0, r / 100.0 * SR_ICON_SCALE, t, animate=anim, dashes=SR_ICON_DASHES)
+        else:
+            size = int(r * 1.15)
+            pm = self._ext_pixmap(e.get("target", ""), size)
+            if pm is not None:
+                qp.drawPixmap(QPointF(-size / 2, -size / 2), pm)
+            else:
+                qp.setPen(QColor(*acc))
+                qp.setFont(gt_font(r * 0.95, QFont.Weight.Bold, 0.0))
+                qp.drawText(QRectF(-r, -r, 2 * r, 2 * r), Qt.AlignCenter, (e["name"][:1] or "?").upper())
+        qp.restore()
+        qp.save()                                 # le nom, sous l'app
+        qp.setFont(gt_font(11.5 if sel else 11.0, QFont.Weight.Bold, 2.4))
+        qp.setPen(QColor(255, 255, 255) if (sel or hov) else QColor(220, 214, 240, 210))
+        qp.drawText(QRectF(x - 120, y + r + 10, 240, 18), Qt.AlignHCenter | Qt.AlignTop, e["name"].upper())
+        if sel:
+            qp.setPen(Qt.NoPen)
+            qp.setBrush(QColor(*acc, 210))
+            qp.drawRoundedRect(QRectF(x - 14, y + r + 31, 28, 2), 1, 1)
+        if hov:
+            qp.setFont(gt_font(10.5, QFont.Weight.Medium, 0.4))
+            qp.setPen(QColor(185, 180, 208, 218))
+            qp.drawText(QRectF(x - 150, y + r + 34, 300, 16), Qt.AlignHCenter | Qt.AlignTop, e["tag"])
+        qp.restore()
+
+    def paintEvent(self, ev):
+        qp = QPainter(self)
+        qp.setRenderHint(QPainter.Antialiasing)
+        qp.setRenderHint(QPainter.TextAntialiasing)
+        w, h = float(self.width()), float(self.height())
+        anim = bool(Ambient.get().enabled)
+        t = Ambient.now() if anim else 0.0
+        geo = orbit_geometry(w, h)
+        ents = self.entries()
+        if anim:                                  # étoile filante, rare
+            st = shooting_star(w, h, t)
+            if st is not None:
+                x, y, k = st
+                sg = QLinearGradient(QPointF(x, y), QPointF(x - 90, y - 36))
+                sg.setColorAt(0.0, QColor(255, 255, 255, int(190 * (1 - k))))
+                sg.setColorAt(1.0, QColor(200, 180, 255, 0))
+                qp.setPen(QPen(QBrush(sg), 1.4, Qt.SolidLine, Qt.RoundCap))
+                qp.drawLine(QPointF(x, y), QPointF(x - 90, y - 36))
+        qp.save()                                 # les anneaux
+        qp.translate(geo["cx"], geo["cy"])
+        qp.rotate(math.degrees(ORBIT_TILT))
+        qp.setBrush(Qt.NoBrush)
+        for k in range(max(1, min(3, len(ents)))):
+            rp = QPen(QColor(190, 170, 255, 33), 1)
+            if k == 1:
+                rp.setStyle(Qt.DotLine)
+            qp.setPen(rp)
+            qp.drawEllipse(QPointF(0.0, 0.0), geo["rx"][k], geo["rx"][k] * ORBIT_Q)
+        qp.restore()
+        self._draw_center(qp, geo, t, anim)
+        base = 34.0 * min(1.0, max(0.75, min(w / 1100.0, h / 640.0)))
+        pos = orbit_positions(len(ents), geo, t)
+        order = sorted(range(len(ents)), key=lambda i: pos[i][2])
+        self._items = []
+        for i in order:                           # du fond vers l'avant
+            x, y, d, _ring = pos[i]
+            self._draw_planet(qp, ents[i], x, y, d, t, anim, base)
+            self._items.append((ents[i], x, y, base * (0.86 + 0.14 * (d + 1) / 2)))
+        qp.end()
+
+
 class GlassRoot(QWidget):
-    """Fond de la fenêtre : verre quasi noir, lueurs d'ambiance, particules
-    scintillantes et halo qui suit le curseur. L'animation lente ne tourne que
-    fenêtre active ; le halo ne redessine que la zone autour du curseur."""
+    """Fond de la fenêtre : verre sombre, lueurs d'ambiance, champ d'étoiles (cosmos) et halo qui
+    suit le curseur. Le fond est fixe ; quelques étoiles seulement scintillent doucement
+    (4 images/s), fenêtre active seulement. Le halo ne redessine que la zone autour du curseur."""
 
     GLOW_R = 340
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        import random
-        rnd = random.Random(7)
         self.alpha = 255
         self.animated = True
         self.theme_from = None      # thème quitté pendant le fondu entre deux apps
         self.blend = 1.0            # avancement du fondu (1 = terminé)
         self.t0 = time.monotonic()
         self.cursor = None
-        self.particles = [(rnd.random(), rnd.random(), 0.6 + rnd.random() * 1.6,
-                           rnd.random() * 6.28, 0.3 + rnd.random() * 0.9) for _ in range(70)]
+        self.all_twinkle = False    # page Orbit : toutes les étoiles scintillantes (elle redessine tout)
         self.timer = QTimer(self)
-        self.timer.timeout.connect(self.update)
+        self.timer.timeout.connect(self._twinkle)
         Ambient.get().add(self, lambda w: QRect(0, 44, w.width(), 5))
 
     def set_running(self, on: bool):
-        self.timer.stop()          # fond fixe : seul le reflet du filet bouge
+        if on and Ambient.get().enabled:
+            if not self.timer.isActive():
+                self.timer.start(250)
+        else:
+            self.timer.stop()
+
+    def _twinkle(self):
+        """Quelques étoiles « vives » : on ne redessine que le petit carré autour de chacune."""
+        if self.all_twinkle or not Ambient.get().enabled or not self.isVisible():
+            return
+        w, h = self.width(), self.height()
+        for s in STARS:
+            if s[9]:
+                self.update(QRect(int(s[0] * w) - 6, int(s[1] * h) - 6, 12, 12))
 
     def _glow_rect(self, p):
         from PySide6.QtCore import QRect
@@ -10397,25 +11298,15 @@ class GlassRoot(QWidget):
         qp.fillRect(r, QColor(*bg))
         w, h = r.width(), r.height()
         for (cx, cy, c3, a, kk) in ((0.0, 0.0, (195, 160, 245), 30, 0.62),
-                                    (1.0, 1.0, (231, 154, 211), 28, 0.70)):
+                                    (1.0, 1.0, (120, 100, 235), 26, 0.70)):
             g = QRadialGradient(QPointF(w * cx, h * cy), max(w, h) * kk)
             g.setColorAt(0, col(*c3, a))
             g.setColorAt(1, col(*c3, 0))
             qp.setBrush(g)
             qp.drawRect(r)
-        # grille fine de 32 px, seulement là où il faut redessiner
-        qp.setRenderHint(QPainter.Antialiasing, False)
-        qp.setPen(QPen(col(255, 255, 255, 7), 1))
-        er = ev.rect()
-        x = (er.left() // 32) * 32
-        while x <= er.right():
-            qp.drawLine(x, er.top(), x, er.bottom())
-            x += 32
-        y = (er.top() // 32) * 32
-        while y <= er.bottom():
-            qp.drawLine(er.left(), y, er.right(), y)
-            y += 32
-        qp.setRenderHint(QPainter.Antialiasing, True)
+        # champ d'étoiles, seulement là où il faut redessiner
+        draw_stars(qp, ev.rect(), w, h, col, Ambient.now(), animate=bool(Ambient.get().enabled),
+                   all_tw=self.all_twinkle)
         qp.setPen(Qt.NoPen)
         if self.cursor is not None:
             g = QRadialGradient(QPointF(self.cursor), self.GLOW_R)
@@ -10430,23 +11321,6 @@ class GlassRoot(QWidget):
         qp.setBrush(Qt.NoBrush)
         qp.setPen(QPen(col(255, 255, 255, 26), 1))
         qp.drawRoundedRect(r, radius, radius)
-        qp.end()
-
-
-class FadeOverlay(QWidget):
-    """Instantané de l'app quittée, posé par-dessus la nouvelle et qui s'efface : le
-    changement d'app se fait en fondu (le fond change de teinte en même temps)."""
-
-    def __init__(self, parent, pixmap):
-        super().__init__(parent)
-        self.pix = pixmap
-        self.k = 1.0
-        self.setAttribute(Qt.WA_TransparentForMouseEvents)
-
-    def paintEvent(self, _):
-        qp = QPainter(self)
-        qp.setOpacity(max(0.0, min(1.0, self.k)))
-        qp.drawPixmap(0, 0, self.pix)
         qp.end()
 
 
@@ -11065,26 +11939,27 @@ class TitleBar(QWidget):
         lay.setSpacing(4)
         # En haut à gauche : les apps elles-mêmes (plus de logo, de nom ni de version ici ;
         # la version reste en bas du menu, sur « Mettre à jour »).
-        self.tab_btns = []
-        for i, label in enumerate(("Luminescent", win.sim_tab_name)):
-            b = QPushButton(label.upper())
+        # Rangés par numéro d'onglet (0 Luminescent, 1 SpaceRace, 2 Orbit) ; Orbit s'affiche en premier.
+        self.tab_btns = [None, None, None]
+        for i, label in ((2, ORBIT_NAME), (0, "Luminescent"), (1, win.sim_tab_name)):
+            b = AppTab(label.upper(), TAB_ACCENTS[i])
             b.setObjectName("tabBtn")
             b.setCheckable(True)
             b.setChecked(i == 0)
             b.setFocusPolicy(Qt.NoFocus)
             b.setCursor(Qt.PointingHandCursor)
-            b.setToolTip(f"Ctrl+{i + 1}")
+            b.setToolTip(f"Ctrl+{i + 1}" if i < 2 else "Ctrl+0")
             b.clicked.connect(lambda _=False, i=i: win.set_tab(i))
             lay.addWidget(b)
-            self.tab_btns.append(b)
+            self.tab_btns[i] = b
         lay.addSpacing(12)
         self.crumb = mono_label("", MUTED, 7.6)
         lay.addWidget(self.crumb)
         lay.addStretch(1)
+        # L'état d'OpenRGB n'est plus affiché ici : il est dans les Réglages (cette pastille
+        # reste seulement pour garder le dernier état).
         win.conn_label = StatusPill()
         win.conn_label.setText(tr("Connexion…"))
-        lay.addWidget(win.conn_label)
-        lay.addSpacing(6)
         lay.addWidget(LangToggle(win))
         lay.addSpacing(6)
         for text, tip, obj, slot in (("–", tr("Réduire"), "winBtn", win.showMinimized),
@@ -11150,14 +12025,14 @@ class MainWindow(QMainWindow):
         self._sim_then = None
         self.sim_snap = None
         self.sim_probe = None
-        self.tab = 0
-        self._tab_anim = None           # fondu en cours entre les deux apps
-        self._tab_overlay = None
+        self.tab = 0                    # 0 Luminescent, 1 SpaceRace, 2 Orbit
+        self._tab_anim = None           # fondu de teinte du fond en cours entre deux apps
         self._tab_token = 0
+        self.orbit_selected = "lum"     # l'app « sélectionnée » dans Orbit : la dernière ouverte
         self.sim_tab_name = str(self.cfg.data.get("sim_tab_name") or "SpaceRace")[:20]
         self._sim_cfg = simr.normalize_config(self.cfg.data.get("simr"))
 
-        self.setWindowTitle(f"{APP_NAME} {APP_VERSION}")
+        self.setWindowTitle(f"{ORBIT_NAME} {APP_VERSION}")
         self.resize(1120, 740)
         self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground)
@@ -11170,14 +12045,14 @@ class MainWindow(QMainWindow):
         shell = QVBoxLayout(self.glass)
         shell.setContentsMargins(1, 1, 1, 1)
         shell.setSpacing(0)
-        set_theme(LIGHT_THEME)          # l'onglet Luminescent est celui du démarrage
+        set_theme(LUM_THEME)            # l'onglet Luminescent est celui du démarrage
         self.titlebar = TitleBar(self)
         shell.addWidget(self.titlebar)
         self.views = QStackedWidget()
         shell.addWidget(self.views, 1)
         body = QWidget()
         body.setObjectName("lumView")
-        body.setStyleSheet(self.qss_for(LIGHT_THEME))
+        body.setStyleSheet(self.qss_for(LUM_THEME))
         self.views.addWidget(body)
         outer = QHBoxLayout(body)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -11222,7 +12097,7 @@ class MainWindow(QMainWindow):
             sc = QShortcut(QKeySequence(seq), self)
             sc.activated.connect(slot)
             self.lum_shortcuts.append(sc)
-        for seq, tab in (("Ctrl+1", 0), ("Ctrl+2", 1)):
+        for seq, tab in (("Ctrl+1", 0), ("Ctrl+2", 1), ("Ctrl+0", 2)):
             sc = QShortcut(QKeySequence(seq), self)
             sc.activated.connect(lambda t=tab: self.set_tab(t))
         outer.addWidget(side)
@@ -11252,7 +12127,10 @@ class MainWindow(QMainWindow):
         self.race_page.pc_scene.connect(self.race_pc)
         self.rc_page = RaceControlPage(self)
         self._build_sim_view()
-        set_theme(LIGHT_THEME)
+        self.orbit_page = OrbitPage(self)          # onglet 2 : le hub
+        self.orbit_page.setStyleSheet(self.qss_for(SPACERACE_THEME))
+        self.views.addWidget(self.orbit_page)
+        set_theme(LUM_THEME)
 
         footer = self.footer = QFrame()
         footer.setObjectName("footer")
@@ -11267,7 +12145,7 @@ class MainWindow(QMainWindow):
         self.statusBar().hide()
 
         self.empty_page = self._make_empty_page()
-        self.apply_theme(LIGHT_THEME)
+        self.apply_theme(LUM_THEME)
         self.reload_ui()
         self.rig.start()
         if self.race.available:
@@ -11563,7 +12441,7 @@ class MainWindow(QMainWindow):
 
     # --- interface ---
     def reload_ui(self, keep: str | None = None):
-        with theme_scope(LIGHT_THEME):        # les pages d'appareils sont toujours en clair
+        with theme_scope(LUM_THEME):          # les pages d'appareils suivent l'onglet Luminescent
             self._reload_ui(keep)
 
     def _reload_ui(self, keep: str | None = None):
@@ -11742,98 +12620,128 @@ class MainWindow(QMainWindow):
         return self.tab == 1 and self.sim_stack.currentWidget() is self.rc_page
 
     def _end_tab_fade(self, token=None):
-        """Termine (ou abandonne) le fondu entre apps : plus d'instantané, fond normal."""
+        """Termine (ou abandonne) le fondu de teinte du fond entre deux apps."""
         if token is not None and token != self._tab_token:
             return                      # un fondu plus récent a pris la suite
-        anim, ov = self._tab_anim, self._tab_overlay
-        self._tab_anim = self._tab_overlay = None
+        anim = self._tab_anim
+        self._tab_anim = None
         if anim is not None:
             try:
                 anim.stop()
                 anim.deleteLater()
             except RuntimeError:
                 pass
-        if ov is not None:
-            try:
-                ov.hide()
-                ov.setParent(None)
-                ov.deleteLater()
-            except RuntimeError:
-                pass
         self.glass.theme_from = None
         self.glass.blend = 1.0
         self.glass.update()
 
-    def _start_tab_fade(self, snap):
-        """Fond : de la teinte de l'app quittée à celle de la nouvelle. Contenu : l'instantané
-        de l'ancienne app s'efface par-dessus la nouvelle."""
+    def _start_tab_fade(self):
+        """Fond : de la teinte de l'app quittée à celle de la nouvelle, en douceur. Le contenu
+        de la nouvelle app apparaît en fondu (plus d'image de l'ancienne par-dessus)."""
         self._tab_token += 1
         token = self._tab_token
-        ov = None
-        if snap is not None and not snap.isNull():
-            ov = FadeOverlay(self.glass, snap)
-            ov.setGeometry(self.views.geometry())
-            ov.show()
-            ov.raise_()
-        self._tab_overlay = ov
         anim = QVariantAnimation(self)
         anim.setStartValue(0.0)
         anim.setEndValue(1.0)
         anim.setDuration(TAB_FADE_MS)
         anim.setEasingCurve(QEasingCurve.Type.InOutCubic)
-
-        anim.valueChanged.connect(lambda v, tok=token, o=ov: self._tab_fade_step(v, tok, o))
+        anim.valueChanged.connect(lambda v, tok=token: self._tab_fade_step(v, tok))
         anim.finished.connect(lambda tok=token: self._end_tab_fade(tok))
         self._tab_anim = anim
         anim.start()
 
-    def _tab_fade_step(self, v, token, ov):
-        """Un pas du fondu : le fond avance vers la nouvelle teinte, l'ancien écran s'efface."""
+    def _tab_fade_step(self, v, token):
+        """Un pas du fondu : le fond avance vers la nouvelle teinte."""
         if token != self._tab_token:
             return
         try:
-            v = max(0.0, min(1.0, float(v)))
-            self.glass.blend = v
+            self.glass.blend = max(0.0, min(1.0, float(v)))
             self.glass.update()
-            if ov is not None:
-                ov.k = 1.0 - v
-                ov.update()
         except RuntimeError:
             pass
 
     def set_tab(self, i: int):
-        i = 1 if i else 0
+        i = i if i in (0, 1, 2) else (1 if i else 0)
         if i == self.tab and self.views.currentIndex() == i:
             return
         self._end_tab_fade()
-        fade = bool(Ambient.get().enabled and self.isVisible() and not self.isMinimized())
-        snap = None
+        fade = bool(self.cfg.data.get("tab_fx", True) and Ambient.get().enabled
+                    and self.isVisible() and not self.isMinimized())
         if fade:
-            if not self._rc_shown():            # un navigateur intégré ne se photographie pas
-                try:
-                    snap = self.views.currentWidget().grab()
-                except Exception as exc:
-                    LOG.warning("Fondu entre apps : instantané impossible : %s", exc)
-                    snap = None
             self.glass.theme_from, self.glass.blend = THEME, 0.0
         self.tab = i
-        self.apply_theme(SPACERACE_THEME if i else LIGHT_THEME)
+        if i < 2:                                # l'app ouverte est celle qui est « sélectionnée » dans Orbit
+            self.orbit_selected = "lum" if i == 0 else "sr"
+        self.apply_theme(LUM_THEME if i == 0 else SPACERACE_THEME)
         self.views.setCurrentIndex(i)
         self.titlebar.set_tab(i)
+        self.glass.all_twinkle = (i == 2)
         for sc in self.lum_shortcuts:        # F5 et Ctrl+P appartiennent à l'onglet Luminescent
             sc.setEnabled(i == 0)
-        nav = self.sim_nav if i else self.nav
-        it = nav.currentItem()
-        self.titlebar.set_crumb(it.text() if it is not None else "")
-        if i:
+        if i == 2:
+            self.titlebar.set_crumb("")
+        else:
+            nav = self.sim_nav if i else self.nav
+            it = nav.currentItem()
+            self.titlebar.set_crumb(it.text() if it is not None else "")
+        if i == 1:
             self.start_probe()
         else:
             self.stop_probe()
             self.set_sim_chrome(True)
         if fade:
-            if snap is not None and self._rc_shown():
-                snap = None
-            self._start_tab_fade(snap)
+            self._start_tab_fade()
+            if not self._rc_shown():            # un navigateur intégré ne supporte pas l'opacité
+                self._fade_in(self.views.currentWidget())
+
+    # --- Orbit : les apps qui gravitent ---
+    def orbit_entries(self):
+        """Les apps d'Orbit : Luminescent, SpaceRace, puis celles que tu as ajoutées."""
+        out = [
+            {"id": "lum", "name": "Luminescent", "tag": tr("LEDs, écrans, effets"),
+             "accent": TAB_ACCENTS[0], "icon": "lum", "tab": 0},
+            {"id": "sr", "name": self.sim_tab_name, "tag": tr("Simracing : rig, course, dictée"),
+             "accent": TAB_ACCENTS[1], "icon": "sr", "tab": 1},
+        ]
+        for i, a in enumerate(self.cfg.data.get("orbit_apps") or []):
+            if len(out) >= ORBIT_MAX_APPS:
+                break
+            if not isinstance(a, dict) or not a.get("name") or not a.get("target"):
+                continue
+            out.append({"id": f"x{i}:{a['name']}", "name": str(a["name"]), "target": str(a["target"]),
+                        "tag": str(a["target"]), "accent": ORBIT_PALETTE[i % len(ORBIT_PALETTE)],
+                        "icon": "ext", "index": i})
+        return out
+
+    def orbit_add(self, name: str, target: str):
+        apps = [a for a in (self.cfg.data.get("orbit_apps") or []) if isinstance(a, dict)]
+        if len(apps) + 2 >= ORBIT_MAX_APPS:
+            self.notify(tr("Orbit est plein."), error=True)
+            return
+        apps.append({"name": str(name)[:22], "target": str(target)})
+        self.cfg["orbit_apps"] = apps
+
+    def orbit_remove(self, index: int):
+        apps = list(self.cfg.data.get("orbit_apps") or [])
+        if 0 <= index < len(apps):
+            del apps[index]
+            self.cfg["orbit_apps"] = apps
+
+    def orbit_open(self, entry):
+        """Clic sur une app d'Orbit : SpaceRace et Luminescent s'ouvrent ici, les autres se lancent."""
+        if "tab" in entry:
+            self.set_tab(entry["tab"])
+            return
+        try:
+            ok = launch_target(entry.get("target", ""))
+        except Exception as exc:
+            LOG.warning("Orbit : lancement impossible (%s) : %s", entry.get("target"), exc)
+            ok = False
+        if ok:
+            self.orbit_selected = entry["id"]
+            self.orbit_page.update()
+        else:
+            self.notify(tr("Impossible d'ouvrir") + " " + str(entry.get("name", "")), error=True)
 
     def set_sim_chrome(self, visible: bool):
         """Menu latéral de SpaceRace (masqué par le mode « plein espace » de RaceControl)."""
