@@ -3,7 +3,7 @@
   <img src="assets/luminescent-logo-light.svg" width="420" alt="Luminescent">
 </picture></p>
 
-Panneau de contrôle de l'éclairage RGB du PC et de l'écran LCD de la carte graphique Aorus, avec un onglet **SpaceRace** pour le simracing (rubans du rig, lumières de course, lanceur de session, dictée VoiceRace, RaceControl).
+Panneau de contrôle de l'éclairage RGB du PC et de l'écran LCD de la carte graphique Aorus, avec un onglet **SpaceRace** pour le simracing (rubans du rig, lumières de course, lanceur de session, dictée VoiceRace, RaceControl, synchro de rushs RushSync).
 
 ## Installation (une seule fois)
 
@@ -68,6 +68,7 @@ Si la connexion échoue : ouvre OpenRGB, onglet **SDK Server**, clique sur **Sta
   - **Rubans du rig** et **Lumières de course** : comme avant.
   - **VoiceRace** : dictée vocale FR/EN vers un texte anglais, copié dans le presse-papiers (tu colles toi-même dans le chat). Installation et outils depuis la page ; l'installeur est dans `assets/voicerace/`. Option (désactivée par défaut) : « Outils » puis 7 fait taper le texte dans le chat du jeu à ta place, tu valides avec Entrée ; ce sont des touches simulées, à tester hors ligne et à éviter en course en ligne tant que Studio 397 ne l'a pas confirmé.
   - **RaceControl** : le site officiel dans l'appli (zoom, adresse, plein espace, fenêtre séparée).
+  - **RushSync** : dépose les rushs d'une même séance (casque, téléphone, webcam…), clique **Analyser** (compare les premières secondes de leur son pour trouver un repère commun, un clap par exemple), choisis un dossier de sortie puis **Exporter synchronisé** : une copie de chaque rush est écrite, recoupée en tête pour que le repère tombe au même instant partout, prête à être montée. Les fichiers d'origine ne sont jamais touchés. Demande ffmpeg (détecté tout seul, ou `winget install Gyan.FFmpeg` une fois si besoin, bouton pour copier la commande).
 - Le nom de l'onglet SpaceRace se change dans `config.json` (clé `sim_tab_name`). Les apps ajoutées à Orbit sont dans la clé `orbit_apps`, la phrase d'accroche dans `orbit_tagline`.
 - F5 et Ctrl+P (redétecter, profils) ne fonctionnent que sur l'onglet Luminescent.
 

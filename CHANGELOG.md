@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 2.12.0
+- **Nouvelle page SpaceRace « RushSync ».** Dépose les rushs d'une même séance (casque VR, téléphone, webcam…) : à partir d'un son commun à toutes les caméras (un clap au début suffit), RushSync calcule le décalage de chacune et écrit des copies recoupées en tête, prêtes à être montées ensemble sans réglage manuel. Les fichiers d'origine ne sont jamais modifiés ni supprimés ; les copies vont dans le dossier de sortie choisi, avec le suffixe `_sync`.
+- Fonctionne avec ffmpeg (détecté automatiquement, ou à installer une fois avec `winget install Gyan.FFmpeg` — un bouton copie la commande si besoin) ; l'export ré-encode en NVENC (GPU) quand c'est possible, avec repli automatique sur le CPU si le GPU est occupé ou indisponible à cet instant.
+- La mesure du décalage (corrélation audio) est vérifiée par un test automatique livré avec le code (`rushsync_core.py --selftest`), et par un passage complet sur des vidéos synthétiques (probe, analyse, export, re-vérification de l'alignement) avant la livraison de cette version. La page elle-même (interface PySide6) n'a pas pu être lancée dans l'environnement de développement (pas de PySide6 ni d'écran) : teste-la d'abord hors ligne, avec de courts extraits, avant de t'en servir sur une vraie séance.
+- Ajoute `numpy` aux dépendances (pose automatique par l'installeur).
+
 ## 2.11.0
 - **Orbit beaucoup plus fluide.** La page redessinait toute la fenêtre à chaque image (dégradés plein écran, étoiles, halo du curseur). Maintenant le verre, les lueurs, les anneaux, les étoiles fixes et le lettrage ORBIT sont dessinés **une seule fois** puis réutilisés ; seuls les petits carrés qui bougent (les apps, les deux lumières sur les anneaux, l'étoile filante) sont redessinés. Le halo du curseur est coupé sur Orbit, les étoiles scintillent à 4 images/s et les petites apps du fond tournent à 8 images/s.
 - **Entrer dans une app = un zoom.** Au clic sur Luminescent ou SpaceRace, la scène d'Orbit grossit autour de l'app cliquée et s'efface pendant que l'espace file vers l'avant avec un éclat de sa couleur, puis la page de l'app arrive en grossissant (environ 0,6 s en tout). Un clic sur un onglet de la barre du haut interrompt l'effet. Coupé par **Réglages > Apparence > « Transition douce entre les apps »** ou « Fond animé » (l'app s'ouvre alors directement).

@@ -129,6 +129,12 @@ except Exception as _exc:
     LOG.warning("Module raceevents indisponible : %s", _exc)
 
 try:
+    import rushsync_core as rushsync
+except Exception as _exc:            # numpy absent, par ex. : la page RushSync s'efface
+    rushsync = None
+    LOG.warning("Module rushsync_core indisponible : %s", _exc)
+
+try:
     import simr
 except Exception as _exc:             # sans lui, l'onglet SpaceRace n'a pas de lanceur
     simr = None
@@ -1695,6 +1701,7 @@ class Config:
             "race": {},
             "lmu_dir": "",
             "simr": {},
+            "rushsync": {},
         }
         try:
             src = CONFIG_FILE if CONFIG_FILE.exists() else _OLD_CONFIG
@@ -12396,6 +12403,396 @@ class VoicePage(QWidget):
         self.msg.setText(tr("L'installeur s'est ouvert dans une fenêtre : suis-la jusqu'au bout."))
 
 
+def _fmt_s(v: float) -> str:
+    sign = "-" if v < 0 else ""
+    v = abs(v)
+    return f"{sign}{int(v // 60)}:{v % 60:06.3f}"
+
+
+class RushAnalyzeJob(QThread):
+    """Calcule les décalages audio d'une liste de rushs par rapport au premier (pivot)."""
+    progress = Signal(int, int, str)
+    done = Signal(object, str)     # OffsetResult ou None, message d'erreur ("" si ok)
+
+    def __init__(self, ffmpeg: str, files: list, window_s: float):
+        super().__init__()
+        self.ffmpeg = ffmpeg
+        self.files = files
+        self.window_s = window_s
+
+    def run(self):
+        try:
+            res = rushsync.compute_offsets(
+                self.ffmpeg, self.files, window_s=self.window_s,
+                progress_cb=lambda i, n, name: self.progress.emit(i, n, name))
+            self.done.emit(res, "")
+        except rushsync.RushSyncError as exc:
+            self.done.emit(None, str(exc))
+        except Exception as exc:                       # filet : jamais de crash silencieux
+            self.done.emit(None, f"{exc.__class__.__name__} : {exc}")
+
+
+class RushExportJob(QThread):
+    """Écrit les copies synchronisées (jamais les originaux) dans le dossier choisi."""
+    progress = Signal(int, int, str)
+    done = Signal(object, str)     # liste de chemins ou None, message d'erreur ("" si ok)
+
+    def __init__(self, ffmpeg: str, files: list, trims: list, out_dir: Path, use_nvenc: bool):
+        super().__init__()
+        self.ffmpeg = ffmpeg
+        self.files = files
+        self.trims = trims
+        self.out_dir = out_dir
+        self.use_nvenc = use_nvenc
+
+    def run(self):
+        try:
+            outs = rushsync.export_synced(
+                self.ffmpeg, self.files, self.trims, self.out_dir, use_nvenc=self.use_nvenc,
+                progress_cb=lambda i, n, name: self.progress.emit(i, n, name))
+            self.done.emit(outs, "")
+        except rushsync.RushSyncError as exc:
+            self.done.emit(None, str(exc))
+        except Exception as exc:
+            self.done.emit(None, f"{exc.__class__.__name__} : {exc}")
+
+
+class RushSyncPage(QWidget):
+    """RushSync : déposer les rushs d'une séance (casque VR, téléphone, webcam...) et
+    obtenir des copies recoupées pour qu'ils démarrent tous au même instant réel, à
+    partir d'un son commun (un clap, ou n'importe quel bruit que toutes les caméras ont
+    capté). Rien n'est jamais écrit dans les fichiers d'origine : les copies vont dans un
+    dossier de sortie séparé. Ni LMU ni aucun autre logiciel de course n'est touché ici."""
+
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        self.files: list[Path] = []
+        self.result = None          # rushsync.OffsetResult une fois l'analyse faite
+        self.job = None
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(30, 26, 30, 30)
+        lay.setSpacing(18)
+        lay.addLayout(page_header(
+            tr("06 — montage"), "RushSync",
+            tr("Dépose les rushs d'une même séance (casque, téléphone, webcam…) : à "
+               "partir d'un son commun (un clap au début suffit), RushSync calcule le "
+               "décalage de chacun et écrit des copies recoupées, prêtes à monter "
+               "ensemble. Les fichiers d'origine ne sont jamais modifiés.")))
+
+        self.ffmpeg_warn = QLabel("")
+        self.ffmpeg_warn.setWordWrap(True)
+        self.ffmpeg_warn.setStyleSheet(f"color: {WARN}; background: transparent;")
+        self.ffmpeg_warn.hide()
+        lay.addWidget(self.ffmpeg_warn)
+        ff_row = QHBoxLayout()
+        self.ffmpeg_cmd = QLabel("")
+        self.ffmpeg_cmd.setFont(mono_font(8.8))
+        self.ffmpeg_cmd.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.ffmpeg_cmd.setStyleSheet(f"color: {TEXT}; background: transparent;")
+        self.ffmpeg_cmd.hide()
+        ff_row.addWidget(self.ffmpeg_cmd)
+        self.ffmpeg_copy_btn = QPushButton(tr("Copier la commande"))
+        self.ffmpeg_copy_btn.clicked.connect(self._copy_ffmpeg_cmd)
+        self.ffmpeg_copy_btn.hide()
+        ff_row.addWidget(self.ffmpeg_copy_btn)
+        ff_row.addStretch(1)
+        lay.addLayout(ff_row)
+
+        fbox, fl = section(
+            "Rushs",
+            "Ajoute au moins 2 vidéos de la même séance. L'ordre n'a pas d'importance : "
+            "le premier ajouté sert juste de repère de calcul.")
+        self.list = QListWidget()
+        self.list.setSelectionMode(QListWidget.ExtendedSelection)
+        self.list.setMinimumHeight(120)
+        fl.addWidget(self.list)
+        frow = QHBoxLayout()
+        frow.setSpacing(8)
+        self.add_btn = QPushButton(tr("Ajouter des rushs…"))
+        self.add_btn.setObjectName("primary")
+        self.add_btn.clicked.connect(self.add_files)
+        self.remove_btn = QPushButton(tr("Retirer la sélection"))
+        self.remove_btn.clicked.connect(self.remove_selected)
+        self.clear_btn = QPushButton(tr("Tout vider"))
+        self.clear_btn.clicked.connect(self.clear_files)
+        for b in (self.add_btn, self.remove_btn, self.clear_btn):
+            frow.addWidget(b)
+        frow.addStretch(1)
+        fl.addLayout(frow)
+        lay.addWidget(fbox)
+
+        abox, al = section(
+            "Analyse",
+            "Compare les premières secondes de chaque rush pour trouver le son commun. "
+            "Plus ce son est net (un vrai clap plutôt qu'un simple bruit de fond), plus "
+            "le résultat est fiable.")
+        arow = QHBoxLayout()
+        arow.setSpacing(10)
+        self.a_dot = StatusDot()
+        arow.addWidget(self.a_dot)
+        self.a_state = QLabel(tr("Pas encore analysé"))
+        self.a_state.setFont(display_font(15))
+        self.a_state.setStyleSheet(f"color: {TEXT}; background: transparent;")
+        arow.addWidget(self.a_state)
+        arow.addStretch(1)
+        self.analyze_btn = QPushButton(tr("Analyser"))
+        self.analyze_btn.setObjectName("primary")
+        self.analyze_btn.clicked.connect(self.analyze)
+        arow.addWidget(self.analyze_btn)
+        al.addLayout(arow)
+        self.a_bar = QProgressBar()
+        self.a_bar.setTextVisible(False)
+        self.a_bar.setStyleSheet(
+            "QProgressBar { min-height: 3px; max-height: 3px; border: none; border-radius: 1px;"
+            " background: rgba(255,255,255,18); }"
+            f" QProgressBar::chunk {{ background: {TEAL}; border-radius: 1px; }}")
+        self.a_bar.hide()
+        al.addWidget(self.a_bar)
+        self.a_msg = QLabel("")
+        self.a_msg.setWordWrap(True)
+        self.a_msg.setStyleSheet(f"color: {ERR}; background: transparent;")
+        self.a_msg.hide()
+        al.addWidget(self.a_msg)
+        self.a_results = QLabel("")
+        self.a_results.setWordWrap(True)
+        self.a_results.setFont(mono_font(8.8))
+        self.a_results.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.a_results.setStyleSheet(f"color: {TEXT}; background: transparent;")
+        al.addWidget(self.a_results)
+        lay.addWidget(abox)
+
+        ebox, el = section(
+            "Export",
+            "Écrit une copie de chaque rush, recoupée en tête pour que le repère sonore "
+            "tombe au même instant partout. Les originaux restent intacts.")
+        out_row = QHBoxLayout()
+        out_row.setSpacing(8)
+        self.out_edit = QLineEdit()
+        self.out_edit.setReadOnly(True)
+        self.out_edit.setPlaceholderText(tr("Choisis un dossier de sortie…"))
+        out_row.addWidget(self.out_edit, 1)
+        self.out_btn = QPushButton(tr("Choisir…"))
+        self.out_btn.clicked.connect(self.choose_out_dir)
+        out_row.addWidget(self.out_btn)
+        el.addLayout(out_row)
+        self.gpu_check = QCheckBox(tr("Utiliser le GPU (NVENC) quand c'est possible — plus rapide"))
+        self.gpu_check.setChecked(True)
+        el.addWidget(self.gpu_check)
+        erow = QHBoxLayout()
+        erow.setSpacing(10)
+        self.e_dot = StatusDot()
+        erow.addWidget(self.e_dot)
+        self.e_state = QLabel(tr("—"))
+        self.e_state.setFont(display_font(15))
+        self.e_state.setStyleSheet(f"color: {TEXT}; background: transparent;")
+        erow.addWidget(self.e_state)
+        erow.addStretch(1)
+        self.export_btn = QPushButton(tr("Exporter synchronisé"))
+        self.export_btn.setObjectName("primary")
+        self.export_btn.clicked.connect(self.export)
+        erow.addWidget(self.export_btn)
+        el.addLayout(erow)
+        self.e_bar = QProgressBar()
+        self.e_bar.setTextVisible(False)
+        self.e_bar.setStyleSheet(
+            "QProgressBar { min-height: 3px; max-height: 3px; border: none; border-radius: 1px;"
+            " background: rgba(255,255,255,18); }"
+            f" QProgressBar::chunk {{ background: {TEAL}; border-radius: 1px; }}")
+        self.e_bar.hide()
+        el.addWidget(self.e_bar)
+        self.e_msg = QLabel("")
+        self.e_msg.setWordWrap(True)
+        self.e_msg.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.e_msg.setStyleSheet(f"color: {TEXT}; background: transparent;")
+        el.addWidget(self.e_msg)
+        lay.addWidget(ebox)
+        lay.addStretch(1)
+
+        out_dir = ""
+        if rushsync is not None:
+            out_dir = str(win.cfg.data.setdefault("rushsync", {}).get("out_dir", ""))
+        if out_dir:
+            self.out_edit.setText(out_dir)
+        self._refresh_ffmpeg()
+        self._refresh_buttons()
+
+    # --- ffmpeg ---
+    def _refresh_ffmpeg(self):
+        if rushsync is None:
+            self.ffmpeg_warn.setText(tr(
+                "numpy n'est pas installé : RushSync ne peut pas démarrer. Réinstalle "
+                "Luminescent (son installeur pose numpy avec le reste)."))
+            self.ffmpeg_warn.show()
+            self.ffmpeg = None
+            self.ffprobe = None
+            return
+        self.ffmpeg = rushsync.find_ffmpeg(ASSETS / "rushsync")
+        self.ffprobe = rushsync.find_ffprobe(self.ffmpeg)
+        if not self.ffmpeg or not self.ffprobe:
+            self.ffmpeg_warn.setText(tr(
+                "ffmpeg n'est pas trouvé sur ce PC : RushSync en a besoin pour lire et "
+                "recouper les vidéos. Installe-le une fois avec cette commande (PowerShell, "
+                "pas besoin de droits admin particuliers), puis reviens sur cette page :"))
+            self.ffmpeg_warn.show()
+            self.ffmpeg_cmd.setText("winget install Gyan.FFmpeg")
+            self.ffmpeg_cmd.show()
+            self.ffmpeg_copy_btn.show()
+        else:
+            self.ffmpeg_warn.hide()
+            self.ffmpeg_cmd.hide()
+            self.ffmpeg_copy_btn.hide()
+
+    def _copy_ffmpeg_cmd(self):
+        QApplication.clipboard().setText("winget install Gyan.FFmpeg")
+        self.win.notify(tr("Commande copiée."))
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self._refresh_ffmpeg()
+        self._refresh_buttons()
+
+    # --- liste des rushs ---
+    def add_files(self):
+        if rushsync is None:
+            return
+        paths, _ = QFileDialog.getOpenFileNames(
+            self, tr("Ajouter des rushs"), "",
+            tr("Vidéos (*.mp4 *.mkv *.mov *.avi *.m4v);;Tous les fichiers (*)"))
+        if not paths:
+            return
+        existing = {p.path for p in self.files}
+        for p in paths:
+            path = Path(p)
+            if path in existing:
+                continue
+            self.files.append(rushsync.RushFile(path=path) if rushsync else None)
+            it = QListWidgetItem(path.name)
+            it.setToolTip(str(path))
+            self.list.addItem(it)
+        self.result = None
+        self.a_results.setText("")
+        self._refresh_buttons()
+
+    def remove_selected(self):
+        rows = sorted({i.row() for i in self.list.selectedIndexes()}, reverse=True)
+        for r in rows:
+            self.list.takeItem(r)
+            del self.files[r]
+        self.result = None
+        self.a_results.setText("")
+        self._refresh_buttons()
+
+    def clear_files(self):
+        self.list.clear()
+        self.files = []
+        self.result = None
+        self.a_results.setText("")
+        self._refresh_buttons()
+
+    def _refresh_buttons(self):
+        ready = bool(self.ffmpeg) and len(self.files) >= 2 and self.job is None
+        self.add_btn.setEnabled(self.job is None)
+        self.remove_btn.setEnabled(self.job is None and len(self.files) > 0)
+        self.clear_btn.setEnabled(self.job is None and len(self.files) > 0)
+        self.analyze_btn.setEnabled(ready)
+        can_export = (ready and self.result is not None and bool(self.out_edit.text().strip()))
+        self.export_btn.setEnabled(can_export)
+
+    # --- dossier de sortie ---
+    def choose_out_dir(self):
+        start = self.out_edit.text().strip() or str(Path.home() / "Videos")
+        d = QFileDialog.getExistingDirectory(self, tr("Dossier de sortie"), start)
+        if d:
+            self.out_edit.setText(d)
+            self.win.cfg.data.setdefault("rushsync", {})["out_dir"] = d
+            self.win.cfg.save()
+            self._refresh_buttons()
+
+    # --- analyse ---
+    def analyze(self):
+        if not self.ffmpeg or len(self.files) < 2:
+            return
+        self.job = RushAnalyzeJob(self.ffmpeg, [f.path for f in self.files], rushsync.DEFAULT_WINDOW_S)
+        self.job.progress.connect(self._on_analyze_progress)
+        self.job.done.connect(self._on_analyze_done)
+        self.a_dot.set_state("wait")
+        self.a_state.setText(tr("Analyse…"))
+        self.a_msg.hide()
+        self.a_bar.setRange(0, len(self.files))
+        self.a_bar.setValue(0)
+        self.a_bar.show()
+        self._refresh_buttons()
+        self.job.start()
+
+    def _on_analyze_progress(self, i, n, name):
+        self.a_bar.setValue(i)
+        self.a_state.setText(tr("Analyse de") + f" {name}…")
+
+    def _on_analyze_done(self, res, err):
+        self.job = None
+        self.a_bar.hide()
+        if err:
+            self.a_dot.set_state("err")
+            self.a_state.setText(tr("Échec de l'analyse"))
+            self.a_msg.setText(err)
+            self.a_msg.show()
+            self.result = None
+        else:
+            self.result = res
+            for f, trim in zip(self.files, res.trims_s):
+                f.trim_s = trim
+            low_conf = any(c < 0.15 for c in res.confidence[1:])
+            self.a_dot.set_state("wait" if low_conf else "ok")
+            self.a_state.setText(tr("Analyse terminée"))
+            lines = []
+            for f, off, trim, conf in zip(self.files, res.offsets_s, res.trims_s, res.confidence):
+                flag = "  " + tr("(son commun incertain, vérifie le résultat)") if conf < 0.15 else ""
+                lines.append(f"{f.path.name} : {tr('décalage')} {_fmt_s(off)}  "
+                              f"-> {tr('couper')} {_fmt_s(trim)}  "
+                              f"({tr('confiance')} {int(conf * 100)} %){flag}")
+            self.a_results.setText("\n".join(lines))
+        self._refresh_buttons()
+
+    # --- export ---
+    def export(self):
+        if self.result is None or not self.ffmpeg:
+            return
+        out_dir = Path(self.out_edit.text().strip())
+        self.job = RushExportJob(self.ffmpeg, [f.path for f in self.files], self.result.trims_s,
+                                  out_dir, self.gpu_check.isChecked())
+        self.job.progress.connect(self._on_export_progress)
+        self.job.done.connect(self._on_export_done)
+        self.e_dot.set_state("wait")
+        self.e_state.setText(tr("Export…"))
+        self.e_msg.setText("")
+        self.e_bar.setRange(0, len(self.files))
+        self.e_bar.setValue(0)
+        self.e_bar.show()
+        self._refresh_buttons()
+        self.job.start()
+
+    def _on_export_progress(self, i, n, name):
+        self.e_bar.setValue(i)
+        self.e_state.setText(tr("Export de") + f" {name}…")
+
+    def _on_export_done(self, outs, err):
+        self.job = None
+        self.e_bar.hide()
+        if err:
+            self.e_dot.set_state("err")
+            self.e_state.setText(tr("Échec de l'export"))
+            self.e_msg.setStyleSheet(f"color: {ERR}; background: transparent;")
+            self.e_msg.setText(err)
+        else:
+            self.e_dot.set_state("ok")
+            self.e_state.setText(tr("Export terminé"))
+            self.e_msg.setStyleSheet(f"color: {TEXT}; background: transparent;")
+            self.e_msg.setText(tr("Écrit dans") + f" {self.out_edit.text()} :\n" +
+                                "\n".join(p.name for p in outs))
+        self._refresh_buttons()
+
+
 class TitleBar(QWidget):
     def __init__(self, win):
         super().__init__(win)
@@ -13357,6 +13754,7 @@ class MainWindow(QMainWindow):
 
         self.session_page = SessionPage(self)
         self.voice_page = VoicePage(self)
+        self.rushsync_page = RushSyncPage(self)
         pages = (
             (scroll_page(self.session_page), tr("Session"), "__session__", "01", tr("lancement"),
              tr("// séance")),
@@ -13366,6 +13764,8 @@ class MainWindow(QMainWindow):
             (scroll_page(self.voice_page), "VoiceRace", "__voice__", "04", tr("voix"),
              tr("// outils")),
             (self.rc_page, "RaceControl", "__rc__", "05", tr("en ligne"), None),
+            (scroll_page(self.rushsync_page), "RushSync", "__rushsync__", "06", tr("montage"),
+             None),
         )
         self.sim_nav.blockSignals(True)
         for widget, label, key, num, meta, head in pages:

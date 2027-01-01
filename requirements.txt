@@ -13,3 +13,5 @@ winrt-Windows.Storage.Streams>=2.0; sys_platform == "win32"
 ytmusicapi>=1.8
 # Rubans LED Bluetooth Lotus Lantern / BLEDOM (page « Rubans du rig »)
 bleak>=0.22
+# RushSync : synchronisation audio des rushs (page SpaceRace « RushSync »)
+numpy>=1.26
