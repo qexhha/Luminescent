@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 2.18.1
+- Le bouton « L'ingé » est aussi là avant ta première séance : il manquait sur la page de départ de RaceTrace, donc impossible d'installer ou de choisir la voix.
+- Les voix sont présentées en liste, avec « Choisir et écouter » sur chacune.
+
 ## 2.18.0
 - **Une vraie voix pour l'ingé.** Dans RaceTrace, bouton « L'ingé » puis « Installer » : une voix française naturelle remplace celle de Windows (environ 1 Go, une seule fois, sans compte).
   - **Estelle**, de Kyutai, un laboratoire parisien : la voix française la plus naturelle du catalogue. **Homme 1 à 5**, d'un autre moteur, à écouter et à choisir dans la liste. « Écouter » pour comparer. La voix de Windows reste disponible.
