@@ -134,6 +134,16 @@ except Exception as _exc:            # numpy absent, par ex. : la page RushSync 
     rushsync = None
     LOG.warning("Module rushsync_core indisponible : %s", _exc)
 
+try:                                 # RaceTrace : télémétrie et analyse de conduite (numpy requis)
+    import rt_rec
+    import rt_server
+    import rt_setup
+    import rt_store
+    import rt_voice
+except Exception as _exc:
+    rt_rec = rt_server = rt_setup = rt_store = rt_voice = None
+    LOG.warning("RaceTrace indisponible : %s", _exc)
+
 try:
     import simr
 except Exception as _exc:             # sans lui, l'onglet SpaceRace n'a pas de lanceur
@@ -368,6 +378,16 @@ class theme_scope:
 LANG = "fr"
 
 EN = {
+    # RaceTrace
+    "07 — télémétrie": "07 — telemetry", "télémétrie": "telemetry",
+    "Roule, Orbit enregistre. Ici : où tu perds du temps, et pourquoi.":
+        "Drive, Orbit records. Here: where you lose time, and why.",
+    "Ouvrir dans une grande fenêtre": "Open in a large window",
+    "RaceTrace ne peut pas démarrer": "RaceTrace can't start",
+    "RaceTrace a besoin de numpy. Relance installer.bat dans le dossier de l'appli, puis rouvre Orbit.":
+        "RaceTrace needs numpy. Run installer.bat again in the app folder, then reopen Orbit.",
+    "Le navigateur intégré n'est pas disponible : clique sur « Ouvrir dans ton navigateur », en haut à droite.":
+        "The built-in browser isn't available: click “Open in your browser”, top right.",
     # navigation, barre de titre, menu
     "Tout l'éclairage": "All lighting", "Écran LCD": "LCD screen",
     "// vue": "// view", "// appareils": "// devices",
@@ -642,6 +662,13 @@ EN.update({
     "Commandes": "Controls", "Démarrer": "Start", "Arrêter": "Stop", "Arrêté": "Stopped",
     "Non installé": "Not installed", "Démarrage…": "Starting…", "Arrêt…": "Stopping…",
     "VoiceRace n'est pas installé.": "VoiceRace is not installed.",
+    "L'ingé": "The engineer",
+    "l'ingé": "the engineer",
+    "Même bouton que la dictée. Commence ta phrase par « ok ingé » : elle ne va pas dans le chat, elle part à l'ingénieur de RaceTrace, qui te répond à voix haute. Orbit doit être ouvert.": "Same button as dictation. Start with “ok ingé” (in French): the sentence does not go to the chat, it goes to RaceTrace's engineer, who answers out loud. Orbit must be open.",
+    "« Ok ingé, débrief »   « Ok ingé, je perds où ? »   « Ok ingé, virage 8 »   « Ok ingé, je change quoi ? »   « Ok ingé, il me reste combien de tours ? »   « Ok ingé, je suis combien ? »": "“Ok ingé, débrief”   “Ok ingé, je perds où ?”   “Ok ingé, virage 8”   “Ok ingé, je change quoi ?”   “Ok ingé, il me reste combien de tours ?”   “Ok ingé, je suis combien ?”",
+    "VoiceRace tourne encore avec l'ancienne version : redémarre-le pour pouvoir appeler l'ingé.": "VoiceRace is still running the previous version: restart it to call the engineer.",
+    "Redémarrer VoiceRace": "Restart VoiceRace",
+    "Redémarrage…": "Restarting…",
     "Clique sur « Démarrer » (ou « Tout lancer » dans Session). Le premier chargement du modèle prend quelques secondes.":
         "Click “Start” (or “Launch everything” in Session). The first model load takes a few seconds.",
     "Clique sur « Installer / mettre à jour » : une fenêtre d'installation s'ouvre (environ 1 Go, une seule fois).":
@@ -1702,6 +1729,7 @@ class Config:
             "lmu_dir": "",
             "simr": {},
             "rushsync": {},
+            "racetrace": {},
         }
         try:
             src = CONFIG_FILE if CONFIG_FILE.exists() else _OLD_CONFIG
@@ -12251,6 +12279,24 @@ class VoicePage(QWidget):
         bl.addWidget(self.hist)
         lay.addWidget(box)
 
+        ibox, il = section("L'ingé", "Même bouton que la dictée. Commence ta phrase par « ok ingé » : elle ne va pas dans le chat, elle part à l'ingénieur de RaceTrace, qui te répond à voix haute. Orbit doit être ouvert.")
+        ex = QLabel(tr("« Ok ingé, débrief »   « Ok ingé, je perds où ? »   « Ok ingé, virage 8 »   « Ok ingé, je change quoi ? »   « Ok ingé, il me reste combien de tours ? »   « Ok ingé, je suis combien ? »"))
+        ex.setWordWrap(True)
+        ex.setStyleSheet(f"color: {TEXT}; background: transparent;")
+        il.addWidget(ex)
+        self.old = QLabel(tr("VoiceRace tourne encore avec l'ancienne version : redémarre-le pour pouvoir appeler l'ingé."))
+        self.old.setWordWrap(True)
+        self.old.setStyleSheet(f"color: {WARN}; background: transparent;")
+        il.addWidget(self.old)
+        self.again_btn = QPushButton(tr("Redémarrer VoiceRace"))
+        self.again_btn.setObjectName("primary")
+        self.again_btn.clicked.connect(self.restart)
+        r0 = QHBoxLayout()
+        r0.addWidget(self.again_btn)
+        r0.addStretch(1)
+        il.addLayout(r0)
+        lay.addWidget(ibox)
+
         cbox, cl = section("Commandes")
         r1 = QHBoxLayout()
         r1.setSpacing(8)
@@ -12323,13 +12369,17 @@ class VoicePage(QWidget):
         else:
             key = str(st.get("status", ""))
             self.dot.set_state(self.DOTS.get(key, "wait"))
-            self.state.setText(tr(self.LABELS.get(key, key or "—")).capitalize())
+            inge = st.get("lang") == "inge" and key in ("transcribing", "done")
+            self.state.setText(tr("l'ingé" if inge else self.LABELS.get(key, key or "—")).capitalize())
             self.msg.setText(str(st.get("message") or ""))
             self.last.setText(str(st.get("text") or ""))
             hist = [str(h.get("text", "")) for h in (st.get("history") or [])[:5]
                     if isinstance(h, dict)]
             self.hist.setText("\n".join("· " + t for t in hist))
         running = st is not None
+        old = running and simr.voicerace_outdated(st)
+        self.old.setVisible(old)
+        self.again_btn.setVisible(old)
         self.start_btn.setEnabled(installed and not running)
         self.stop_btn.setEnabled(running)
         self.page_btn.setEnabled(running)
@@ -12379,6 +12429,18 @@ class VoicePage(QWidget):
             simr.voicerace_stop()
             self.win.sim_probe_refresh()
         self.msg.setText(tr("Arrêt…"))
+        threading.Thread(target=work, daemon=True).start()
+
+    def restart(self):
+        import threading
+
+        def work():
+            simr.voicerace_stop()
+            simr.voicerace_start()
+            self.win.sim_probe_refresh()
+        self.again_btn.setEnabled(False)
+        QTimer.singleShot(6000, lambda: self.again_btn.setEnabled(True))
+        self.msg.setText(tr("Redémarrage…"))
         threading.Thread(target=work, daemon=True).start()
 
     def open_page(self):
@@ -12527,6 +12589,29 @@ class RushSyncPage(QWidget):
             "Compare les premières secondes de chaque rush pour trouver le son commun. "
             "Plus ce son est net (un vrai clap plutôt qu'un simple bruit de fond), plus "
             "le résultat est fiable.")
+        wrow = QHBoxLayout()
+        wrow.setSpacing(8)
+        wlabel = QLabel(tr("Fenêtre d'analyse (secondes depuis le début de chaque rush) :"))
+        wlabel.setStyleSheet(f"color: {MUTED}; background: transparent;")
+        wrow.addWidget(wlabel)
+        self.window_spin = QSpinBox()
+        self.window_spin.setRange(10, 600)
+        self.window_spin.setSingleStep(10)
+        self.window_spin.setSuffix(" s")
+        self.window_spin.setValue(
+            int(win.cfg.data.setdefault("rushsync", {}).get("window_s", 60) or 60))
+        self.window_spin.valueChanged.connect(self._save_window_s)
+        wrow.addWidget(self.window_spin)
+        wrow.addStretch(1)
+        al.addLayout(wrow)
+        whint = QLabel(tr(
+            "Si le résultat sort avec une confiance basse, augmente cette valeur : le son "
+            "commun (clap, klaxon…) est peut-être arrivé après la fin de la fenêtre dans "
+            "l'un des rushs, par exemple si les enregistrements n'ont pas tous démarré en "
+            "même temps."))
+        whint.setWordWrap(True)
+        whint.setObjectName("hint")
+        al.addWidget(whint)
         arow = QHBoxLayout()
         arow.setSpacing(10)
         self.a_dot = StatusDot()
@@ -12709,11 +12794,16 @@ class RushSyncPage(QWidget):
             self.win.cfg.save()
             self._refresh_buttons()
 
+    def _save_window_s(self, v):
+        self.win.cfg.data.setdefault("rushsync", {})["window_s"] = int(v)
+        self.win.cfg.save()
+
     # --- analyse ---
     def analyze(self):
         if not self.ffmpeg or len(self.files) < 2:
             return
-        self.job = RushAnalyzeJob(self.ffmpeg, [f.path for f in self.files], rushsync.DEFAULT_WINDOW_S)
+        self.job = RushAnalyzeJob(self.ffmpeg, [f.path for f in self.files],
+                                  float(self.window_spin.value()))
         self.job.progress.connect(self._on_analyze_progress)
         self.job.done.connect(self._on_analyze_done)
         self.a_dot.set_state("wait")
@@ -12746,11 +12836,16 @@ class RushSyncPage(QWidget):
             self.a_dot.set_state("wait" if low_conf else "ok")
             self.a_state.setText(tr("Analyse terminée"))
             lines = []
-            for f, off, trim, conf in zip(self.files, res.offsets_s, res.trims_s, res.confidence):
-                flag = "  " + tr("(son commun incertain, vérifie le résultat)") if conf < 0.15 else ""
+            for i, (f, off, trim, conf) in enumerate(
+                    zip(self.files, res.offsets_s, res.trims_s, res.confidence)):
+                if i == 0:
+                    tail = f"({tr('repère de référence, comparé aux autres')})"
+                else:
+                    flag = ("  " + tr("(son commun incertain, vérifie le résultat)")
+                            if conf < 0.15 else "")
+                    tail = f"({tr('confiance')} {int(conf * 100)} %){flag}"
                 lines.append(f"{f.path.name} : {tr('décalage')} {_fmt_s(off)}  "
-                              f"-> {tr('couper')} {_fmt_s(trim)}  "
-                              f"({tr('confiance')} {int(conf * 100)} %){flag}")
+                              f"-> {tr('couper')} {_fmt_s(trim)}  {tail}")
             self.a_results.setText("\n".join(lines))
         self._refresh_buttons()
 
@@ -12791,6 +12886,278 @@ class RushSyncPage(QWidget):
             self.e_msg.setText(tr("Écrit dans") + f" {self.out_edit.text()} :\n" +
                                 "\n".join(p.name for p in outs))
         self._refresh_buttons()
+
+
+class TracePage(QWidget):
+    """RaceTrace : la télémétrie de Le Mans Ultimate, enregistrée et analysée virage par virage.
+
+    L'enregistreur lit la mémoire partagée du jeu (lecture seule) dans un fil à part, page ouverte
+    ou non. L'analyse est une page web locale (127.0.0.1), créée à la première ouverture et rendue
+    à la mémoire quand on quitte la page : rien de lourd ne tourne pendant que tu roules."""
+    no_fade = True            # navigateur intégré : pas d'effet graphique par-dessus
+    KEEP_MS = 90_000          # page quittée depuis ce délai : le navigateur intégré est libéré
+    DEFAULTS = {"record": True, "rivals": True, "voice": False, "voice_online": False, "inge_voice": True}
+    voice = Signal(str, bool)     # texte à dire, et s'il coupe la phrase en cours (émis depuis n'importe quel fil)
+
+    def __init__(self, win):
+        super().__init__()
+        self.setObjectName("tracePage")
+        self.setAttribute(Qt.WA_StyledBackground, True)
+        self.setStyleSheet("#tracePage { background: #0A0A10; }")
+        self.win = win
+        self.view = None
+        self.focus_on = False
+        self.extra = []
+        self.server = self.rec = self.store = None
+        self.tts = None
+        self.tts_bad = False
+        self.voice.connect(self._say_now)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        self.head = QWidget()
+        hl = QHBoxLayout(self.head)
+        hl.setContentsMargins(20, 12, 14, 8)
+        hl.setSpacing(12)
+        hl.addWidget(mono_label(tr("07 — télémétrie"), TEAL, 8.5))
+        title = QLabel("RaceTrace")
+        title.setFont(display_font(16))
+        title.setStyleSheet(f"color: {uh('white')}; background: transparent;")
+        hl.addWidget(title)
+        hint = QLabel(tr("Roule, Orbit enregistre. Ici : où tu perds du temps, et pourquoi."))
+        hint.setStyleSheet(f"color: {MUTED}; background: transparent;")
+        hl.addWidget(hint, 1)
+        self.btns = {}
+        for key, kind, tip, slot in (
+                ("reload", "reload", "Recharger (F5)", self.reload),
+                ("ext", "ext", "Ouvrir dans ton navigateur", self.external),
+                ("win", "win", "Ouvrir dans une grande fenêtre", self.separate),
+                ("focus", "focus", "Plein espace : cache le menu (Échap pour revenir)",
+                 self.toggle_focus)):
+            b = IconButton(kind, tr(tip))
+            b.clicked.connect(lambda _=False, f=slot: f())
+            hl.addWidget(b)
+            self.btns[key] = b
+        lay.addWidget(self.head)
+        self.banner = QLabel("")
+        self.banner.setWordWrap(True)
+        self.banner.setContentsMargins(20, 6, 20, 12)
+        self.banner.setStyleSheet(f"color: {WARN}; background: transparent;")
+        self.banner.hide()
+        lay.addWidget(self.banner)
+        self.holder = QVBoxLayout()
+        self.holder.setContentsMargins(0, 0, 0, 0)
+        lay.addLayout(self.holder, 1)
+        self.drop_timer = QTimer(self)
+        self.drop_timer.setSingleShot(True)
+        self.drop_timer.timeout.connect(self.drop_view)
+        for seq, slot in (("F5", self.reload), ("Esc", lambda: self.toggle_focus(False))):
+            sc = QShortcut(QKeySequence(seq), self)
+            sc.setContext(Qt.WidgetWithChildrenShortcut)
+            sc.activated.connect(slot)
+            if seq == "Esc":                  # hors plein espace, Échap reste à la page (fermer un volet)
+                sc.setEnabled(False)
+                self.esc = sc
+        self._build()
+
+    # --- moteur ---
+    def option(self, name: str) -> bool:
+        return bool(self.win.cfg.data.setdefault("racetrace", {}).get(name, self.DEFAULTS[name]))
+
+    def options(self) -> dict:
+        return {k: self.option(k) for k in self.DEFAULTS}
+
+    def set_option(self, name: str, value):
+        if name not in self.DEFAULTS:
+            raise KeyError(name)
+        self.win.cfg.data.setdefault("racetrace", {})[name] = bool(value)
+        self.win.cfg.save()
+        if self.rec is not None:
+            self.rec.enabled = self.option("record")
+            self.rec.want_rivals = self.option("rivals")
+
+    def _build(self):
+        if rt_store is None:
+            self.banner.setText(tr("RaceTrace a besoin de numpy. Relance installer.bat dans le dossier "
+                                   "de l'appli, puis rouvre Orbit."))
+            self.banner.show()
+            for b in self.btns.values():
+                b.setEnabled(False)
+            return
+        try:
+            assets = ASSETS / "racetrace"
+            self.store = rt_store.Store(CONFIG_DIR / "racetrace", assets, log=LOG.info)
+            self.store.game_dir = rt_server.find_game(self.win.cfg.data.get("lmu_dir") or None)
+            self.rec = rt_rec.Recorder(self.store.sess, on_event=self._rec_event, log=LOG.info,
+                                       rivals=self.option("rivals"))
+            self.rec.enabled = self.option("record")
+            reader = rt_setup.Reader(lambda: self.store.game_dir, LOG.info)
+            self.rec.setup_hook = rt_setup.attach(reader)
+            self.server = rt_server.CoachServer(
+                self.store, assets, self.rec, FONTS_DIR, APP_VERSION, LOG.info,
+                {"options": self.options, "set_option": self.set_option, "setup": reader, "say": self.say_inge})
+        except Exception as exc:              # un disque plein ne doit pas empêcher Orbit d'ouvrir
+            LOG.error("RaceTrace : %s", exc)
+            self.server = self.rec = None
+            self.banner.setText(f"{tr('RaceTrace ne peut pas démarrer')} : {exc}")
+            self.banner.show()
+
+    def start(self):
+        if self.rec is not None and self.rec.available:
+            self.rec.start()
+        if self.server is not None:
+            try:                              # « ok ingé » dans VoiceRace trouve RaceTrace par ce petit fichier
+                self.server.write_link(CONFIG_DIR / "racetrace" / "inge.json")
+            except OSError as exc:
+                LOG.info("RaceTrace, ingé : %s", exc)
+
+    def shutdown(self):
+        if self.rec is not None:
+            self.rec.stop()
+        if self.server is not None:
+            self.server.stop()
+
+    def _rec_event(self, kind: str, data: dict):
+        """Appelé depuis les fils de l'enregistreur : ne touche à aucun widget."""
+        if kind == "status" or self.server is None:
+            return
+        self.server.bump()
+        if kind != "lap":
+            LOG.info("RaceTrace : séance enregistrée (%s, %d tours)", data.get("track"), len(data.get("laps", [])))
+        elif self.option("voice") and (not data.get("online") or self.option("voice_online")):
+            import threading
+            threading.Thread(target=self._speak, args=(data["session"], data["lap"]["n"]),
+                             name="racetrace-voix", daemon=True).start()
+
+    def _speak(self, sid: str, n: int):
+        try:
+            text = rt_voice.phrase(self.store.report(sid), n)
+            if text:
+                self.voice.emit(text, False)
+        except Exception as exc:
+            LOG.info("RaceTrace, voix : %s", exc)
+
+    # --- voix ---
+    def say_inge(self, text: str) -> bool:
+        """Réponse de l'ingé à voix haute. Texte vide : il se tait. Appelé depuis le serveur, pas depuis l'interface."""
+        if text and not self.option("inge_voice"):
+            return False
+        self.voice.emit(text, True)
+        return sys.platform == "win32"
+
+    def _speaker(self):
+        """Voix de Windows par Qt : réponse immédiate, et on peut la couper. None : voix française absente."""
+        if self.tts is None and not self.tts_bad:
+            try:
+                from PySide6.QtCore import QLocale
+                from PySide6.QtTextToSpeech import QTextToSpeech
+                t = QTextToSpeech(self)
+                fr = [q for q in t.availableLocales() if q.language() == QLocale.Language.French]
+                if not fr or t.state() == QTextToSpeech.State.Error:
+                    raise RuntimeError("pas de voix française")
+                t.setLocale(next((q for q in fr if q.territory() == QLocale.Country.France), fr[0]))
+                t.setRate(0.1)
+                self.tts = t
+            except Exception as exc:          # module absent, aucune voix : l'ancienne méthode prend le relais
+                self.tts_bad = True
+                LOG.info("RaceTrace, voix de Qt : %s", exc)
+        return self.tts
+
+    def _say_now(self, text: str, cut: bool):
+        t = self._speaker()
+        if t is None:
+            if text:
+                rt_voice.say(text)
+            return
+        busy = t.state().name in ("Speaking", "Synthesizing")
+        if cut:
+            t.stop()
+        if text and (cut or not busy):
+            t.say(text)
+        elif text and hasattr(t, "enqueue"):  # la phrase du tour attend que l'ingé ait fini
+            t.enqueue(text)
+
+    # --- affichage ---
+    def url(self) -> str:
+        return self.server.start() if self.server is not None else ""
+
+    def new_view(self, parent=None):
+        view = QWebEngineView(parent)
+        view.page().setBackgroundColor(QColor("#0A0A10"))
+        view.setMinimumHeight(200)
+        view.page().renderProcessTerminated.connect(
+            lambda *_a, v=view: QTimer.singleShot(700, v.reload))
+        view.setUrl(QUrl(self.url()))
+        return view
+
+    def attach(self):
+        if self.view is not None or self.server is None:
+            return
+        if not HAVE_WEB:
+            self.banner.setText(tr("Le navigateur intégré n'est pas disponible : clique sur « Ouvrir "
+                                   "dans ton navigateur », en haut à droite."))
+            self.banner.show()
+            return
+        self.view = self.new_view(self)
+        self.view.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self.holder.addWidget(self.view, 1)
+
+    def drop_view(self):
+        v, self.view = self.view, None
+        if v is not None:
+            self.holder.removeWidget(v)
+            v.setParent(None)
+            v.deleteLater()
+        if self.store is not None and not self.extra:
+            self.store.forget()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.drop_timer.stop()
+        self.attach()
+
+    def hideEvent(self, e):
+        if self.focus_on:
+            self.toggle_focus(False)
+        self.drop_timer.start(self.KEEP_MS)
+        super().hideEvent(e)
+
+    def reload(self):
+        if self.view is not None:
+            self.view.setUrl(QUrl(self.url()))
+        else:
+            self.attach()
+
+    def external(self):
+        if self.server is not None:
+            QDesktopServices.openUrl(QUrl(self.url()))
+
+    def toggle_focus(self, on=None):
+        self.focus_on = (not self.focus_on) if on is None else bool(on)
+        self.head.setVisible(not self.focus_on)
+        self.esc.setEnabled(self.focus_on)
+        self.win.set_sim_chrome(not self.focus_on)
+
+    def separate(self):
+        """La même page dans une grande fenêtre normale."""
+        if self.server is None:
+            return
+        if not HAVE_WEB:
+            self.external()
+            return
+        w = QWidget()
+        w.setObjectName("traceWindow")
+        w.setAttribute(Qt.WA_StyledBackground, True)
+        w.setStyleSheet("#traceWindow { background: #0A0A10; }")
+        w.setWindowTitle("RaceTrace")
+        w.resize(1500, 950)
+        v = QVBoxLayout(w)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.addWidget(self.new_view(w), 1)
+        w.setAttribute(Qt.WA_DeleteOnClose)
+        w.destroyed.connect(lambda _o=None, x=w: self.extra.remove(x) if x in self.extra else None)
+        self.extra.append(w)
+        w.show()
 
 
 class TitleBar(QWidget):
@@ -13015,6 +13382,9 @@ class MainWindow(QMainWindow):
         self.rig.start()
         if self.race.available:
             self.race.start()
+        self.trace_page.start()         # enregistreur de télémétrie : dort tant que le jeu est fermé
+        import threading
+        threading.Thread(target=simr.voicerace_update, name="voicerace-maj", daemon=True).start()
 
         self.poll = QTimer(self)
         self.poll.timeout.connect(self._poll_hardware)
@@ -13495,8 +13865,8 @@ class MainWindow(QMainWindow):
         self.glass.update()
 
     def _rc_shown(self) -> bool:
-        """Vrai si la page RaceControl (navigateur intégré) est celle de SpaceRace affichée."""
-        return self.tab == 1 and self.sim_stack.currentWidget() is self.rc_page
+        """Vrai si la page affichée dans SpaceRace est un navigateur intégré (RaceControl, RaceTrace)."""
+        return self.tab == 1 and self.sim_stack.currentWidget() in (self.rc_page, self.trace_page)
 
     def _end_tab_fade(self, token=None):
         """Termine (ou abandonne) le fondu de teinte du fond entre deux apps."""
@@ -13755,6 +14125,7 @@ class MainWindow(QMainWindow):
         self.session_page = SessionPage(self)
         self.voice_page = VoicePage(self)
         self.rushsync_page = RushSyncPage(self)
+        self.trace_page = TracePage(self)
         pages = (
             (scroll_page(self.session_page), tr("Session"), "__session__", "01", tr("lancement"),
              tr("// séance")),
@@ -13766,6 +14137,7 @@ class MainWindow(QMainWindow):
             (self.rc_page, "RaceControl", "__rc__", "05", tr("en ligne"), None),
             (scroll_page(self.rushsync_page), "RushSync", "__rushsync__", "06", tr("montage"),
              None),
+            (self.trace_page, "RaceTrace", "__racetrace__", "07", tr("télémétrie"), None),
         )
         self.sim_nav.blockSignals(True)
         for widget, label, key, num, meta, head in pages:
@@ -14002,6 +14374,7 @@ class MainWindow(QMainWindow):
         self._close_ipc()
         self.engine.stop()
         self.stop_stats()
+        self.trace_page.shutdown()
         self.remote.stop()
         self.backend.disconnect()
         subprocess.Popen([sys.executable, str(APP_DIR / "luminescent.py")], cwd=str(APP_DIR))
@@ -14457,6 +14830,7 @@ class MainWindow(QMainWindow):
         self.stop_probe()
         self.save_rig()
         self.race.stop()
+        self.trace_page.shutdown()
         self.rig.stop()
         if getattr(self, "remote", None) is not None:
             self.remote.stop()

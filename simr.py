@@ -446,12 +446,71 @@ def voicerace_start(root: Path | None = None, popen=subprocess.Popen) -> bool:
     py = voicerace_python(root)
     if py is None or not (root / "dictee.py").is_file():
         return False
+    voicerace_update(root)
     kw = {"cwd": str(root), "close_fds": True, "stdin": subprocess.DEVNULL,
           "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
     if IS_WIN:
         kw["creationflags"] = NO_WINDOW | DETACHED
     popen([str(py), str(root / "dictee.py")], **kw)
     return True
+
+
+VR_SCRIPT = Path(__file__).resolve().parent / "assets" / "voicerace" / "Installer-Dictee-LMU.ps1"
+
+
+def _version(text: str) -> tuple:
+    m = re.search(r"""^\$?VERSION\s*=\s*['"](\d+(?:\.\d+)+)['"]""", text, re.M | re.I)
+    return tuple(int(x) for x in m.group(1).split(".")) if m else ()
+
+
+def voicerace_version(root: Path | None = None) -> tuple:
+    try:
+        return _version((root or voicerace_dir()).joinpath("dictee.py").read_text("utf-8", "replace"))
+    except OSError:
+        return ()
+
+
+def voicerace_bundled(script: Path | None = None) -> tuple:
+    """(version, programme) contenus dans l'installeur livré avec Orbit ; ((), b"") si illisible."""
+    import base64
+    try:
+        t = (script or VR_SCRIPT).read_text("utf-8-sig")
+        m = re.search(r"\$b64 = @\((.*?)\) -join ''", t, re.S)
+        code = base64.b64decode("".join(re.findall(r"'([A-Za-z0-9+/=]*)'", m.group(1))), validate=True)
+        v = _version(t)
+        compile(code, "dictee.py", "exec")
+        return (v, code) if v and v == _version(code.decode("utf-8")) else ((), b"")
+    except Exception:
+        return (), b""
+
+
+def voicerace_update(root: Path | None = None, script: Path | None = None) -> bool:
+    """Met à jour le programme de VoiceRace s'il est plus ancien que celui livré avec Orbit. Un seul fichier est
+    remplacé (l'ancien reste en dictee.py.bak) ; réglages, modèle et bibliothèques ne bougent pas."""
+    root = root or voicerace_dir()
+    have = voicerace_version(root)
+    if not have or not voicerace_installed(root):
+        return False
+    new, code = voicerace_bundled(script)
+    if not new or new <= have:
+        return False
+    f, tmp = root / "dictee.py", root / "dictee.py.new"
+    try:
+        tmp.write_bytes(code)
+        (root / "dictee.py.bak").write_bytes(f.read_bytes())
+        os.replace(tmp, f)
+        return True
+    except OSError:
+        return False
+
+
+def voicerace_outdated(state: dict | None, root: Path | None = None) -> bool:
+    """VoiceRace tourne encore avec l'ancien programme (avant la 1.3.0, il ne donnait pas sa version)."""
+    if state is None:
+        return False
+    run = tuple(int(x) for x in re.findall(r"\d+", str(state.get("version") or "")))
+    have = voicerace_version(root)
+    return bool(have) and have >= (1, 3, 0) and run < have
 
 
 def voicerace_stop(root: Path | None = None, runner=subprocess.run) -> bool:

@@ -1,5 +1,52 @@
 # Historique des versions
 
+## 2.15.0
+- **L'ingé : pose tes questions à voix haute.** Même bouton que la dictée : si ta phrase commence par « ok ingé », elle part à RaceTrace au lieu du chat, et la réponse est dite à voix haute.
+  - Exemples : « débrief », « je perds où ? », « virage 8 », « mon dernier tour », « je change quoi ? », « mes pneus », « il me reste combien de tours ? », « je suis combien ? », « j'ai des dégâts ? », « stop », « répète ».
+  - En piste les réponses sont plus courtes. Une question à l'ingé n'est jamais copiée ni tapée dans le chat. Si la demande n'est pas comprise, il répète ce qu'il a entendu.
+  - Tout se passe sur ton PC, sans IA en ligne. Bouton « L'ingé » dans RaceTrace pour écrire la question ; réglage « L'ingé répond à voix haute ».
+- **RaceTrace reconnaît ton réglage (setup)** à la fin de chaque tour, par son nom, avec ce que tu as changé depuis le fichier enregistré. Nouvel onglet **Réglages** :
+  - **Prochain essai** : un seul changement à la fois, d'un cran, à partir de ta valeur actuelle, avec la mesure qui le justifie. Si le défaut disparaît dans tes tours rapides, il te dit de ne pas toucher à la voiture.
+  - **Tes réglages au chrono** : tous tes tours sur ce circuit avec cette voiture, rangés par réglage.
+  - **Ce que tes changements ont donné** : mieux, pareil ou moins bien, avec la marge d'erreur. Un changement qui t'a ralenti n'est plus proposé en premier.
+  - Remplace la carte « Pistes de réglage » de la page Voiture.
+- **VoiceRace 1.3.0**, mis à jour tout seul par Orbit (un seul fichier remplacé, l'ancien gardé en `dictee.py.bak`, tes réglages ne bougent pas). S'il tournait déjà, un bouton propose de le redémarrer. La dictée du chat fait le même travail qu'avant.
+- Les fichiers du jeu sont seulement lus. L'analyse de conduite donne exactement les mêmes résultats qu'en 2.14.0.
+- **Vérifié** : 79 tests automatiques, et la page dans un navigateur. **Pas encore** : LMU réel, ta voix avec le vrai modèle, la voix de Windows et la fenêtre d'Orbit, absents de l'environnement de développement.
+
+## 2.14.0
+- **RaceTrace change de visage.** L'analyse et les chiffres sont les mêmes ; tout l'affichage est refait, animé et éclairé par tes données.
+  - **Bilan** : le circuit en relief, de nuit. Plus la lumière est haute dans un virage, plus tu y perds de temps. Ton meilleur tour et ta référence s'y courent après, avec l'écart en direct. Survole une priorité : la caméra va voir le virage.
+  - **Virages** : la caméra vole d'un virage à l'autre et tes deux lignes se dessinent.
+  - **Comparer** : les courbes se tracent comme un tour qui défile, le zoom est fluide. « Rejouer » suit les deux voitures, avec un tableau de bord (diodes de régime, pédales, volant, rapport, écart).
+  - **Glisses et fautes** : chaque faute se rejoue au ralenti, vue de dessus : angle de la voiture, traces de pneus, fumée, pédales, et ta référence en transparence.
+  - **Voiture** : pneus et freins colorés par leur température sur la voiture, curseur sous-virage/survirage, et ton meilleur tour rejoué dans le cercle d'adhérence.
+  - **Style** : profil en étoile. **Pilotes** : barres d'écart.
+- **Toujours léger** : pendant que tu roules, quand la page est cachée ou quand une animation sort de l'écran, plus rien n'est calculé. Réglage « Effets animés » pour tout couper (volet des séances) ; il suit au départ le réglage d'animations de Windows.
+- Si la 3D n'est pas disponible, le Bilan revient tout seul à la carte 2D.
+- Corrigé : le bouton « Tout voir » cachait le nom du virage 1 sur les cartes ; « −0,00 s » s'affiche « ±0,00 s ».
+- L'enregistreur, l'analyse et les autres pages d'Orbit sont identiques à la 2.13.0, octet pour octet. Vérifié en simulation dans un navigateur ; pas encore sur ton PC ni dans la fenêtre d'Orbit.
+
+## 2.13.0
+- **Nouvelle page SpaceRace « RaceTrace » : télémétrie et analyse de conduite pour Le Mans Ultimate.** Orbit enregistre tout seul pendant que tu roules, même réduit dans la barre des tâches ; l'analyse est prête dès le deuxième tour.
+  - **Bilan** : tes pertes de temps classées par virage, avec ce que tu fais différemment de tes propres meilleurs passages et quoi essayer. Tour théorique, objectif de chrono (et les virages qui suffisent pour l'atteindre), régularité.
+  - **Virages** : ligne, repères de freinage, corde, remise des gaz, une vingtaine de mesures, temps perdu phase par phase.
+  - **Comparer** : deux tours superposés (vitesse, frein, gaz, volant, position sur la piste, glisse…), carte, lecture animée des deux voitures.
+  - **Glisses et fautes** : tête-à-queue, pertes de contrôle, glisses de l'arrière, sous-virage, blocages, patinage, sorties, contacts, chacun avec sa cause probable et son coût en temps.
+  - **Voiture** : équilibre par vitesse et par phase, pneus, freins, carburant, énergie, et des pistes de réglage (sans valeurs à recopier).
+  - **Style**, **Progression** d'une séance à l'autre, **Pilotes** : chronos des autres (résultats du jeu et séances enregistrées), et comparaison de leur vitesse et de leur ligne avec les tiennes.
+  - Import facultatif des fichiers de télémétrie du jeu (`.duckdb`), les tiens ou celui d'un autre pilote. Le lecteur (`duckdb`) s'installe au premier import seulement.
+  - Phrase vocale après chaque tour : **coupée par défaut**, et réservée aux séances hors ligne sauf si tu coches l'option en ligne.
+- **Léger** : lecture seule de la mémoire partagée du jeu, 60 mesures par seconde en piste, endormi quand le jeu est fermé. Mesuré en développement : environ 0,1 % d'un cœur, 0,15 Mo par tour de 2 min. La page web est libérée 90 secondes après l'avoir quittée.
+- **Tout reste sur ton PC** (dossier `racetrace` à côté de la configuration). Rien n'est écrit dans le jeu ni dans ses fichiers, et aucune commande n'est envoyée à la voiture.
+- Dans le jeu : Settings > Gameplay > **Enable Plugins** doit être activé (c'est déjà le cas si les lumières de course marchent).
+- **Ce qui a été vérifié** : 98 tests automatiques, et des séances simulées remplies de fautes connues, passées dans la vraie structure mémoire du jeu. **Ce qui ne l'a pas été** : LMU réel, Windows, l'affichage dans la fenêtre d'Orbit et les vrais fichiers du jeu, absents de l'environnement de développement. Première fois : roule 3 ou 4 tours hors ligne et regarde si le bilan colle à ton ressenti.
+- Le reste d'Orbit ne change pas : les autres modules sont identiques à la 2.12.1.
+
+## 2.12.1
+- **RushSync : fenêtre d'analyse réglable** (10 à 600 s, 60 s par défaut, réglage conservé). Si le son commun (clap, klaxon…) arrive plus tard dans un des rushs — par exemple si les enregistrements n'ont pas tous démarré en même temps — augmenter cette valeur permet de l'attraper quand même.
+- Le résultat du premier fichier (le repère de comparaison) n'affiche plus une « confiance 100 % » qui ne voulait rien dire ; il est maintenant marqué comme repère de référence.
+
 ## 2.12.0
 - **Nouvelle page SpaceRace « RushSync ».** Dépose les rushs d'une même séance (casque VR, téléphone, webcam…) : à partir d'un son commun à toutes les caméras (un clap au début suffit), RushSync calcule le décalage de chacune et écrit des copies recoupées en tête, prêtes à être montées ensemble sans réglage manuel. Les fichiers d'origine ne sont jamais modifiés ni supprimés ; les copies vont dans le dossier de sortie choisi, avec le suffixe `_sync`.
 - Fonctionne avec ffmpeg (détecté automatiquement, ou à installer une fois avec `winget install Gyan.FFmpeg` — un bouton copie la commande si besoin) ; l'export ré-encode en NVENC (GPU) quand c'est possible, avec repli automatique sur le CPU si le GPU est occupé ou indisponible à cet instant.

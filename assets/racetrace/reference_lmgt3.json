@@ -1,0 +1,701 @@
+{
+"source": "Ohne Speed's LMU laptimes spreadsheet, 2026-12-01, patch 1.4+ (beAlien YT, Hymo YT, GoSetups)",
+"cls": "LMGT3",
+"tiers": [
+"Moyenne de la catégorie (qualif)",
+"Alien (100 %)",
+"Competitive (101 %)",
+"Good (102 %)",
+"Good (103 %)",
+"Midpack (104 %)",
+"Midpack (105 %)",
+"Tail-ender (106 %)",
+"Offline (107 %)"
+],
+"rows": [
+{
+"name": "Bahrain (wec)",
+"base": "Bahrain",
+"var": "wec",
+"words": [
+"bahrain",
+"sakhir"
+],
+"len": 5412,
+"t": [
+118.45,
+119.04,
+120.23,
+121.42,
+122.61,
+123.8,
+124.99,
+126.18,
+127.37
+]
+},
+{
+"name": "Bahrain (endurance)",
+"base": "Bahrain",
+"var": "endurance",
+"words": [
+"bahrain",
+"sakhir"
+],
+"len": 6299,
+"t": [
+145.31,
+146.04,
+147.5,
+148.96,
+150.42,
+151.88,
+153.34,
+154.8,
+156.26
+]
+},
+{
+"name": "Bahrain (outer)",
+"base": "Bahrain",
+"var": "outer",
+"words": [
+"bahrain",
+"sakhir"
+],
+"len": 3543,
+"t": [
+72.0,
+72.36,
+73.09,
+73.81,
+74.53,
+75.26,
+75.98,
+76.7,
+77.43
+]
+},
+{
+"name": "Bahrain (paddock)",
+"base": "Bahrain",
+"var": "paddock",
+"words": [
+"bahrain",
+"sakhir"
+],
+"len": 3705,
+"t": [
+80.67,
+81.08,
+81.89,
+82.7,
+83.51,
+84.32,
+85.13,
+85.94,
+86.75
+]
+},
+{
+"name": "Barcelona",
+"base": "Barcelona",
+"var": "",
+"words": [
+"barcelona",
+"catalunya"
+],
+"len": null,
+"t": [
+100.44,
+100.94,
+101.95,
+102.96,
+103.97,
+104.98,
+105.99,
+107.0,
+108.0
+]
+},
+{
+"name": "Circuit de la Sarthe",
+"base": "Circuit de la Sarthe",
+"var": "",
+"words": [
+"sarthe",
+"le mans"
+],
+"len": null,
+"t": [
+233.66,
+234.83,
+237.17,
+239.52,
+241.87,
+244.22,
+246.57,
+248.92,
+251.26
+]
+},
+{
+"name": "Circuit de la Sarthe (straight)",
+"base": "Circuit de la Sarthe",
+"var": "straight",
+"words": [
+"sarthe",
+"le mans"
+],
+"len": null,
+"t": [
+218.2,
+219.29,
+221.49,
+223.68,
+225.87,
+228.07,
+230.26,
+232.45,
+234.64
+]
+},
+{
+"name": "COTA",
+"base": "COTA",
+"var": "",
+"words": [
+"americas",
+"cota"
+],
+"len": null,
+"t": [
+125.36,
+125.99,
+127.25,
+128.51,
+129.76,
+131.02,
+132.28,
+133.54,
+134.8
+]
+},
+{
+"name": "COTA (national)",
+"base": "COTA",
+"var": "national",
+"words": [
+"americas",
+"cota"
+],
+"len": null,
+"t": [
+89.91,
+90.36,
+91.26,
+92.16,
+93.07,
+93.97,
+94.87,
+95.78,
+96.68
+]
+},
+{
+"name": "Daytona",
+"base": "Daytona",
+"var": "",
+"words": [
+"daytona"
+],
+"len": null,
+"t": [
+104.65,
+105.18,
+106.23,
+107.28,
+108.33,
+109.38,
+110.44,
+111.49,
+112.54
+]
+},
+{
+"name": "Fuji (chicane)",
+"base": "Fuji",
+"var": "chicane",
+"words": [
+"fuji"
+],
+"len": null,
+"t": [
+99.62,
+100.12,
+101.12,
+102.12,
+103.12,
+104.12,
+105.12,
+106.13,
+107.13
+]
+},
+{
+"name": "Fuji (classic)",
+"base": "Fuji",
+"var": "classic",
+"words": [
+"fuji"
+],
+"len": null,
+"t": [
+95.75,
+96.23,
+97.19,
+98.15,
+99.11,
+100.07,
+101.04,
+102.0,
+102.96
+]
+},
+{
+"name": "Imola",
+"base": "Imola",
+"var": "",
+"words": [
+"imola",
+"enzo e dino",
+"dino ferrari"
+],
+"len": null,
+"t": [
+101.85,
+102.36,
+103.38,
+104.4,
+105.43,
+106.45,
+107.47,
+108.5,
+109.52
+]
+},
+{
+"name": "Interlagos",
+"base": "Interlagos",
+"var": "",
+"words": [
+"interlagos",
+"carlos pace"
+],
+"len": null,
+"t": [
+93.22,
+93.69,
+94.62,
+95.56,
+96.5,
+97.44,
+98.37,
+99.31,
+100.25
+]
+},
+{
+"name": "Laguna Seca",
+"base": "Laguna Seca",
+"var": "",
+"words": [
+"laguna"
+],
+"len": null,
+"t": [
+81.41,
+81.81,
+82.63,
+83.45,
+84.27,
+85.09,
+85.91,
+86.72,
+87.54
+]
+},
+{
+"name": "Long Beach",
+"base": "Long Beach",
+"var": "",
+"words": [
+"long beach"
+],
+"len": null,
+"t": [
+78.37,
+78.77,
+79.55,
+80.34,
+81.13,
+81.92,
+82.7,
+83.49,
+84.28
+]
+},
+{
+"name": "Monza",
+"base": "Monza",
+"var": "",
+"words": [
+"monza"
+],
+"len": null,
+"t": [
+108.39,
+108.94,
+110.03,
+111.11,
+112.2,
+113.29,
+114.38,
+115.47,
+116.56
+]
+},
+{
+"name": "Monza (curvagrande)",
+"base": "Monza",
+"var": "curvagrande",
+"words": [
+"monza"
+],
+"len": null,
+"t": [
+98.76,
+99.26,
+100.25,
+101.24,
+102.24,
+103.23,
+104.22,
+105.21,
+106.21
+]
+},
+{
+"name": "Paul Ricard",
+"base": "Paul Ricard",
+"var": "",
+"words": [
+"ricard",
+"castellet"
+],
+"len": null,
+"t": [
+122.91,
+123.52,
+124.76,
+125.99,
+127.23,
+128.47,
+129.7,
+130.94,
+132.17
+]
+},
+{
+"name": "Paul Ricard (1A)",
+"base": "Paul Ricard",
+"var": "1a",
+"words": [
+"ricard",
+"castellet"
+],
+"len": null,
+"t": [
+109.89,
+110.44,
+111.54,
+112.65,
+113.75,
+114.85,
+115.96,
+117.06,
+118.17
+]
+},
+{
+"name": "Paul Ricard (1A v2)",
+"base": "Paul Ricard",
+"var": "1a v2",
+"words": [
+"ricard",
+"castellet"
+],
+"len": null,
+"t": [
+114.95,
+115.52,
+116.68,
+117.83,
+118.99,
+120.14,
+121.3,
+122.45,
+123.61
+]
+},
+{
+"name": "Paul Ricard (1A v2 short)",
+"base": "Paul Ricard",
+"var": "1a v2 short",
+"words": [
+"ricard",
+"castellet"
+],
+"len": null,
+"t": [
+105.6,
+106.13,
+107.19,
+108.25,
+109.31,
+110.37,
+111.43,
+112.49,
+113.55
+]
+},
+{
+"name": "Paul Ricard (3A)",
+"base": "Paul Ricard",
+"var": "3a",
+"words": [
+"ricard",
+"castellet"
+],
+"len": null,
+"t": [
+79.22,
+79.62,
+80.41,
+81.21,
+82.01,
+82.8,
+83.6,
+84.39,
+85.19
+]
+},
+{
+"name": "Portimao",
+"base": "Portimao",
+"var": "",
+"words": [
+"portim",
+"algarve"
+],
+"len": null,
+"t": [
+103.04,
+103.55,
+104.59,
+105.62,
+106.66,
+107.69,
+108.73,
+109.76,
+110.8
+]
+},
+{
+"name": "Qatar",
+"base": "Qatar",
+"var": "",
+"words": [
+"qatar",
+"lusail",
+"losail"
+],
+"len": null,
+"t": [
+113.84,
+114.41,
+115.56,
+116.7,
+117.85,
+118.99,
+120.13,
+121.28,
+122.42
+]
+},
+{
+"name": "Qatar (short)",
+"base": "Qatar",
+"var": "short",
+"words": [
+"qatar",
+"lusail",
+"losail"
+],
+"len": null,
+"t": [
+68.69,
+69.03,
+69.72,
+70.41,
+71.1,
+71.79,
+72.48,
+73.17,
+73.86
+]
+},
+{
+"name": "Road Atlanta",
+"base": "Road Atlanta",
+"var": "",
+"words": [
+"road atlanta"
+],
+"len": null,
+"t": [
+77.96,
+78.35,
+79.14,
+79.92,
+80.7,
+81.49,
+82.27,
+83.05,
+83.84
+]
+},
+{
+"name": "Silverstone (GP)",
+"base": "Silverstone",
+"var": "gp",
+"words": [
+"silverstone"
+],
+"len": 5891,
+"t": [
+117.66,
+118.24,
+119.43,
+120.61,
+121.79,
+122.97,
+124.16,
+125.34,
+126.52
+]
+},
+{
+"name": "Silverstone (National)",
+"base": "Silverstone",
+"var": "national",
+"words": [
+"silverstone"
+],
+"len": 2638,
+"t": [
+52.75,
+53.01,
+53.54,
+54.07,
+54.6,
+55.13,
+55.66,
+56.19,
+56.72
+]
+},
+{
+"name": "Silverstone (International)",
+"base": "Silverstone",
+"var": "international",
+"words": [
+"silverstone"
+],
+"len": 2979,
+"t": [
+60.91,
+61.21,
+61.82,
+62.43,
+63.05,
+63.66,
+64.27,
+64.88,
+65.5
+]
+},
+{
+"name": "Sebring",
+"base": "Sebring",
+"var": "",
+"words": [
+"sebring"
+],
+"len": 6019,
+"t": [
+119.7,
+120.3,
+121.5,
+122.7,
+123.91,
+125.11,
+126.31,
+127.52,
+128.72
+]
+},
+{
+"name": "Sebring (school)",
+"base": "Sebring",
+"var": "school",
+"words": [
+"sebring"
+],
+"len": null,
+"t": [
+62.52,
+62.83,
+63.46,
+64.09,
+64.71,
+65.34,
+65.97,
+66.6,
+67.23
+]
+},
+{
+"name": "Spa",
+"base": "Spa",
+"var": "",
+"words": [
+"spa-franc",
+"spa franc",
+"francorchamps"
+],
+"len": null,
+"t": [
+136.96,
+137.65,
+139.02,
+140.4,
+141.78,
+143.15,
+144.53,
+145.91,
+147.28
+]
+}
+]
+}
