@@ -79,7 +79,7 @@ def spoken(s: str) -> str:
         t = round(60 * int(m[1]) + int(m[2]) + float("0." + m[3]), 1)
         a, b = int(t // 60), round(t % 60, 1)
         d = int(round(10 * (b % 1)))
-        return f"{a} {int(b):02d}".replace(" 0", " zéro ") + (f" {d}" if d else "")
+        return f"{a} minute{'s' if a > 1 else ''}" + (f" {int(b)}" if int(b) or d else "") + (f" virgule {d}" if d else "")
     s = re.sub(r"\b(\d+):(\d\d),(\d+)", clock, s)
     s = re.sub(r"\bV(\d+)\b", r"virage \1", s)
     s = re.sub(r"\((?:±|valeur)[^)]*\)", "", s)

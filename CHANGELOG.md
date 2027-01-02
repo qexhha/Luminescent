@@ -1,5 +1,15 @@
 # Historique des versions
 
+## 2.18.0
+- **Une vraie voix pour l'ingé.** Dans RaceTrace, bouton « L'ingé » puis « Installer » : une voix française naturelle remplace celle de Windows (environ 1 Go, une seule fois, sans compte).
+  - **Estelle**, de Kyutai, un laboratoire parisien : la voix française la plus naturelle du catalogue. **Homme 1 à 5**, d'un autre moteur, à écouter et à choisir dans la liste. « Écouter » pour comparer. La voix de Windows reste disponible.
+  - Tout est calculé sur ton PC, par le processeur : la carte graphique reste au jeu, et rien ne part sur Internet.
+  - La voix se charge quand le jeu s'ouvre, pour que la première réponse n'attende pas, et rend la mémoire 10 minutes après. Elle tourne dans son propre programme, limité à une partie des cœurs.
+  - En cas de panne, la réponse est dite par la voix de Windows.
+  - Sert aussi au résumé après chaque tour, si tu l'as activé.
+- Les temps et les nombres sont dits en toutes lettres (« une minute cinquante virgule quatre »), plus naturels avec toutes les voix.
+- **Vérifié** : 121 tests automatiques, avec le vrai programme de voix mais de faux moteurs. **Pas encore** : le son réel, le délai de réponse pendant une course, l'installation sous Windows.
+
 ## 2.17.0
 - **Entrer dans une app, c'est arriver sur sa planète.** Un clic sur Luminescent ou SpaceRace : on fonce vers la planète entre les étoiles, son disque grandit et la page apparaît à sa surface jusqu'à remplir l'écran (environ 1 s, avec un long freinage).
 - **Revenir à Orbit, c'est l'inverse** : la page redevient la planète, on recule, et elle reprend sa place exacte parmi les autres.

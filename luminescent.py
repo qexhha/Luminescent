@@ -142,9 +142,10 @@ try:                                 # RaceTrace : télémétrie et analyse de c
     import rt_server
     import rt_setup
     import rt_store
+    import rt_tts
     import rt_voice
 except Exception as _exc:
-    rt_rec = rt_server = rt_setup = rt_store = rt_voice = None
+    rt_rec = rt_server = rt_setup = rt_store = rt_tts = rt_voice = None
     LOG.warning("RaceTrace indisponible : %s", _exc)
 
 try:
@@ -12809,6 +12810,7 @@ class TracePage(QWidget):
     no_fade = True            # navigateur intégré : pas d'effet graphique par-dessus
     KEEP_MS = 90_000          # page quittée depuis ce délai : le navigateur intégré est libéré
     DEFAULTS = {"record": True, "rivals": True, "voice": False, "voice_online": False, "inge_voice": True}
+    plain = Signal(str)           # texte pour la voix de Windows seulement (panne de la voix naturelle)
     voice = Signal(str, bool)     # texte à dire, et s'il coupe la phrase en cours (émis depuis n'importe quel fil)
 
     def __init__(self, win):
@@ -12824,7 +12826,9 @@ class TracePage(QWidget):
         self.opening = False
         self.tts = None
         self.tts_bad = False
+        self.natural = None           # la voix naturelle (rt_tts), dans son propre programme
         self.voice.connect(self._say_now)
+        self.plain.connect(lambda text: self._say_now(text, True))
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
@@ -12906,9 +12910,17 @@ class TracePage(QWidget):
             self.rec.enabled = self.option("record")
             reader = rt_setup.Reader(lambda: self.store.game_dir, LOG.info)
             self.rec.setup_hook = rt_setup.attach(reader)
+            opts = self.win.cfg.data.setdefault("racetrace", {})
+
+            def keep(v):
+                opts["voix"] = v
+                self.win.cfg.save()
+            self.natural = rt_tts.NaturalVoice(APP_DIR / "voix_service.py", lambda: opts.get("voix", ""), keep, log=LOG.info,
+                                               on_fail=self.plain.emit, alive=lambda: self.rec.live() is not None)
             self.server = rt_server.CoachServer(
                 self.store, assets, self.rec, FONTS_DIR, APP_VERSION, LOG.info,
-                {"options": self.options, "set_option": self.set_option, "setup": reader, "say": self.say_inge})
+                {"options": self.options, "set_option": self.set_option, "setup": reader, "say": self.say_inge,
+                 "voix": self.natural})
         except Exception as exc:              # un disque plein ne doit pas empêcher Orbit d'ouvrir
             LOG.error("RaceTrace : %s", exc)
             self.server = self.rec = None
@@ -12929,9 +12941,14 @@ class TracePage(QWidget):
             self.rec.stop()
         if self.server is not None:
             self.server.stop()
+        if self.natural is not None:
+            self.natural.quit()
 
     def _rec_event(self, kind: str, data: dict):
         """Appelé depuis les fils de l'enregistreur : ne touche à aucun widget."""
+        if kind == "status" and self.natural is not None and data.get("state") in ("menu", "wait", "rec"):
+            if self.option("inge_voice"):
+                self.natural.wake()               # jeu ouvert : la voix se charge d'avance
         if kind == "status" or self.server is None:
             return
         self.server.bump()
@@ -12945,7 +12962,7 @@ class TracePage(QWidget):
     def _speak(self, sid: str, n: int):
         try:
             text = rt_voice.phrase(self.store.report(sid), n)
-            if text:
+            if text and not (self.natural is not None and self.natural.say(text, False)):
                 self.voice.emit(text, False)
         except Exception as exc:
             LOG.info("RaceTrace, voix : %s", exc)
@@ -12955,6 +12972,10 @@ class TracePage(QWidget):
         """Réponse de l'ingé à voix haute. Texte vide : il se tait. Appelé depuis le serveur, pas depuis l'interface."""
         if text and not self.option("inge_voice"):
             return False
+        if self.natural is not None and self.natural.say(text, True):
+            if not text:
+                self.voice.emit("", True)
+            return True
         self.voice.emit(text, True)
         return sys.platform == "win32"
 

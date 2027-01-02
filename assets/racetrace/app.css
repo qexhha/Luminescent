@@ -270,4 +270,6 @@ tr.bad td{color:var(--mute)}
 .drawer.ing{display:flex;flex-direction:column;gap:14px}.ilog{flex:1;min-height:120px;overflow:auto;display:flex;flex-direction:column;gap:16px;padding:6px 2px}.ilog>:first-child{margin-top:auto}
 .iqa{display:grid;gap:7px}.iq{justify-self:end;background:rgba(165,120,240,.22);border-radius:14px 14px 4px 14px;padding:7px 13px;max-width:86%}.ia{color:var(--ink);font-size:14.5px;line-height:1.55;max-width:96%}.ia.wait{color:var(--mute)}
 .iform{display:flex;gap:9px}.iform .inp{flex:1}
+.vx:empty{display:none}.vx .sel{flex:1;max-width:none}.vn{display:flex;gap:14px;align-items:center;justify-content:space-between;background:rgba(165,120,240,.12);border-radius:14px;padding:13px 15px}.vn b{display:block;font:600 15px/1.35 var(--disp)}.vn p{font-size:13px;color:var(--ink2)}
+.vj{display:flex;gap:11px;align-items:center;color:#dcc5ff;font-size:13.5px}.vj i{width:9px;height:9px;flex:none;border-radius:50%;background:#a578f0;box-shadow:0 0 12px #a578f0;animation:bl 1.2s infinite}.vx .em{color:var(--warn);font-size:13px;margin-top:7px}
 @media (max-width:760px){.plan{grid-template-columns:minmax(0,1fr);padding:22px}.srow{grid-template-columns:minmax(0,1fr) 72px}.srow .sl{grid-column:1/-1;grid-row:2}.sax{margin:4px 0 0}.hist>div{grid-template-columns:minmax(0,1fr);gap:2px}}

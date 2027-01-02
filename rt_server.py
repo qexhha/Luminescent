@@ -107,6 +107,8 @@ class CoachServer:
             return s.progress(one("id"))
         if path == "inge":
             return {"past": self.inge.past}
+        if path == "voix":
+            return self.hooks["voix"].state() if self.hooks.get("voix") else {}
         if path == "setups":
             return s.setups(one("id"), self.hooks.get("setup"))
         if path == "drivers":
@@ -121,6 +123,14 @@ class CoachServer:
             s.rename_corner(d["id"], int(d["i"]), str(d.get("name") or ""))
         elif path == "ask":                      # question à l'ingé (page ou « ok ingé »)
             return self.ask(str(d.get("q") or ""), d.get("id") or None, bool(d.get("speak")))
+        elif path == "voix":                     # voix de l'ingé : choisir (installe au besoin) ou écouter
+            v = self.hooks["voix"]
+            if d.get("voice"):
+                v.choose(str(d["voice"]))
+            else:
+                r = self.ask("virage 8" if self.store.sessions() else "aide", None, True)
+                return dict(v.state(), said=r["spoken"])
+            return v.state()
         elif path == "goal":
             t = d.get("t")
             s.set_goal(d["id"], float(t) if t else None)
