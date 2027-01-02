@@ -1,5 +1,15 @@
 # Historique des versions
 
+## 2.16.0
+- **L'appli s'appelle Orbit**, avec son propre logo : le « O » du lettrage, traversé par une orbite et son satellite. Fenêtre, barre des tâches, icône près de l'horloge, messages, télécommande du téléphone, raccourcis.
+- **Luminescent devient l'app des LEDs**, à l'intérieur d'Orbit : elle garde son nom et son « L ».
+- Tes raccourcis « Luminescent » (Bureau, menu Démarrer, démarrage avec Windows) deviennent « Orbit » tout seuls au premier lancement, seulement s'ils lancent cette appli.
+- Rien à refaire : réglages, profils, séances et règle du pare-feu restent en place. Le dossier `%APPDATA%\Luminescent` et le fichier `luminescent.py` gardent leur nom pour ça.
+- Les mises à jour sont reconnues sous les deux noms (`orbit-….zip` et `luminescent-….zip`).
+- **Corrigé : RaceTrace s'affichait deux fois**, l'une sous l'autre, à la première ouverture. RaceControl pouvait avoir le même défaut.
+- Corrigé : les appareils de type « Lumière » s'appelaient « Luminescent » dans la liste, reste d'un ancien changement de nom.
+- **Vérifié** : 86 tests automatiques, dont un qui reproduit la double page sur la 2.15.0. **Pas encore** : Windows, donc le renommage des raccourcis et l'icône dans la barre des tâches.
+
 ## 2.15.0
 - **L'ingé : pose tes questions à voix haute.** Même bouton que la dictée : si ta phrase commence par « ok ingé », elle part à RaceTrace au lieu du chat, et la réponse est dite à voix haute.
   - Exemples : « débrief », « je perds où ? », « virage 8 », « mon dernier tour », « je change quoi ? », « mes pneus », « il me reste combien de tours ? », « je suis combien ? », « j'ai des dégâts ? », « stop », « répète ».

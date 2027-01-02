@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-SpaceRace : logique de l'onglet simracing de Luminescent (sans Qt, donc testable).
+SpaceRace : logique de l'onglet simracing d'Orbit (sans Qt, donc testable).
 
 - catalogue des logiciels lancés avec la session (Virtual Desktop, VNM SimCenter, GoFast,
   OpenKneeboard, VoiceRace, Voicemeeter, OBS, SimHub, tes propres entrées) ;

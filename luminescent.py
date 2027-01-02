@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Luminescent — panneau de contrôle de l'éclairage RGB du PC.
+Orbit — les apps du PC et du rig au même endroit. Luminescent, l'une d'elles, pilote l'éclairage RGB.
+(Ce fichier garde son premier nom : les raccourcis et les mises à jour déjà installés le cherchent ainsi.)
 
 Parle au matériel à travers le serveur SDK d'OpenRGB (127.0.0.1:6742) :
 GPU Aorus, prises ARGB de la carte mère, et tout ce qu'OpenRGB détecte.
@@ -76,14 +77,14 @@ AORUSLCD_CANDIDATES = [
 ]
 
 
-APP_NAME = "Luminescent"
+APP_NAME = "Orbit"                      # Luminescent est devenu l'app des LEDs, à l'intérieur d'Orbit
 APP_DIR = Path(__file__).resolve().parent
 try:
     APP_VERSION = (APP_DIR / "VERSION").read_text("utf-8").strip() or "0.0.0"
 except OSError:
     APP_VERSION = "0.0.0"
 _APPDATA = Path(os.environ.get("APPDATA", str(Path.home())))
-CONFIG_DIR = _APPDATA / "Luminescent"
+CONFIG_DIR = _APPDATA / "Luminescent"   # nom d'origine gardé : réglages, séances et profils y sont déjà
 CONFIG_FILE = CONFIG_DIR / "config.json"
 _OLD_CONFIG = _APPDATA / "LumiereRGB" / "config.json"   # ancienne appli « Lumière »
 LOG_FILE = CONFIG_DIR / "luminescent.log"
@@ -182,7 +183,7 @@ TYPE_LABELS = {
     "MOTHERBOARD": "Carte mère", "DRAM": "Mémoire", "GPU": "Carte graphique",
     "COOLER": "Refroidissement", "LEDSTRIP": "Bande LED", "KEYBOARD": "Clavier",
     "MOUSE": "Souris", "MOUSEMAT": "Tapis", "HEADSET": "Casque",
-    "HEADSET_STAND": "Support casque", "GAMEPAD": "Manette", "LIGHT": "Luminescent",
+    "HEADSET_STAND": "Support casque", "GAMEPAD": "Manette", "LIGHT": "Lumière",
     "SPEAKER": "Enceinte", "VIRTUAL": "Virtuel", "STORAGE": "Stockage",
     "CASE": "Boîtier", "UNKNOWN": "Autre",
 }
@@ -475,9 +476,9 @@ EN = {
         "Without an API key, a local interpreter understands colors, moods and speeds. Add an "
         "Anthropic key (“AI key…”) for free-form requests.",
     "Clé API Anthropic (console.anthropic.com), payante à l'usage. Laisse vide pour "
-    "l'interprète local. Elle reste sur ce PC, dans la config de Luminescent.":
+    "l'interprète local. Elle reste sur ce PC, dans la config d'Orbit.":
         "Anthropic API key (console.anthropic.com), pay as you go. Leave empty for the local "
-        "interpreter. It stays on this PC, in Luminescent's config.",
+        "interpreter. It stays on this PC, in Orbit's config.",
     "Dis-moi l'ambiance voulue : une fête, Noël, « océan calme », « rouge et or qui respire "
     "doucement »… Je l'applique tout de suite, et tu peux affiner : « plus lent », « plus "
     "sombre », « ajoute du rose ».":
@@ -571,8 +572,8 @@ EN.update({
         "LMU not detected: start the game, reading starts by itself.",
     # --- RaceControl ---
     "05 — en ligne": "05 — online", "en ligne": "online",
-    "Événements, inscriptions, stats et livrées du site officiel, sans quitter Luminescent. Tu te connectes une fois : la session est conservée.":
-        "Events, sign-ups, stats and liveries from the official site, without leaving Luminescent. Sign in once: the session is kept.",
+    "Événements, inscriptions, stats et livrées du site officiel, sans quitter Orbit. Tu te connectes une fois : la session est conservée.":
+        "Events, sign-ups, stats and liveries from the official site, without leaving Orbit. Sign in once: the session is kept.",
     "Le navigateur intégré n'est pas disponible (module QtWebEngine de PySide6 absent). Les boutons ouvrent le site dans ton navigateur.":
         "The built-in browser is not available (PySide6's QtWebEngine module is missing). The buttons open the site in your browser.",
     "Accueil": "Home", "Navigateur": "Browser", "Fenêtre séparée": "Separate window",
@@ -597,13 +598,13 @@ EN.update({
     "Luminescent parle directement à l'écran de la carte graphique. Pendant l'envoi, les effets animés sont mis en pause : ne lance aucun autre logiciel RGB.":
         "Luminescent talks directly to the graphics card's screen. While sending, animated effects are paused: do not run any other RGB software.",
     "Les animations intégrées à l'écran, sans rien envoyer.": "The animations built into the screen, without sending anything.",
-    "Affichées par-dessus ton image ou ton GIF, en défilement, comme dans GCC. Luminescent envoie les valeurs une fois par seconde : il doit rester ouvert ou réduit près de l'horloge, sinon elles se figent.":
-        "Shown over your image or GIF, scrolling, like in GCC. Luminescent sends the values once a second: it must stay open or minimised near the clock, otherwise they freeze.",
+    "Affichées par-dessus ton image ou ton GIF, en défilement, comme dans GCC. Luminescent envoie les valeurs une fois par seconde : Orbit doit rester ouvert ou réduit près de l'horloge, sinon elles se figent.":
+        "Shown over your image or GIF, scrolling, like in GCC. Luminescent sends the values once a second: Orbit must stay open or minimised near the clock, otherwise they freeze.",
     "Clique sur « Animation d'origine ». Si l'écran ne répond plus du tout, éteins le PC et coupe l'interrupteur de l'alimentation 30 secondes : un simple redémarrage ne suffit pas, l'écran reste alimenté en veille.":
         "Click “Original animation”. If the screen no longer responds at all, turn the PC off and switch off the power supply for 30 seconds: a simple restart is not enough, the screen stays powered in standby.",
     "Télécommande": "Remote control",
-    "Éteins, redémarre, mets en veille, verrouille le PC ou gère les LEDs depuis ton téléphone, connecté au même réseau que le PC. Luminescent doit être lancé (il peut rester réduit près de l'horloge).":
-        "Turn off, restart, sleep, lock the PC or manage the LEDs from your phone, on the same network as the PC. Luminescent must be running (it can stay minimised near the clock).",
+    "Éteins, redémarre, mets en veille, verrouille le PC ou gère les LEDs depuis ton téléphone, connecté au même réseau que le PC. Orbit doit être lancé (il peut rester réduit près de l'horloge).":
+        "Turn off, restart, sleep, lock the PC or manage the LEDs from your phone, on the same network as the PC. Orbit must be running (it can stay minimised near the clock).",
     "Son depuis le téléphone": "Sound from the phone",
     "L'onglet Son de la télécommande pilote la musique en cours (Brave, Spotify…) et le volume d'une sortie de Voicemeeter.":
         "The remote's Sound tab controls the music playing (Brave, Spotify…) and the volume of a Voicemeeter output.",
@@ -653,8 +654,8 @@ EN.update({
     "Attente avant le suivant": "Wait before the next one", "Retirer de la liste": "Remove from the list",
     "Options de lancement": "Launch options",
     "vide : les options déjà réglées dans Steam": "empty: the options already set in Steam",
-    "Le jeu est lancé par Steam (comme un double-clic dans ta bibliothèque), en dernier. Pour le mode VR / OpenXR, le plus sûr est de régler les options de lancement dans Steam (clic droit sur le jeu, Propriétés) : Luminescent les réutilise telles quelles. Tu peux aussi les écrire ici, elles sont alors transmises à Steam.":
-        "The game is started through Steam (like a double-click in your library), last. For VR / OpenXR mode, the safest way is to set the launch options in Steam (right-click the game, Properties): Luminescent reuses them as they are. You can also type them here, they are then passed to Steam.",
+    "Le jeu est lancé par Steam (comme un double-clic dans ta bibliothèque), en dernier. Pour le mode VR / OpenXR, le plus sûr est de régler les options de lancement dans Steam (clic droit sur le jeu, Propriétés) : Orbit les réutilise telles quelles. Tu peux aussi les écrire ici, elles sont alors transmises à Steam.":
+        "The game is started through Steam (like a double-click in your library), last. For VR / OpenXR mode, the safest way is to set the launch options in Steam (right-click the game, Properties): Orbit reuses them as they are. You can also type them here, they are then passed to Steam.",
     "VoiceRace s'installe et se règle depuis son onglet.": "VoiceRace is installed and set up from its own page.",
     # --- VoiceRace ---
     "Tu parles en français ou en anglais, VoiceRace écrit le texte en anglais et le met dans le presse-papiers : tu colles (Ctrl+V) dans le chat du jeu et tu valides toi-même. Rien n'est envoyé tout seul. Tout reste sur ton PC. Si Ctrl+V ne colle pas en piste : « Outils » puis 7 fait taper le texte dans le chat à ta place.":
@@ -663,6 +664,7 @@ EN.update({
     "Non installé": "Not installed", "Démarrage…": "Starting…", "Arrêt…": "Stopping…",
     "VoiceRace n'est pas installé.": "VoiceRace is not installed.",
     "L'ingé": "The engineer",
+    "Lumière": "Light",
     "l'ingé": "the engineer",
     "Même bouton que la dictée. Commence ta phrase par « ok ingé » : elle ne va pas dans le chat, elle part à l'ingénieur de RaceTrace, qui te répond à voix haute. Orbit doit être ouvert.": "Same button as dictation. Start with “ok ingé” (in French): the sentence does not go to the chat, it goes to RaceTrace's engineer, who answers out loud. Orbit must be open.",
     "« Ok ingé, débrief »   « Ok ingé, je perds où ? »   « Ok ingé, virage 8 »   « Ok ingé, je change quoi ? »   « Ok ingé, il me reste combien de tours ? »   « Ok ingé, je suis combien ? »": "“Ok ingé, débrief”   “Ok ingé, je perds où ?”   “Ok ingé, virage 8”   “Ok ingé, je change quoi ?”   “Ok ingé, il me reste combien de tours ?”   “Ok ingé, je suis combien ?”",
@@ -675,7 +677,7 @@ EN.update({
         "Click “Install / update”: an installer window opens (about 1 GB, once).",
     "Installer / mettre à jour": "Install / update",
     "L'installeur s'est ouvert dans une fenêtre : suis-la jusqu'au bout.": "The installer opened in a window: follow it to the end.",
-    "Installeur introuvable dans le dossier de Luminescent.": "Installer not found in Luminescent's folder.",
+    "Installeur introuvable dans le dossier d'Orbit.": "Installer not found in Orbit's folder.",
     "Ouvrir la page d'affichage": "Open the display page", "Copier l'adresse": "Copy the address",
     "Adresse copiée.": "Address copied.", "Page d'affichage": "Display page",
     "Page web locale : à mettre dans GoFast ou OpenKneeboard pour voir le texte dans le casque.":
@@ -1826,7 +1828,7 @@ def version_tuple(v: str):
 
 def http_get(url: str, timeout: float = 15) -> bytes:
     import urllib.request
-    req = urllib.request.Request(url, headers={"User-Agent": "Luminescent-updater",
+    req = urllib.request.Request(url, headers={"User-Agent": "Orbit-updater",
                                                "Cache-Control": "no-cache"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read()
@@ -1926,7 +1928,7 @@ def _zip_files(zf) -> dict:
 
 
 def zip_update_version(path: Path) -> str:
-    """Version contenue dans un zip de Luminescent, ou "" s'il n'en est pas un."""
+    """Version contenue dans un zip d'Orbit, ou "" s'il n'en est pas un."""
     import zipfile
     try:
         with zipfile.ZipFile(path) as zf:
@@ -1939,11 +1941,11 @@ def zip_update_version(path: Path) -> str:
 
 
 def find_update_zip() -> tuple[Path | None, str]:
-    """Le zip de Luminescent le plus récent des Téléchargements, s'il est plus
+    """Le zip d'Orbit le plus récent des Téléchargements, s'il est plus
     récent que la version lancée."""
     best, best_ver = None, APP_VERSION
     try:
-        cands = [p for p in downloads_dir().glob("luminescent*.zip") if p.is_file()]
+        cands = [p for k in ("orbit*.zip", "luminescent*.zip") for p in downloads_dir().glob(k) if p.is_file()]
     except OSError:
         return None, ""
     for p in sorted(cands, key=lambda x: x.stat().st_mtime, reverse=True)[:12]:
@@ -1961,7 +1963,7 @@ def install_zip_update(path: Path) -> tuple[str, bool]:
     with zipfile.ZipFile(path) as zf:
         files = _zip_files(zf)
         if "luminescent.py" not in files:
-            raise RuntimeError("ce zip ne contient pas Luminescent")
+            raise RuntimeError("ce zip ne contient pas Orbit")
         old_req = (APP_DIR / "requirements.txt").read_bytes() \
             if (APP_DIR / "requirements.txt").exists() else b""
         backup = APP_DIR / ".backup" / APP_VERSION
@@ -2005,7 +2007,7 @@ def git_publish(version: str) -> tuple[bool, str]:
                               env=env, timeout=timeout, creationflags=NO_WINDOW)
     try:
         run("add", "-A")
-        c = run("commit", "-m", f"Luminescent {version}")
+        c = run("commit", "-m", f"Orbit {version}")
         if c.returncode != 0 and "nothing to commit" not in (c.stdout + c.stderr):
             return False, "commit refusé : " + (c.stderr or c.stdout).strip()[:160]
         p = run("push", timeout=90)
@@ -2040,7 +2042,35 @@ class ZipUpdateJob(QThread):
 
 
 STARTUP_LINK = Path(os.environ.get("APPDATA", "")) / "Microsoft" / "Windows" / \
-    "Start Menu" / "Programs" / "Startup" / "Luminescent.lnk"
+    "Start Menu" / "Programs" / "Startup" / "Orbit.lnk"
+OLD_STARTUP_LINK = STARTUP_LINK.with_name("Luminescent.lnk")     # avant la 2.16.0
+
+
+def autostart_on() -> bool:
+    return STARTUP_LINK.exists() or OLD_STARTUP_LINK.exists()
+
+
+def rename_shortcuts(popen=subprocess.Popen) -> bool:
+    """Une seule fois : les raccourcis « Luminescent » du Bureau, du menu Démarrer et du démarrage de Windows
+    deviennent « Orbit », avec la nouvelle icône. Seuls ceux qui lancent cette appli sont touchés."""
+    if sys.platform != "win32" and popen is subprocess.Popen:
+        return False
+    q = lambda p: str(p).replace("'", "''")
+    ps = ("$w=New-Object -ComObject WScript.Shell;$app='%s';"
+          "foreach($k in 'Desktop','Programs','Startup'){$d=[Environment]::GetFolderPath($k);if(-not $d){continue};"
+          "$old=Join-Path $d 'Luminescent.lnk';$new=Join-Path $d 'Orbit.lnk';if(-not(Test-Path -LiteralPath $old)){continue};"
+          "$s=$w.CreateShortcut($old);"
+          "$mine=($s.Arguments -like '*luminescent.py*') -and (($s.Arguments.ToLower().Contains($app.ToLower())) -or "
+          "($s.WorkingDirectory.TrimEnd('\\') -ieq $app));if(-not $mine){continue};"
+          "$s.IconLocation='%s';$s.Save();"
+          "if(-not(Test-Path -LiteralPath $new)){Rename-Item -LiteralPath $old -NewName 'Orbit.lnk'}"
+          "elseif($k -eq 'Startup'){Remove-Item -LiteralPath $old}}") % (q(APP_DIR), q(APP_ICON))
+    try:
+        popen(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], creationflags=NO_WINDOW,
+              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return True
+    except OSError:
+        return False
 
 
 def set_autostart(on: bool) -> bool:
@@ -2049,13 +2079,13 @@ def set_autostart(on: bool) -> bool:
         return False
     try:
         if not on:
-            if STARTUP_LINK.exists():
-                STARTUP_LINK.unlink()
+            for link in (STARTUP_LINK, OLD_STARTUP_LINK):
+                link.unlink(missing_ok=True)
             return True
         pyw = Path(sys.executable).with_name("pythonw.exe")
         exe = str(pyw if pyw.exists() else sys.executable)
         script = str(APP_DIR / "luminescent.py")
-        icon = str(ASSETS / "luminescent.ico")
+        icon = str(APP_ICON)
         ps = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk}');"
               "$s.TargetPath='{exe}';$s.Arguments='\"{script}\" --tray';"
               "$s.WorkingDirectory='{wd}';$s.IconLocation='{icon}';$s.Save()").format(
@@ -2064,7 +2094,10 @@ def set_autostart(on: bool) -> bool:
             icon=icon.replace("'", "''"))
         r = subprocess.run(["powershell", "-NoProfile", "-Command", ps],
                            capture_output=True, creationflags=NO_WINDOW)
-        return r.returncode == 0 and STARTUP_LINK.exists()
+        ok = r.returncode == 0 and STARTUP_LINK.exists()
+        if ok:
+            OLD_STARTUP_LINK.unlink(missing_ok=True)
+        return ok
     except Exception:
         return False
 
@@ -4137,7 +4170,7 @@ class AmbianceDialog(QDialog):
         key, ok = QInputDialog.getText(
             self, tr("Clé IA"),
             tr("Clé API Anthropic (console.anthropic.com), payante à l'usage. Laisse vide "
-               "pour l'interprète local. Elle reste sur ce PC, dans la config de Luminescent."),
+               "pour l'interprète local. Elle reste sur ce PC, dans la config d'Orbit."),
             QLineEdit.Password, self.win.cfg.data.get("ai_key", ""))
         if ok:
             self.win.cfg["ai_key"] = key.strip()
@@ -5793,6 +5826,7 @@ class RcBrowser(QWidget):
         super().__init__(parent)
         self.owner = owner
         self.view = None
+        self.opening = False
         self.is_window = window
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -5881,9 +5915,13 @@ class RcBrowser(QWidget):
     # --- vue ---
     def attach(self, url=None):
         """Crée la vue web (à la première ouverture seulement : mémoire et démarrage)."""
-        if self.view is not None or not HAVE_WEB:
+        if self.view is not None or self.opening or not HAVE_WEB:
             return
-        view = self.owner.new_view(self)
+        self.opening = True                # voir TracePage.attach : un seul navigateur, même si la page réapparaît
+        try:
+            view = self.owner.new_view(self)
+        finally:
+            self.opening = False
         self.view = view
         view.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.holder.addWidget(view, 1)
@@ -6436,7 +6474,7 @@ class LcdPage(QWidget):
         stbox, stl = section(
             "Statistiques du GPU",
             "Affichées par-dessus ton image ou ton GIF, en défilement, comme dans GCC. "
-            "Luminescent envoie les valeurs une fois par seconde : il doit rester ouvert "
+            "Luminescent envoie les valeurs une fois par seconde : Orbit doit rester ouvert "
             "ou réduit près de l'horloge, sinon elles se figent.")
         grid = QGridLayout()
         grid.setHorizontalSpacing(18)
@@ -7171,7 +7209,7 @@ class SettingsDialog(QDialog):
         win.conn_label.mirror = self.conn_pill
         self.export_dir = QLineEdit(win.cfg["lcd_export_dir"])
         self.repo = QLineEdit(win.cfg["update_repo"])
-        self.repo.setPlaceholderText("ton-pseudo/luminescent")
+        self.repo.setPlaceholderText("ton-pseudo/orbit")
         self.branch = QLineEdit(win.cfg["update_branch"])
         self.glass_box = switch(win.cfg.data.get("glass", True))
         self.opacity = PercentSlider("Transparent", "Opaque",
@@ -7182,7 +7220,7 @@ class SettingsDialog(QDialog):
         self.anim_box = switch(win.cfg.data.get("animations", True))
         self.tabfx_box = switch(win.cfg.data.get("tab_fx", True))
         self.tray_box = switch(win.cfg.data.get("tray", True))
-        self.autostart_box = switch(STARTUP_LINK.exists())
+        self.autostart_box = switch(autostart_on())
         self.off_box = switch(win.cfg.data.get("off_on_shutdown", True))
         self.check_start = switch(win.cfg["update_check"])
         self.fps = QSpinBox()
@@ -7289,7 +7327,7 @@ class SettingsDialog(QDialog):
         super().reject()
 
     def accept(self):
-        if self.autostart_box.isChecked() != STARTUP_LINK.exists():
+        if self.autostart_box.isChecked() != autostart_on():
             if not set_autostart(self.autostart_box.isChecked()):
                 QMessageBox.warning(self, "Démarrage automatique",
                                     "Impossible de modifier le démarrage automatique.")
@@ -7348,7 +7386,7 @@ REMOTE_PAGE = """<!doctype html>
 <link rel="manifest" href="/manifest.webmanifest?k=__TOKEN__">
 <link rel="icon" href="/icon.png">
 <link rel="apple-touch-icon" href="/icon.png">
-<title>Luminescent</title>
+<title>Orbit</title>
 <style>
 @font-face{font-family:"LSG";src:url(/fonts/SpaceGrotesk-500.ttf);font-weight:500}
 @font-face{font-family:"LSG";src:url(/fonts/SpaceGrotesk-600.ttf);font-weight:600}
@@ -7379,7 +7417,7 @@ button{font:inherit;color:inherit}
 .wrap{position:relative;z-index:1;max-width:460px;margin:0 auto;
   padding:calc(env(safe-area-inset-top) + 18px) 16px calc(env(safe-area-inset-bottom) + 28px)}
 header{display:flex;align-items:center;gap:10px}
-header svg{width:18px;height:23px;flex:none}
+header svg{width:36px;height:24px;flex:none}
 h1{font:600 17px/1 var(--disp);letter-spacing:.01em;margin:0}
 .ver{color:var(--muted);font:10px var(--mono);letter-spacing:.08em;margin-top:3px;text-transform:uppercase}
 .pill{margin-left:auto;display:flex;align-items:center;gap:7px;font:500 10px var(--mono);letter-spacing:.12em;
@@ -7681,8 +7719,8 @@ input.vgain::-webkit-slider-runnable-track{background:
 <div class="bg"></div>
 <div class="wrap">
   <header>
-    <svg viewBox="24 8 88 112"><defs><linearGradient id="g" x1="32" y1="112" x2="104" y2="16" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#C3A0F5"/><stop offset=".55" stop-color="#A98CF5"/><stop offset="1" stop-color="#E79AD3"/></linearGradient></defs><path d="M40 24V88Q40 104 56 104H96" fill="none" stroke="url(#g)" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/><circle cx="92" cy="40" r="10" fill="url(#g)"/></svg>
-    <div style="min-width:0"><h1>luminescent</h1><div class="ver" id="host">__HOST__</div></div>
+    <svg viewBox="10 48 236 160"><defs><linearGradient id="o" x1="60" y1="40" x2="196" y2="216" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".45" stop-color="#CDBBFF"/><stop offset="1" stop-color="#8E6BF2"/></linearGradient><linearGradient id="r" x1="20" y1="170" x2="236" y2="86" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#7C9BFF"/><stop offset=".55" stop-color="#E9DEFF"/><stop offset="1" stop-color="#FFFFFF"/></linearGradient></defs><mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256"><rect width="256" height="256" fill="#fff"/><path d="M228.93 86.87A110 25 -24 0 1 29.90 175.48" fill="none" stroke="#000" stroke-width="22.5"/></mask><path d="M27.51 172.74A110 25 -24 0 1 228.49 83.26" fill="none" stroke="url(#r)" stroke-width="6.8" opacity=".42"/><path d="M117.64 62.00L161.64 62.00L189.64 96.00L178.36 160.00L138.36 194.00L94.36 194.00L66.36 160.00L77.64 96.00Z" fill="none" stroke="url(#o)" stroke-width="23" stroke-linejoin="miter" mask="url(#m)" /><path d="M223.05 79.06A110 25 -24 1 1 27.51 172.74" fill="none" stroke="url(#r)" stroke-width="8.5" stroke-linecap="round"/><circle cx="223.05" cy="79.06" r="12" fill="#FFFFFF"/></svg>
+    <div style="min-width:0"><h1>orbit</h1><div class="ver" id="host">__HOST__</div></div>
     <div class="pill" id="pill"><b></b><span id="pilltxt"></span></div>
     <div class="lang"><button id="l_fr">FR</button><button id="l_en">EN</button></div>
   </header>
@@ -7834,19 +7872,19 @@ const I18N = {
   pad_hint: "mode souris : 1 doigt = souris · toucher = clic<br>2 doigts = défiler · appui long = glisser",
   m_touch: "☝ toucher", m_pad: "◎ souris",
   click_l: "clic", click_r: "clic droit", kbd: "clavier",
-  scr_off: "Écran et contrôle à distance désactivés. Active-les dans Luminescent, onglet Téléphone.",
+  scr_off: "Écran et contrôle à distance désactivés. Active-les dans Orbit, onglet Téléphone.",
   k_power: "alimentation", k_actions: "actions",
   k_music: "musique", k_speakers: "enceintes", connecting: "connexion…", online: "en ligne", offline: "hors ligne",
   badcode: "code refusé", p_off: "Éteindre le PC", p_again: "Appuie encore pour éteindre",
   force: "Forcer la fermeture des applis", st_up: "Allumé depuis", st_leds: "Éclairage",
   tgp_show: "touche pour le coût", tgp_hide: "touche pour masquer", on: "allumé", off: "éteint",
   no_rgb: "OpenRGB absent", cost_boot: "Coût du GPU depuis l'allumage",
-  cost_launch: "Coût du GPU depuis le lancement de Luminescent", avg: "moyenne",
+  cost_launch: "Coût du GPU depuis le lancement d'Orbit", avg: "moyenne",
   a_restart: "Redémarrer", a_bios: "Vers le BIOS", a_sleep: "Veille", dbl: "double appui",
   lock: "Verrouiller", lock_s: "écran de connexion", locked: "Verrouillé", locked_s: "déverrouille sur le PC",
   leds_on: "LEDs allumées", leds_on_s: "touche pour éteindre", leds_off: "LEDs éteintes", leds_off_s: "touche pour rallumer",
   wol: "Pour <b>rallumer</b> le PC ou le <b>sortir de veille</b> : ton raccourci Wake-on-LAN, avec l'adresse <code>MAC</code>.",
-  mac_na: "voir Luminescent",
+  mac_na: "voir Orbit",
   shut_t: "Extinction…", shut_p: "Les LEDs s'éteignent, puis le PC s'arrête.",
   off_t: "PC éteint", off_p: "Pour le rallumer, utilise ton raccourci Wake-on-LAN.",
   zz_t: "PC en veille", zz_p: "Pour le réveiller, utilise ton raccourci Wake-on-LAN.",
@@ -7855,7 +7893,7 @@ const I18N = {
   bios_t: "Vers le BIOS…", bios_p: "Le PC redémarre directement dans le BIOS.",
   sleep_t: "Mise en veille…", sleep_p: "Les LEDs s'éteignent, puis le PC se met en veille.",
   unreachable: "PC injoignable", refused: "Refusé",
-  bios_needed: "Active d'abord « Redémarrage vers le BIOS » dans Luminescent, onglet Téléphone.",
+  bios_needed: "Active d'abord « Redémarrage vers le BIOS » dans Orbit, onglet Téléphone.",
   ok_shutdown: "Extinction du PC…", ok_restart: "Redémarrage…", ok_bios: "Redémarrage vers le BIOS…",
   ok_sleep: "Mise en veille…", ok_lock: "PC verrouillé.", ok_lights_off: "LEDs éteintes.", ok_lights_on: "LEDs rallumées.",
   m_nothing: "Rien en lecture", m_hint: "Lance une musique sur le PC",
@@ -7879,19 +7917,19 @@ const I18N = {
   pad_hint: "mouse mode: 1 finger = mouse · tap = click<br>2 fingers = scroll · long press = drag",
   m_touch: "☝ touch", m_pad: "◎ mouse",
   click_l: "click", click_r: "right click", kbd: "keyboard",
-  scr_off: "Screen and remote control are off. Turn them on in Luminescent, Phone tab.",
+  scr_off: "Screen and remote control are off. Turn them on in Orbit, Phone tab.",
   k_power: "power", k_actions: "actions",
   k_music: "music", k_speakers: "speakers", connecting: "connecting…", online: "online", offline: "offline",
   badcode: "code rejected", p_off: "Shut down the PC", p_again: "Tap again to shut down",
   force: "Force-close apps", st_up: "Up for", st_leds: "Lighting",
   tgp_show: "tap for cost", tgp_hide: "tap to hide", on: "on", off: "off",
   no_rgb: "OpenRGB missing", cost_boot: "GPU cost since boot",
-  cost_launch: "GPU cost since Luminescent started", avg: "average",
+  cost_launch: "GPU cost since Orbit started", avg: "average",
   a_restart: "Restart", a_bios: "To BIOS", a_sleep: "Sleep", dbl: "double tap",
   lock: "Lock", lock_s: "sign-in screen", locked: "Locked", locked_s: "unlock on the PC",
   leds_on: "LEDs on", leds_on_s: "tap to turn off", leds_off: "LEDs off", leds_off_s: "tap to turn on",
   wol: "To <b>turn the PC on</b> or <b>wake it</b>: your Wake-on-LAN shortcut, with the address <code>MAC</code>.",
-  mac_na: "see Luminescent",
+  mac_na: "see Orbit",
   shut_t: "Shutting down…", shut_p: "The LEDs go off, then the PC shuts down.",
   off_t: "PC is off", off_p: "Use your Wake-on-LAN shortcut to turn it back on.",
   zz_t: "PC is asleep", zz_p: "Use your Wake-on-LAN shortcut to wake it.",
@@ -7900,7 +7938,7 @@ const I18N = {
   bios_t: "Going to the BIOS…", bios_p: "The PC restarts straight into the BIOS.",
   sleep_t: "Going to sleep…", sleep_p: "The LEDs go off, then the PC goes to sleep.",
   unreachable: "PC unreachable", refused: "Refused",
-  bios_needed: "First turn on “Restart to BIOS” in Luminescent, Phone tab.",
+  bios_needed: "First turn on “Restart to BIOS” in Orbit, Phone tab.",
   ok_shutdown: "Shutting down…", ok_restart: "Restarting…", ok_bios: "Restarting to the BIOS…",
   ok_sleep: "Going to sleep…", ok_lock: "PC locked.", ok_lights_off: "LEDs off.", ok_lights_on: "LEDs back on.",
   m_nothing: "Nothing playing", m_hint: "Play some music on the PC",
@@ -9870,7 +9908,7 @@ class RemoteServer:
         server = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
-            server_version = "Luminescent"
+            server_version = "Orbit"
             protocol_version = "HTTP/1.1"      # connexion gardée ouverte : gestes plus réactifs
 
             def log_message(self, fmt, *args):   # pas de bruit dans la console
@@ -9923,14 +9961,14 @@ class RemoteServer:
                         return self._send(200, font.read_bytes(), "font/ttf")
                     return self._send(404, "")
                 if url.path == "/icon.png":
-                    icon = ASSETS / "luminescent-icon-256.png"
+                    icon = ASSETS / "orbit-icon-256.png"
                     if icon.exists():
                         return self._send(200, icon.read_bytes(), "image/png")
                     return self._send(404, "")
                 if not self._authorized(token):
                     return self._send(403, "<h1 style='font-family:sans-serif'>Code d'accès "
                                       "invalide</h1><p>Rescanne le QR code affiché dans "
-                                      "Luminescent, onglet Téléphone.</p>",
+                                      "Orbit, onglet Téléphone.</p>",
                                       "text/html; charset=utf-8")
                 if url.path == "/" and qtoken:
                     # mémorise le code dans un cookie puis affiche une adresse propre
@@ -9948,7 +9986,7 @@ class RemoteServer:
                     return self._send(200, page, "text/html; charset=utf-8")
                 if url.path == "/manifest.webmanifest":
                     return self._json(200, {
-                        "name": "Luminescent", "short_name": "Luminescent",
+                        "name": "Orbit", "short_name": "Orbit",
                         "start_url": "/", "display": "standalone",
                         "background_color": "#08080C", "theme_color": "#08080C",
                         "icons": [{"src": "/icon.png", "sizes": "256x256", "type": "image/png"}]})
@@ -10069,7 +10107,7 @@ class RemoteServer:
                     return self._json(400, {"error": "Action inconnue."})
                 if action == "bios" and not bios_task_ready():
                     return self._json(409, {"error": "Active d'abord « Redémarrage vers le "
-                                                     "BIOS » dans Luminescent, onglet Téléphone."})
+                                                     "BIOS » dans Orbit, onglet Téléphone."})
                 LOG.info("Téléphone (%s) : %s", self.client_address[0], action)
                 server.bridge.action.emit(action, bool(body.get("force")))
                 return self._json(200, {"ok": True, "message": messages[action]})
@@ -10107,7 +10145,7 @@ class RemoteDialog(QDialog):
         box, bl = section("Télécommande",
                           "Éteins, redémarre, mets en veille, verrouille le PC ou gère les LEDs "
                           "depuis ton téléphone, connecté au même réseau que le PC. "
-                          "Luminescent doit être lancé (il peut rester réduit près de l'horloge).")
+                          "Orbit doit être lancé (il peut rester réduit près de l'horloge).")
         self.enable = QCheckBox("Activer la télécommande")
         self.enable.setChecked(bool(cfg.get("remote_enabled")))
         self.enable.toggled.connect(self._toggle)
@@ -10395,6 +10433,7 @@ class RemoteDialog(QDialog):
 # --------------------------------------------------------------------------
 
 ASSETS = APP_DIR / "assets"
+APP_ICON = ASSETS / "orbit.ico"
 
 
 def enable_glass(hwnd: int) -> bool:
@@ -11956,7 +11995,7 @@ class StepDialog(QDialog):
             h = QLabel(tr(
                 "Le jeu est lancé par Steam (comme un double-clic dans ta bibliothèque), en "
                 "dernier. Pour le mode VR / OpenXR, le plus sûr est de régler les options de "
-                "lancement dans Steam (clic droit sur le jeu, Propriétés) : Luminescent les "
+                "lancement dans Steam (clic droit sur le jeu, Propriétés) : Orbit les "
                 "réutilise telles quelles. Tu peux aussi les écrire ici, elles sont alors "
                 "transmises à Steam."))
             h.setObjectName("hint")
@@ -12458,7 +12497,7 @@ class VoicePage(QWidget):
     def install(self):
         script = ASSETS / "voicerace" / "Installer-Dictee-LMU.ps1"
         if not script.is_file() or sys.platform != "win32":
-            self.msg.setText(tr("Installeur introuvable dans le dossier de Luminescent."))
+            self.msg.setText(tr("Installeur introuvable dans le dossier d'Orbit."))
             return
         subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-NoExit",
                           "-File", str(script)], creationflags=0x00000010)    # nouvelle console
@@ -12707,7 +12746,7 @@ class RushSyncPage(QWidget):
         if rushsync is None:
             self.ffmpeg_warn.setText(tr(
                 "numpy n'est pas installé : RushSync ne peut pas démarrer. Réinstalle "
-                "Luminescent (son installeur pose numpy avec le reste)."))
+                "Orbit (son installeur pose numpy avec le reste)."))
             self.ffmpeg_warn.show()
             self.ffmpeg = None
             self.ffprobe = None
@@ -12909,6 +12948,7 @@ class TracePage(QWidget):
         self.focus_on = False
         self.extra = []
         self.server = self.rec = self.store = None
+        self.opening = False
         self.tts = None
         self.tts_bad = False
         self.voice.connect(self._say_now)
@@ -13091,14 +13131,20 @@ class TracePage(QWidget):
         return view
 
     def attach(self):
-        if self.view is not None or self.server is None:
+        if self.view is not None or self.opening or self.server is None:
             return
         if not HAVE_WEB:
             self.banner.setText(tr("Le navigateur intégré n'est pas disponible : clique sur « Ouvrir "
                                    "dans ton navigateur », en haut à droite."))
             self.banner.show()
             return
-        self.view = self.new_view(self)
+        # Le tout premier navigateur intégré oblige Qt à refaire la fenêtre : la page est cachée puis montrée
+        # pendant sa création, ce qui rappelait attach() et affichait l'analyse deux fois.
+        self.opening = True
+        try:
+            self.view = self.new_view(self)
+        finally:
+            self.opening = False
         self.view.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.holder.addWidget(self.view, 1)
 
@@ -13268,8 +13314,8 @@ class MainWindow(QMainWindow):
         self.resize(1120, 740)
         self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground)
-        if (ASSETS / "luminescent.ico").exists():
-            self.setWindowIcon(QIcon(str(ASSETS / "luminescent.ico")))
+        if (APP_ICON).exists():
+            self.setWindowIcon(QIcon(str(APP_ICON)))
 
         self.glass = GlassRoot()
         self.glass.setObjectName("root")
@@ -13385,6 +13431,8 @@ class MainWindow(QMainWindow):
         self.trace_page.start()         # enregistreur de télémétrie : dort tant que le jeu est fermé
         import threading
         threading.Thread(target=simr.voicerace_update, name="voicerace-maj", daemon=True).start()
+        if not self.cfg.data.get("orbit_links") and rename_shortcuts():
+            self.cfg["orbit_links"] = True        # fait une fois ; un raccourci recréé ensuite n'est plus touché
 
         self.poll = QTimer(self)
         self.poll.timeout.connect(self._poll_hardware)
@@ -13400,7 +13448,7 @@ class MainWindow(QMainWindow):
                 ctypes.windll.wtsapi32.WTSRegisterSessionNotification(int(self.winId()), 0)
             except Exception as exc:
                 LOG.warning("Suivi du verrouillage indisponible : %s", exc)
-        LOG.info("Démarrage de Luminescent %s %s", APP_VERSION, " ".join(sys.argv[1:]))
+        LOG.info("Démarrage d'Orbit %s %s", APP_VERSION, " ".join(sys.argv[1:]))
         QTimer.singleShot(150, self.start_connection)
         self.setup_tray()
         self.lights_are_off = False
@@ -14326,7 +14374,7 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(2500, self._zip_poll)
 
     def _zip_poll(self, manual=False) -> bool:
-        """Propose le zip de Luminescent le plus récent des Téléchargements."""
+        """Propose le zip d'Orbit le plus récent des Téléchargements."""
         if self._zip_asking or (self._zip_job is not None and self._zip_job.isRunning()):
             return True
         path, ver = find_update_zip()
@@ -14340,8 +14388,8 @@ class MainWindow(QMainWindow):
             self.activateWindow()
             r = QMessageBox.question(
                 self, "Mise à jour",
-                f"Luminescent {ver} est dans tes Téléchargements ({path.name}).\n\n"
-                "L'installer maintenant ? Luminescent sauvegarde la version actuelle, installe "
+                f"Orbit {ver} est dans tes Téléchargements ({path.name}).\n\n"
+                "L'installer maintenant ? Orbit sauvegarde la version actuelle, installe "
                 "les modules s'il en faut, envoie la version sur GitHub puis redémarre.")
         finally:
             self._zip_asking = False
@@ -14391,7 +14439,7 @@ class MainWindow(QMainWindow):
                     self, "Mettre à jour",
                     f"Tu as la dernière version ({APP_VERSION}).\n\n"
                     "Pour mettre à jour, télécharge simplement le zip envoyé par Claude : "
-                    "Luminescent le repère dans tes Téléchargements et te propose de "
+                    "Orbit le repère dans tes Téléchargements et te propose de "
                     "l'installer.")
             return
         if self.update_job is not None and self.update_job.isRunning():
@@ -14409,7 +14457,7 @@ class MainWindow(QMainWindow):
             return
         if version_tuple(remote) <= version_tuple(APP_VERSION):
             if not silent:
-                self.notify(f"Luminescent est à jour ({APP_VERSION}).")
+                self.notify(f"Orbit est à jour ({APP_VERSION}).")
             return
         r = QMessageBox.question(
             self, "Mise à jour disponible",
@@ -14434,7 +14482,7 @@ class MainWindow(QMainWindow):
                                     "relance installer.bat.")
         if QMessageBox.question(self, "Mise à jour installée",
                                 f"Version {new_ver} installée.{extra}\n\n"
-                                "Redémarrer Luminescent maintenant ?") == QMessageBox.Yes:
+                                "Redémarrer Orbit maintenant ?") == QMessageBox.Yes:
             self._restart_app()
 
     # --- actions ---
@@ -14762,12 +14810,12 @@ class MainWindow(QMainWindow):
         self.tray = None
         if not QSystemTrayIcon.isSystemTrayAvailable():
             return
-        icon = QIcon(str(ASSETS / "luminescent.ico")) if (ASSETS / "luminescent.ico").exists() \
+        icon = QIcon(str(APP_ICON)) if (APP_ICON).exists() \
             else self.windowIcon()
         self.tray = QSystemTrayIcon(icon, self)
         self.tray.setToolTip(APP_NAME)
         menu = QMenu()
-        menu.addAction("Ouvrir Luminescent", self.restore_from_tray)
+        menu.addAction("Ouvrir Orbit", self.restore_from_tray)
         menu.addAction("Tout éteindre", self.all_off)
         menu.addAction("Téléphone…", lambda: (self.restore_from_tray(), self.open_remote()))
         menu.addSeparator()
@@ -14820,7 +14868,7 @@ class MainWindow(QMainWindow):
             e.ignore()
             self.hide()
             if not self.cfg.data.get("tray_told", False):
-                self.tray.showMessage(APP_NAME, "Luminescent continue en arrière-plan "
+                self.tray.showMessage(APP_NAME, "Orbit continue en arrière-plan "
                                       "(animations et écran LCD). Clic droit sur l'icône "
                                       "pour quitter.", self.tray.icon(), 4000)
                 self.cfg["tray_told"] = True
@@ -15005,12 +15053,12 @@ def main():
         sys.exit(0 if ipc_send("quit") else 1)
     if ipc_send("ping" if "--tray" in sys.argv else "show"):
         sys.exit(0)                           # déjà lancé : la fenêtre revient devant
-    if (ASSETS / "luminescent.ico").exists():
-        app.setWindowIcon(QIcon(str(ASSETS / "luminescent.ico")))
+    if (APP_ICON).exists():
+        app.setWindowIcon(QIcon(str(APP_ICON)))
     if sys.platform == "win32":  # icône propre dans la barre des tâches
         try:
             import ctypes
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Luminescent.App")
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Orbit.App")
         except Exception:
             pass
     load_fonts()

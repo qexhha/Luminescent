@@ -5,13 +5,13 @@ But : enregistrer ce que Gigabyte Control Center envoie au contrôleur des LEDs 
 ## Préparation (une fois)
 
 1. Réinstalle **GCC** temporairement, avec son module de réglage des LEDs de la carte graphique.
-2. **Quitte Luminescent et arrête OpenRGB** (clic droit sur l'icône de Luminescent puis Quitter ; dans un terminal administrateur : `Get-Service *OpenRGB* | Stop-Service`). Comme ça, seul GCC parle à la carte pendant la capture.
+2. **Quitte Orbit et arrête OpenRGB** (clic droit sur l'icône d'Orbit puis Quitter ; dans un terminal administrateur : `Get-Service *OpenRGB* | Stop-Service`). Comme ça, seul GCC parle à la carte pendant la capture.
 3. Dans un **terminal administrateur** : `py -m pip install frida`
 
 ## Capture
 
 1. Ouvre GCC sur la page de l'éclairage de la carte graphique.
-2. Dans le terminal administrateur, va dans le dossier `outils` de Luminescent et lance : `py capture_gcc.py`
+2. Dans le terminal administrateur, va dans le dossier `outils` d'Orbit et lance : `py capture_gcc.py`
 3. Avant **chaque** action dans GCC, écris une courte description dans le terminal, puis Entrée. Ensuite fais l'action et attends 2 secondes.
 
 Fais cette séquence, dans cet ordre :

@@ -3,7 +3,7 @@
 caméras ont capté au même instant réel).
 
 Ce module ne dépend que de numpy et de ffmpeg (exécutable externe) : aucun PySide6 ici,
-pour qu'il reste testable seul et ne touche à rien d'autre dans Luminescent.
+pour qu'il reste testable seul et ne touche à rien d'autre dans Orbit.
 
 Rien n'écrase jamais un fichier d'origine : on ne fait que lire les rushs, et on écrit
 les copies synchronisées dans un dossier de sortie séparé, choisi par l'utilisateur.
@@ -42,7 +42,7 @@ class RushFile:
 # --------------------------------------------------------------------------------------
 
 def find_ffmpeg(extra_dir: Path | None = None) -> str | None:
-    """Cherche ffmpeg : d'abord à côté de Luminescent (assets/rushsync/ffmpeg.exe, si Mat
+    """Cherche ffmpeg : d'abord à côté d'Orbit (assets/rushsync/ffmpeg.exe, si Mat
     l'y a déposé), puis dans le PATH. Ne télécharge jamais rien tout seul."""
     if extra_dir is not None:
         candidate = extra_dir / "ffmpeg.exe"
