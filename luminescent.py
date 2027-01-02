@@ -20,20 +20,22 @@ import time
 from dataclasses import replace as dc_replace
 from pathlib import Path
 
-from PySide6.QtCore import (QAbstractAnimation, QEasingCurve, QEvent, QObject, QPointF, QRect,
+from PySide6.QtCore import (QAbstractAnimation, QEasingCurve, QEvent, QObject, QPoint, QPointF, QRect,
                             QRectF, QSize, QThread, QTimer, QUrl, QVariantAnimation, Signal, Qt)
 from PySide6.QtGui import (QBrush, QColor, QFont, QFontDatabase, QIcon, QImage,
                            QKeySequence, QLinearGradient, QPainter, QPen, QPixmap,
-                           QRadialGradient, QShortcut, QDesktopServices)
+                           QRadialGradient, QRegion, QShortcut, QDesktopServices)
 from PySide6.QtWidgets import (
     QAbstractButton, QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
     QDoubleSpinBox,
     QFileDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QInputDialog,
     QLabel, QLayout, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
-    QGraphicsEffect, QProgressBar,
+    QProgressBar,
     QPushButton, QScrollArea, QSizePolicy, QSlider, QSpinBox, QStackedWidget, QStyle,
     QStyledItemDelegate, QVBoxLayout, QWidget,
 )
+
+import voyage
 
 try:
     from openrgb import OpenRGBClient
@@ -733,7 +735,7 @@ EN.update({
     'Fond animé': 'Animated background',
     'Étoiles qui scintillent, orbites, lueurs et liseré.': 'Twinkling stars, orbits, glows and edge line.',
     'Transition douce entre les apps': 'Smooth transition between apps',
-    "Un court fondu entre les apps, et un zoom quand tu entres dans une app depuis Orbit.": 'A short fade between apps, and a zoom when you enter an app from Orbit.',
+    "L'arrivée sur la planète de l'app, et le recul quand tu reviens à Orbit.": "Landing on the app's planet, and pulling back when you return to Orbit.",
     'État de la connexion': 'Connection status',
     "Ajouter une app à Orbit": 'Add an app to Orbit',
     'Programme (.exe), raccourci ou lien https://…': 'Program (.exe), shortcut or https:// link',
@@ -7270,7 +7272,7 @@ class SettingsDialog(QDialog):
             setting_row("Fond animé", self.anim_box,
                         "Étoiles qui scintillent, orbites, lueurs et liseré."),
             setting_row("Transition douce entre les apps", self.tabfx_box,
-                        "Un court fondu entre les apps, et un zoom quand tu entres dans une app depuis Orbit.")])
+                        "L'arrivée sur la planète de l'app, et le recul quand tu reviens à Orbit.")])
         card("Comportement", [
             setting_row("Fermer dans la zone de notification", self.tray_box,
                         "Au lieu de quitter l'appli."),
@@ -10546,30 +10548,21 @@ def star_alpha(s, t: float, animate: bool = True, all_tw: bool = False) -> float
 
 
 def draw_stars(qp, er, w: float, h: float, col, t: float = 0.0, animate: bool = False,
-               all_tw: bool = False, part: str = "all", zoom=None):
+               all_tw: bool = False, part: str = "all"):
     """Étoiles du fond, seulement celles qui tombent dans la zone à redessiner (er).
     part : « fixed » (celles qui ne scintillent pas : on les met en cache), « twinkle » (les autres)
-    ou « all ». zoom = (x, y, z) : l'espace file vers l'avant autour de ce point (entrée dans une app)."""
+    ou « all »."""
     qp.setPen(Qt.NoPen)
-    zx = zy = 0.0
-    z = 1.0
-    if zoom is not None:
-        zx, zy, z = zoom
     for s in STARS:
         if part == "fixed" and s[4]:
             continue
         if part == "twinkle" and not s[4]:
             continue
         x, y = s[0] * w, s[1] * h
-        if z != 1.0:
-            x, y = zx + (x - zx) * z, zy + (y - zy) * z
         if x < er.left() - 7 or x > er.right() + 7 or y < er.top() - 7 or y > er.bottom() + 7:
             continue
         a = star_alpha(s, t, animate, all_tw)
         rad = s[2]
-        if z != 1.0:
-            a = min(1.0, a * (1.0 + 0.6 * (z - 1.0)))
-            rad = rad * (1.0 + 0.4 * (z - 1.0))
         qp.setBrush(col(*s[7], int(255 * a)))
         qp.drawEllipse(QPointF(x, y), rad, rad)
         if s[8]:                                  # les plus brillantes ont une petite croix
@@ -10661,34 +10654,6 @@ def planet_rect(x: float, y: float, base: float):
     half = max(2.9 * base, 150.0)
     top, bottom = 2.9 * base, max(2.9 * base, base + 60.0)
     return (x - half, y - top, 2 * half, top + bottom)
-
-
-# --- entrée dans une app : le zoom d'Orbit, puis la page qui arrive (0 -> 1 sur ORBIT_ENTER_MS) ---
-ORBIT_ENTER_MS = 640
-
-
-def enter_zoom(k: float) -> float:
-    """Grossissement de la scène d'Orbit autour de l'app cliquée (k : 0 -> 1)."""
-    k = max(0.0, min(1.0, k))
-    return 1.0 + 1.7 * k * k
-
-
-def enter_fade(k: float) -> float:
-    """Opacité de la scène d'Orbit pendant le zoom."""
-    k = max(0.0, min(1.0, k))
-    return max(0.0, 1.0 - k ** 1.4)
-
-
-def warp_zoom(v: float) -> float:
-    """L'espace file vers l'avant puis se réinstalle : 1 -> ~1,8 -> 1 (v : 0 -> 1)."""
-    v = max(0.0, min(1.0, v))
-    return 1.0 + 0.8 * math.sin(math.pi * v) ** 1.6
-
-
-def warp_flash(v: float) -> float:
-    """Intensité de l'éclat de couleur de l'app, maximale à l'arrivée sur la page."""
-    v = max(0.0, min(1.0, v))
-    return 0.42 * math.sin(math.pi * v) ** 2
 
 
 WORD_SHEAR = math.tan(math.radians(10.0))     # inclinaison commune au monogramme et au lettrage
@@ -11120,48 +11085,6 @@ def launch_target(target: str) -> bool:
     return bool(QDesktopServices.openUrl(QUrl.fromLocalFile(t)))
 
 
-class ZoomInEffect(QGraphicsEffect):
-    """Arrivée d'une page « en zoom » : elle grossit de 90 % à 100 % en s'éclaircissant.
-    En cas de souci d'affichage, elle se dessine normalement (jamais de page vide)."""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.k = 0.0                    # 0 -> 1
-        self.failed = False
-
-    def set_progress(self, k):
-        self.k = max(0.0, min(1.0, float(k)))
-        self.update()
-
-    def draw(self, painter):
-        if self.failed:
-            self.drawSource(painter)
-            return
-        saved = False
-        try:
-            pm, off = self.sourcePixmap(Qt.LogicalCoordinates)
-            if pm.isNull():
-                return
-            size = pm.deviceIndependentSize()
-            w, h = size.width(), size.height()
-            s = 0.9 + 0.1 * self.k
-            painter.save()
-            saved = True
-            painter.setOpacity(painter.opacity() * self.k)
-            painter.setRenderHint(QPainter.SmoothPixmapTransform)
-            painter.translate(off.x() + w / 2, off.y() + h / 2)
-            painter.scale(s, s)
-            painter.drawPixmap(QPointF(-w / 2, -h / 2), pm)
-            painter.restore()
-            saved = False
-        except Exception as exc:
-            if saved:
-                painter.restore()
-            self.failed = True
-            LOG.warning("Zoom d'arrivée : dessin impossible (%s), fondu simple", exc)
-            self.drawSource(painter)
-
-
 class AppTab(QPushButton):
     """Onglet d'une app de la barre de titre : l'onglet choisi a un halo qui respire et un
     liseré lumineux dans la couleur de son app."""
@@ -11280,9 +11203,6 @@ class OrbitPage(QWidget):
         self._editing = False
         self._static = None           # (clé, image) des éléments fixes
         self._prev_star = None
-        self.zoom_pt = None           # entrée dans une app : point cliqué, avancement et app
-        self.zoom_k = 0.0
-        self.zoom_id = None
         self._tag_font = mono_font(8.2, QFont.Weight.DemiBold, 3.6)
         self.add_btn = QPushButton(tr("+ Ajouter une app"), self)
         self.add_btn.setObjectName("flatBtn")
@@ -11321,8 +11241,6 @@ class OrbitPage(QWidget):
     def _ambient_region(self, _w):
         """À chaque pas (~30 images/s) : on signale les carrés autour de chaque app, des deux
         petites lumières et de l'étoile filante. Rien d'autre n'est redessiné."""
-        if self.zoom_pt is not None:
-            return QRect()               # l'entrée dans une app redessine tout elle-même
         t = Ambient.now()
         w, h = float(self.width()), float(self.height())
         geo = orbit_geometry(w, h)
@@ -11340,13 +11258,6 @@ class OrbitPage(QWidget):
             self.update(QRect(*rc))
         self._prev_star = rc
         return QRect()
-
-    def set_zoom(self, pt, k: float, app_id=None):
-        """Entrée dans une app : grossit la scène autour de pt (k : 0 -> 1). pt=None : normal."""
-        self.zoom_pt = pt
-        self.zoom_k = float(k)
-        self.zoom_id = app_id
-        self.update()
 
     # --- phrase d'accroche modifiable ---
     def edit_tagline(self):
@@ -11383,9 +11294,9 @@ class OrbitPage(QWidget):
             self.win.orbit_add(dlg.result_app["name"], dlg.result_app["target"])
             self.update()
 
-    def activate(self, entry, pos=None):
+    def activate(self, entry):
         self.pulses[entry["id"]] = Ambient.now()
-        self.win.orbit_open(entry, pos)
+        self.win.orbit_open(entry)
 
     def _hit(self, x, y):
         """(entrée, x, y) de l'app sous la souris, ou None."""
@@ -11414,13 +11325,11 @@ class OrbitPage(QWidget):
         super().leaveEvent(ev)
 
     def mousePressEvent(self, ev):
-        if self.zoom_pt is not None:         # une entrée est en cours
-            return
         p = ev.position()
         hit = self._hit(p.x(), p.y())
         if ev.button() == Qt.LeftButton:
             if hit is not None:
-                self.activate(hit[0], QPointF(hit[1], hit[2]))
+                self.activate(hit[0])
             elif self._tag_rect.contains(p) and not self._editing:
                 self.edit_tagline()
         elif ev.button() == Qt.RightButton and hit is not None and "index" in hit[0]:
@@ -11600,19 +11509,8 @@ class OrbitPage(QWidget):
         t = Ambient.now() if anim else 0.0
         geo = orbit_geometry(w, h)
         ents = self.entries()
-        zoom = self.zoom_pt is not None
-        zk = self.zoom_k
         rg = ev.region()
-        if zoom:                                  # entrée dans une app : tout grossit autour du point cliqué
-            qp.setRenderHint(QPainter.SmoothPixmapTransform)
-            qp.translate(self.zoom_pt)
-            z = enter_zoom(zk)
-            qp.scale(z, z)
-            qp.translate(-self.zoom_pt.x(), -self.zoom_pt.y())
-            qp.setOpacity(enter_fade(zk))
-            need = lambda x, y, rw, rh: True
-        else:
-            need = lambda x, y, rw, rh: rg.intersects(QRect(int(x), int(y), int(rw) + 1, int(rh) + 1))
+        need = lambda x, y, rw, rh: rg.intersects(QRect(int(x), int(y), int(rw) + 1, int(rh) + 1))
         dpr = float(self.devicePixelRatioF() or 1.0)
         qp.drawPixmap(0, 0, self._static_layer(w, h, dpr, max(1, min(3, len(ents)))))
         if anim:
@@ -11634,10 +11532,6 @@ class OrbitPage(QWidget):
             self._items.append((ents[i], x, y, r))
             if not need(*planet_rect(x, y, base)):
                 continue
-            if zoom and ents[i]["id"] == self.zoom_id:
-                qp.setOpacity(enter_fade(zk * 0.7))      # l'app cliquée reste visible un peu plus longtemps
-            elif zoom:
-                qp.setOpacity(enter_fade(zk))
             self._draw_planet(qp, ents[i], x, y, d, t, anim, base)
         qp.end()
 
@@ -11664,7 +11558,6 @@ class GlassRoot(QWidget):
         self.all_twinkle = False    # page Orbit : toutes les étoiles scintillantes
         self.show_orbit = False     # pages des apps : anneaux et petites apps en orbite derrière
         self.sats = []              # [(couleur, sélectionnée)] : une petite app en orbite chacune
-        self.warp = None            # entrée dans une app : {"c": (x, y), "acc": couleur, "v": 0..1}
         self._layers = {}
         self._sat_rects = []
         self._prev_star = None
@@ -11682,7 +11575,7 @@ class GlassRoot(QWidget):
 
     def _ambient_region(self, w):
         """Le reflet sous la barre de titre, et (pages des apps) l'étoile filante quand il y en a une."""
-        if self.show_orbit and self.warp is None:
+        if self.show_orbit:
             t = Ambient.now()
             rc = shooting_rect(shooting_star(float(w.width()), float(w.height()), t))
             if self._prev_star is not None:
@@ -11694,7 +11587,7 @@ class GlassRoot(QWidget):
 
     def _tick(self):
         """8 images/s : petites apps en orbite ; une fois sur deux, les étoiles qui scintillent."""
-        if not Ambient.get().enabled or not self.isVisible() or self.warp is not None:
+        if not Ambient.get().enabled or not self.isVisible():
             return
         w, h = self.width(), self.height()
         if self.show_orbit and self.sats:
@@ -11783,16 +11676,12 @@ class GlassRoot(QWidget):
         anim = bool(Ambient.get().enabled)
         t = Ambient.now()
         rings = max(1, min(3, len(self.sats))) if self.show_orbit else 0
-        warp = self.warp
-        zoom = None
-        if warp is not None:
-            zoom = (warp["c"][0], warp["c"][1], warp_zoom(warp["v"]))
         if fade:                                   # fondu entre deux apps : dessin direct (240 ms)
             bg = mix_rgba((*old.bg, self.alpha), (*new.bg, self.alpha), k)
             self._paint_glass(qp, er, r, radius, col, bg, rings)
             qp.setClipRect(er)
             qp.setPen(Qt.NoPen)
-            draw_stars(qp, er, w, h, col, t, anim, self.all_twinkle, "all", zoom)
+            draw_stars(qp, er, w, h, col, t, anim, self.all_twinkle, "all")
         else:
             dpr = float(self.devicePixelRatioF() or 1.0)
             size = (int(w), int(h), dpr)
@@ -11809,45 +11698,29 @@ class GlassRoot(QWidget):
             qp.drawPixmap(0, 0, self._layer(("glass", size, new.name, self.alpha, radius, rings),
                                             build_glass))
             qp.setPen(Qt.NoPen)
-            if zoom is None:
-                def build_stars():
-                    pm = self._new_pixmap(w, h, dpr)
-                    p = QPainter(pm)
-                    p.setRenderHint(QPainter.Antialiasing)
-                    draw_stars(p, QRect(0, 0, int(w) + 1, int(h) + 1), w, h, col, 0.0, False,
-                               False, "fixed")
-                    p.end()
-                    return pm
-                qp.drawPixmap(0, 0, self._layer(("stars", size, new.name), build_stars))
-                draw_stars(qp, er, w, h, col, t, anim, self.all_twinkle, "twinkle")
-            else:
-                draw_stars(qp, er, w, h, col, t, anim, self.all_twinkle, "all", zoom)
+
+            def build_stars():
+                pm = self._new_pixmap(w, h, dpr)
+                p = QPainter(pm)
+                p.setRenderHint(QPainter.Antialiasing)
+                draw_stars(p, QRect(0, 0, int(w) + 1, int(h) + 1), w, h, col, 0.0, False,
+                           False, "fixed")
+                p.end()
+                return pm
+            qp.drawPixmap(0, 0, self._layer(("stars", size, new.name), build_stars))
+            draw_stars(qp, er, w, h, col, t, anim, self.all_twinkle, "twinkle")
         if self.show_orbit and self.sats:          # les petites apps en orbite
             n = len(self.sats)
             for (acc, sel), (x, y, d, _ring) in zip(self.sats, orbit_positions(n, orbit_geometry(w, h), t)):
                 if rg.intersects(QRect(int(x) - SAT_RECT // 2, int(y) - SAT_RECT // 2, SAT_RECT, SAT_RECT)):
                     draw_sat(qp, x, y, d, acc, sel)
-            if anim and warp is None:
+            if anim:
                 st = shooting_star(w, h, t)
                 if st is not None and rg.intersects(QRect(*shooting_rect(st))):
                     draw_shooting(qp, st)
         clip = QPainterPath()
         clip.addRoundedRect(r, radius, radius)
-        if warp is not None:                       # entrée dans une app : un éclat de sa couleur
-            a = warp_flash(warp["v"])
-            if a > 0.004:
-                qp.setClipPath(clip, Qt.IntersectClip)
-                cx, cy = warp["c"]
-                acc = warp["acc"]
-                lite = tuple(min(255, c + 70) for c in acc)
-                g = QRadialGradient(QPointF(cx, cy), max(w, h) * (0.30 + 0.75 * warp["v"]))
-                g.setColorAt(0.0, QColor(*lite, int(255 * a)))
-                g.setColorAt(0.35, QColor(*acc, int(150 * a)))
-                g.setColorAt(1.0, QColor(*acc, 0))
-                qp.setPen(Qt.NoPen)
-                qp.setBrush(g)
-                qp.drawRect(r)
-        if self.cursor is not None and self.halo and warp is None:
+        if self.cursor is not None and self.halo:
             qp.setClipPath(clip, Qt.IntersectClip)
             g = QRadialGradient(QPointF(self.cursor), self.GLOW_R)
             g.setColorAt(0, col(195, 160, 245, 22))
@@ -13305,7 +13178,6 @@ class MainWindow(QMainWindow):
         self.tab = 0                    # 0 Luminescent, 1 SpaceRace, 2 Orbit
         self._tab_anim = None           # fondu de teinte du fond en cours entre deux apps
         self._tab_token = 0
-        self._enter_anim = None         # entrée dans une app depuis Orbit (zoom) en cours
         self.orbit_selected = "lum"     # l'app « sélectionnée » dans Orbit : la dernière ouverte
         self.sim_tab_name = str(self.cfg.data.get("sim_tab_name") or "SpaceRace")[:20]
         self._sim_cfg = simr.normalize_config(self.cfg.data.get("simr"))
@@ -13409,6 +13281,7 @@ class MainWindow(QMainWindow):
         self.orbit_page.setStyleSheet(self.qss_for(SPACERACE_THEME))
         self.views.addWidget(self.orbit_page)
         set_theme(LUM_THEME)
+        self.voyage = voyage.Voyage(self.glass, LOG.warning)      # le vol d'une app à l'autre, par-dessus les pages
 
         footer = self.footer = QFrame()
         footer.setObjectName("footer")
@@ -13442,12 +13315,7 @@ class MainWindow(QMainWindow):
         QApplication.instance().installEventFilter(self.cursor_fx)
         self.winId()   # crée la fenêtre native : indispensable pour recevoir l'arrêt et la veille
         self.session_locked = False
-        if sys.platform == "win32":
-            try:   # être prévenu du verrouillage et du déverrouillage de la session
-                import ctypes
-                ctypes.windll.wtsapi32.WTSRegisterSessionNotification(int(self.winId()), 0)
-            except Exception as exc:
-                LOG.warning("Suivi du verrouillage indisponible : %s", exc)
+        self._watch_session()
         LOG.info("Démarrage d'Orbit %s %s", APP_VERSION, " ".join(sys.argv[1:]))
         QTimer.singleShot(150, self.start_connection)
         self.setup_tray()
@@ -13455,11 +13323,33 @@ class MainWindow(QMainWindow):
         self.remote = RemoteServer(self)
         self.apply_remote()
         QTimer.singleShot(4000, self.lcd_startup)
+        QTimer.singleShot(2500, self._voyage_warm)
         self.update_job = None
         if self.cfg["update_repo"] and self.cfg["update_check"]:
             QTimer.singleShot(3000, lambda: self.check_update(silent=True))
         self._watch_downloads()
         self._start_ipc()
+
+    def _watch_session(self):
+        """Être prévenu du verrouillage et du déverrouillage de la session Windows."""
+        if sys.platform == "win32":
+            try:
+                import ctypes
+                ctypes.windll.wtsapi32.WTSRegisterSessionNotification(int(self.winId()), 0)
+            except Exception as exc:
+                LOG.warning("Suivi du verrouillage indisponible : %s", exc)
+
+    def event(self, e):
+        """Ouvrir un premier navigateur intégré (RaceTrace, RaceControl) oblige Qt à refaire la fenêtre Windows :
+        le flou du fond et le suivi du verrouillage étaient attachés à l'ancienne, on les redemande."""
+        if e.type() == QEvent.Type.WinIdChange and getattr(self, "_glass_done", False):
+            QTimer.singleShot(0, self._window_remade)
+        return super().event(e)
+
+    def _window_remade(self):
+        self._watch_session()
+        self.glass_on = bool(self.cfg.data.get("glass", True) and enable_glass(int(self.winId())))
+        self.apply_opacity()
 
     def showEvent(self, e):
         super().showEvent(e)
@@ -13497,6 +13387,7 @@ class MainWindow(QMainWindow):
         self.glass.set_running(visible and self.isActiveWindow())
 
     def hideEvent(self, e):
+        self.voyage.stop()
         self.glass.set_running(False)
         self.stop_probe()
         super().hideEvent(e)
@@ -13843,9 +13734,8 @@ class MainWindow(QMainWindow):
             if it is not None and hasattr(self, "titlebar") and self.tab == 0:
                 self.titlebar.set_crumb(it.text())
 
-    def _fade_in(self, page, zoom=False):
-        """La page qui s'affiche apparaît en fondu (220 ms) ; avec zoom=True elle arrive aussi en
-        grossissant (360 ms), comme si on entrait dedans."""
+    def _fade_in(self, page):
+        """La page qui s'affiche apparaît en fondu (220 ms)."""
         from PySide6.QtWidgets import QGraphicsOpacityEffect
         old = getattr(self, "_fade_anim", None)
         if old is not None:
@@ -13855,26 +13745,13 @@ class MainWindow(QMainWindow):
             except (RuntimeError, AttributeError):
                 pass
         self._fade_page = page
-        eff = None
-        if zoom:
-            try:
-                eff = ZoomInEffect(page)
-                eff.set_progress(0.0)
-            except Exception as exc:
-                LOG.warning("Zoom d'arrivée indisponible : %s", exc)
-                eff = None
-        if eff is None:
-            zoom = False
-            eff = QGraphicsOpacityEffect(page)
-            eff.setOpacity(0.0)
+        eff = QGraphicsOpacityEffect(page)
+        eff.setOpacity(0.0)
         page.setGraphicsEffect(eff)
 
         def step(v):
             try:
-                if zoom:
-                    eff.set_progress(float(v))
-                else:
-                    eff.setOpacity(float(v))
+                eff.setOpacity(float(v))
             except RuntimeError:
                 pass
 
@@ -13886,7 +13763,7 @@ class MainWindow(QMainWindow):
         anim = QVariantAnimation(self)
         anim.setStartValue(0.0)
         anim.setEndValue(1.0)
-        anim.setDuration(360 if zoom else 220)
+        anim.setDuration(220)
         anim.setEasingCurve(QEasingCurve.Type.OutCubic)
         anim.valueChanged.connect(step)
         anim.finished.connect(done)
@@ -13957,17 +13834,16 @@ class MainWindow(QMainWindow):
         except RuntimeError:
             pass
 
-    def set_tab(self, i: int, enter: bool = False):
+    def set_tab(self, i: int):
         i = i if i in (0, 1, 2) else (1 if i else 0)
-        if not enter:
-            self._cancel_enter()                 # un changement d'onglet interrompt l'entrée en cours
+        self.voyage.stop()                       # un clic pendant un vol le termine, puis repart de là
         if i == self.tab and self.views.currentIndex() == i:
             return
         self._end_tab_fade()
-        fade = bool(self.cfg.data.get("tab_fx", True) and Ambient.get().enabled
-                    and self.isVisible() and not self.isMinimized())
-        if fade:
-            self.glass.theme_from, self.glass.blend = THEME, 0.0
+        fx = bool(self.cfg.data.get("tab_fx", True) and Ambient.get().enabled
+                  and self.isVisible() and not self.isMinimized())
+        trip = self._voyage_ready(i) if fx else None
+        old_theme = THEME
         self.tab = i
         if i < 2:                                # l'app ouverte est celle qui est « sélectionnée » dans Orbit
             self.orbit_selected = "lum" if i == 0 else "sr"
@@ -13991,13 +13867,103 @@ class MainWindow(QMainWindow):
         else:
             self.stop_probe()
             self.set_sim_chrome(True)
-        if fade:
-            self._start_tab_fade()
-            if not self._rc_shown():            # un navigateur intégré ne supporte pas l'opacité
-                if enter:
-                    self._fade_in(self.views.currentWidget(), zoom=True)
-                else:
-                    self._fade_in(self.views.currentWidget())
+        if not fx:
+            return
+        flying = trip is not None and self._voyage_go(trip)
+        self.glass.theme_from, self.glass.blend = old_theme, 0.0
+        self._start_tab_fade()                   # la barre de titre et le bas de la fenêtre changent de teinte
+        if not flying and not self._rc_shown():  # à défaut de vol, un fondu (sauf sur un navigateur intégré)
+            self._fade_in(self.views.currentWidget())
+
+    # --- le vol d'une app à l'autre (voyage.py) ---
+    def _voyage_sky(self, area):
+        """Le fond de la fenêtre seul, sans les pages ni les petites apps en orbite."""
+        g = self.glass
+        dpr = float(g.devicePixelRatioF() or 1.0)
+        pm = QPixmap(max(1, round(area.width() * dpr)), max(1, round(area.height() * dpr)))
+        pm.setDevicePixelRatio(dpr)
+        pm.fill(Qt.transparent)
+        keep = g.sats, g.show_orbit
+        try:
+            g.sats, g.show_orbit = [], False
+            g.render(pm, QPoint(0, 0), QRegion(area), QWidget.RenderFlag.DrawWindowBackground)
+        finally:
+            g.sats, g.show_orbit = keep
+        return pm
+
+    def _voyage_planet(self, tab: int):
+        """(x, y, rayon) de la planète d'une app dans la page Orbit, telle qu'elle vient d'être dessinée."""
+        for e, x, y, r in self.orbit_page._items:
+            if e.get("tab") == tab:
+                return (float(x), float(y)), float(r)
+        return None, 0.0
+
+    def _voyage_ready(self, i: int):
+        """Avant de changer de page : photographie ce qu'on quitte. None si le vol n'est pas possible."""
+        try:
+            area = QRect(self.views.mapTo(self.glass, QPoint(0, 0)), self.views.size())
+            if area.width() < 200 or area.height() < 200:
+                return None
+            trip = {"area": area, "from": self.tab, "to": i, "out": i == 2, "sky": self._voyage_sky(area)}
+            if self.tab == 2:
+                trip["scene"] = self.orbit_page.grab()
+                trip["at"], trip["r"] = self._voyage_planet(i)
+                return trip if trip["at"] else None
+            trip["left"] = self.glass.grab(area)
+            return trip
+        except Exception as exc:
+            LOG.warning("Voyage entre les apps, départ : %s", exc)
+            return None
+
+    def _voyage_go(self, trip) -> bool:
+        """Après le changement de page : photographie l'arrivée et lance le vol. Faux si ce n'est pas possible."""
+        try:
+            page = self.views.currentWidget()
+            page.setGeometry(self.views.contentsRect())
+            QApplication.sendPostedEvents(None, getattr(QEvent.Type.LayoutRequest, "value", 76))    # une page jamais ouverte se met en place
+            area, src, to = trip["area"], trip["from"], trip["to"]
+            app = src if trip["out"] else to                       # l'app visée, ou celle qu'on quitte
+            e = next(x for x in self.orbit_entries() if x.get("tab") == app)
+            sky = self._voyage_sky(area)
+            t = {"out": trip["out"], "acc": tuple(e["accent"]), "name": e["id"], "web": self._rc_shown(),
+                 "mark": self._planet_mark(e["icon"]), "left": None}
+            if trip["out"]:                                        # on s'éloigne : l'altitude 0 est l'arrivée
+                scene = page.grab()
+                at, r = self._voyage_planet(app)
+                if not at:
+                    return False
+                t.update(scene=scene, at=at, r=r, page=trip["left"], bg0=sky, bg1=trip["sky"])
+            else:
+                t.update(page=self.glass.grab(area), bg0=trip["sky"], bg1=sky)
+                if src == 2:
+                    t.update(scene=trip["scene"], at=trip["at"], r=trip["r"])
+                else:                                              # d'une app à l'autre : une planète au loin
+                    side = 0.66 if to > src else 0.34
+                    t.update(scene=None, left=trip["left"], at=(area.width() * side, area.height() * 0.40), r=10.0)
+            clock = Ambient.now()
+
+            def landed():
+                Ambient.get().t0 = time.monotonic() - clock        # les planètes repartent d'où la photo les montre
+            self.voyage.fly(area, t, landed)
+            return True
+        except Exception as exc:
+            LOG.warning("Voyage entre les apps, arrivée : %s", exc)
+            self.voyage.stop()
+            return False
+
+    def _voyage_warm(self):
+        try:
+            self.voyage.warm([(tuple(e["accent"]), e["id"], self._planet_mark(e["icon"]))
+                              for e in self.orbit_entries() if "tab" in e])
+        except Exception as exc:
+            LOG.warning("Voyage entre les apps, préparation : %s", exc)
+
+    @staticmethod
+    def _planet_mark(icon: str):
+        if icon == "lum":
+            return lambda qp, r: draw_lum_mark(qp, 0.0, 0.0, r / 76.0, 0.0, animate=False)
+        return lambda qp, r: draw_sr_mark(qp, 0.0, 0.0, r / 100.0 * SR_ICON_SCALE, 0.0, animate=False,
+                                          dashes=SR_ICON_DASHES)
 
     # --- Orbit : les apps qui gravitent ---
     def orbit_entries(self):
@@ -14040,14 +14006,10 @@ class MainWindow(QMainWindow):
                            for e in self.orbit_entries()]
         self.glass.update()
 
-    def orbit_open(self, entry, pos=None):
-        """Clic sur une app d'Orbit : SpaceRace et Luminescent s'ouvrent ici (en zoom), les autres
-        se lancent. pos : où on a cliqué dans la page Orbit (point d'où part le zoom)."""
+    def orbit_open(self, entry):
+        """Clic sur une app d'Orbit : SpaceRace et Luminescent s'ouvrent ici, les autres se lancent."""
         if "tab" in entry:
-            if pos is not None:
-                self.orbit_enter(entry, pos)
-            else:
-                self.set_tab(entry["tab"])
+            self.set_tab(entry["tab"])
             return
         try:
             ok = launch_target(entry.get("target", ""))
@@ -14060,71 +14022,6 @@ class MainWindow(QMainWindow):
             self.orbit_page.update()
         else:
             self.notify(tr("Impossible d'ouvrir") + " " + str(entry.get("name", "")), error=True)
-
-    def orbit_enter(self, entry, pos):
-        """On entre dans l'app : la scène d'Orbit grossit autour d'elle et s'efface, l'espace file
-        vers l'avant avec un éclat de sa couleur, puis sa page arrive en zoom (640 ms en tout)."""
-        if self._enter_anim is not None:
-            return                               # une entrée est déjà en cours
-        fx = bool(self.cfg.data.get("tab_fx", True) and Ambient.get().enabled
-                  and self.isVisible() and not self.isMinimized())
-        if not fx:
-            self.set_tab(entry["tab"])
-            return
-        c = self.orbit_page.mapTo(self.glass, pos.toPoint())
-        self.orbit_selected = entry["id"]
-        self.glass.warp = {"c": (float(c.x()), float(c.y())), "acc": tuple(entry["accent"]), "v": 0.0}
-        state = {"swapped": False}
-
-        def step(v):
-            try:
-                v = float(v)
-                if self.glass.warp is None:
-                    return
-                self.glass.warp["v"] = v
-                if not state["swapped"]:
-                    if v >= 0.5:
-                        state["swapped"] = True
-                        self.orbit_page.set_zoom(None, 0.0)
-                        self.set_tab(entry["tab"], enter=True)
-                    else:
-                        self.orbit_page.set_zoom(pos, v / 0.5, entry["id"])
-                self.glass.update()
-            except RuntimeError:
-                pass
-        anim = QVariantAnimation(self)
-        anim.setStartValue(0.0)
-        anim.setEndValue(1.0)
-        anim.setDuration(ORBIT_ENTER_MS)
-        anim.setEasingCurve(QEasingCurve.Type.Linear)
-        anim.valueChanged.connect(step)
-        anim.finished.connect(lambda: self._enter_done(entry["tab"]))
-        self._enter_anim = anim
-        self.orbit_page.set_zoom(pos, 0.0, entry["id"])
-        anim.start()
-
-    def _enter_done(self, tab: int):
-        """Fin de l'entrée : on s'assure que l'app est bien affichée, plus d'effet de fond."""
-        self._enter_anim = None
-        self.glass.warp = None
-        self.orbit_page.set_zoom(None, 0.0)
-        if self.tab != tab:
-            self.set_tab(tab, enter=True)
-        self.glass.update()
-
-    def _cancel_enter(self):
-        """Interrompt l'entrée en cours (on a changé d'onglet autrement) : le fond redevient normal."""
-        a, self._enter_anim = self._enter_anim, None
-        if a is not None:
-            try:
-                a.stop()
-                a.deleteLater()
-            except RuntimeError:
-                pass
-        if self.glass.warp is not None:
-            self.glass.warp = None
-            self.orbit_page.set_zoom(None, 0.0)
-            self.glass.update()
 
     def set_sim_chrome(self, visible: bool):
         """Menu latéral de SpaceRace (masqué par le mode « plein espace » de RaceControl)."""

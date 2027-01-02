@@ -1,5 +1,15 @@
 # Historique des versions
 
+## 2.17.0
+- **Entrer dans une app, c'est arriver sur sa planète.** Un clic sur Luminescent ou SpaceRace : on fonce vers la planète entre les étoiles, son disque grandit et la page apparaît à sa surface jusqu'à remplir l'écran (environ 1 s, avec un long freinage).
+- **Revenir à Orbit, c'est l'inverse** : la page redevient la planète, on recule, et elle reprend sa place exacte parmi les autres.
+- L'effet marche maintenant **partout** : onglets du haut, planètes, Ctrl+0, Ctrl+1 et Ctrl+2, et même quand SpaceRace s'ouvre sur RaceTrace ou RaceControl. Avant, le zoom n'existait que sur les planètes ; les onglets n'avaient qu'un fondu très court, et rien du tout devant une page web.
+- Un clic pendant le mouvement le termine tout de suite. Réglages > Apparence > « Transition douce entre les apps » le coupe.
+- Les pages sont photographiées avant le départ et l'horloge ne démarre qu'à la première image : un PC occupé retarde l'effet, il ne l'avale plus.
+- Après l'ouverture d'une page web intégrée, le flou du fond et la détection du verrouillage de Windows sont redemandés (Qt refait la fenêtre à ce moment-là).
+- L'ancien zoom est retiré.
+- **Vérifié** : 104 tests automatiques, et chaque image de l'effet dessinée par le vrai code puis regardée dans un navigateur. **Pas encore** : la fluidité sous Windows.
+
 ## 2.16.0
 - **L'appli s'appelle Orbit**, avec son propre logo : le « O » du lettrage, traversé par une orbite et son satellite. Fenêtre, barre des tâches, icône près de l'horloge, messages, télécommande du téléphone, raccourcis.
 - **Luminescent devient l'app des LEDs**, à l'intérieur d'Orbit : elle garde son nom et son « L ».

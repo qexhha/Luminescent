@@ -43,7 +43,7 @@ La télécommande ne répond qu'au réseau local. Pour l'utiliser dehors, instal
 
 ## Mises à jour
 
-**Depuis la 1.6.1, il suffit de télécharger le zip** (`orbit-x.y.z.zip`, ou l'ancien nom `luminescent-x.y.z.zip`) envoyé par Claude. Orbit repère le fichier dans tes Téléchargements et te propose de l'installer. Après un clic sur **Oui**, il :
+**Depuis la 1.6.1, il suffit de télécharger le zip** (`orbit_vx.y.z.zip`, ou l'ancien nom `luminescent-x.y.z.zip`) envoyé par Claude. Orbit repère le fichier dans tes Téléchargements et te propose de l'installer. Après un clic sur **Oui**, il :
 1. sauvegarde la version actuelle dans `.backup/<version>` ;
 2. installe les nouveaux fichiers et, si `requirements.txt` a changé, les modules Python ;
 3. fait le commit et le push sur GitHub (avec Git, ou celui de GitHub Desktop) ;
@@ -61,7 +61,7 @@ Si la connexion échoue : ouvre OpenRGB, onglet **SDK Server**, clique sur **Sta
 
 ## Trois onglets
 
-- **Orbit** (Ctrl+0) : le hub. Ton nom au centre d'un ciel étoilé, tes apps qui gravitent autour. Un clic ouvre une app ; **+ Ajouter une app** (nom + programme, raccourci ou lien) en ajoute une, clic droit la retire. La phrase sous le nom (« Your apps, in orbit ») se change d'un clic dessus. Un clic sur Luminescent ou SpaceRace y entre en zoom, et le ciel d'Orbit reste en fond de ces deux apps (anneaux, petites apps en orbite, étoile filante). L'état de la connexion OpenRGB est dans Réglages.
+- **Orbit** (Ctrl+0) : le hub. Ton nom au centre d'un ciel étoilé, tes apps qui gravitent autour. Un clic ouvre une app ; **+ Ajouter une app** (nom + programme, raccourci ou lien) en ajoute une, clic droit la retire. La phrase sous le nom (« Your apps, in orbit ») se change d'un clic dessus. Un clic sur Luminescent ou SpaceRace fait arriver sur sa planète, un clic sur Orbit fait reculer jusqu'à la vue d'ensemble, et le ciel d'Orbit reste en fond de ces deux apps (anneaux, petites apps en orbite, étoile filante). L'état de la connexion OpenRGB est dans Réglages.
 - **Luminescent** (ouvert par défaut, thème nuit, Ctrl+1) : l'éclairage du PC et l'écran LCD de la carte graphique, rien d'autre. Jusqu'à la 2.15.0, c'était le nom de toute l'appli : le fichier `luminescent.py` et le dossier de données `%APPDATA%\Luminescent` le gardent, pour que tes réglages, tes séances et tes raccourcis continuent de marcher.
 - **SpaceRace** (thème noir et violet, Ctrl+2) : tout le simracing.
   - **Session** : « Tout lancer » démarre dans l'ordre le casque sans fil (Virtual Desktop Streamer), VNM SimCenter (pour le retour de force), GoFast, VoiceRace, puis Le Mans Ultimate par Steam. Chaque logiciel se coche, se déplace, se règle (⚙) ; OpenKneeboard, Voicemeeter, OBS et SimHub sont proposés, et tu peux ajouter un programme de ton choix. Les logiciels sont trouvés tout seuls ; sinon, ⚙ puis **Parcourir…**. Pour le mode VR / OpenXR, règle les options de lancement du jeu dans Steam : elles sont reprises telles quelles. Ce sont de simples lancements : rien n'est lu ni modifié dans le jeu.
